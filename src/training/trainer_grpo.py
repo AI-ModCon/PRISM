@@ -13,10 +13,12 @@ import json
 import logging
 import os
 import re
+import time
 
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
+from torch.nn.utils.rnn import pad_sequence
 
 # GRPOSimpleLoss: validated GRPO loss/KL module from n-getty/torchtune-aurora
 # (torchtune/dev/rl/loss.py), run at 32B/16-node scale on Aurora. Its k3 KL
@@ -137,6 +139,27 @@ REWARD_FUNCTIONS = {
     "concise": concise_reward,
     "correctness": correctness_reward,
 }
+
+
+def _trim_after_eos(ids: torch.Tensor, eos_token_id: int | None) -> torch.Tensor:
+    """Cut one generated row after its first eos.
+
+    In a batched generate, rows that stop early are padded after their eos.
+    The eos itself is kept so the policy is also trained on when to stop.
+    """
+    if eos_token_id is not None:
+        hits = (ids == eos_token_id).nonzero()
+        if len(hits):
+            return ids[: int(hits[0]) + 1]
+    return ids
+
+
+def _sync(device: torch.device) -> None:
+    """Wait for queued kernels so wall-clock phase timers are accurate."""
+    if device.type == "xpu":
+        torch.xpu.synchronize()
+    elif device.type == "cuda":
+        torch.cuda.synchronize()
 
 
 # ============================================================
@@ -267,15 +290,6 @@ class ZoneDTrainer:
         for param in self.model.projectors.parameters():
             param.requires_grad = not freeze_projector
 
-        # --- Reference model (frozen copy of policy) ---
-        if ref_model is not None:
-            self.ref_model = ref_model
-        else:
-            self.ref_model = copy.deepcopy(self.model)
-        self.ref_model.eval()
-        for param in self.ref_model.parameters():
-            param.requires_grad = False
-
         # GRPO hyperparameters
         self.num_generations = config.grpo_num_generations
         self.max_completion_length = config.grpo_max_completion_length
@@ -283,6 +297,23 @@ class ZoneDTrainer:
         self.top_p = config.grpo_top_p
         self.top_k = config.grpo_top_k
         self.beta = config.grpo_beta
+
+        # --- Reference model (frozen copy of policy) ---
+        # Only the KL term reads it. With grpo_beta == 0 (the BioReason
+        # default) that term is multiplied by 0, so skip the copy -- a second
+        # NT-2.5B + backbone in memory -- and its forward pass per completion;
+        # train() passes the detached policy log-probs instead (KL exactly 0).
+        if ref_model is not None:
+            self.ref_model = ref_model
+        elif self.beta != 0:
+            self.ref_model = copy.deepcopy(self.model)
+        else:
+            self.ref_model = None
+            logger.info("[ZoneD] grpo_beta=0: no reference model (KL term is 0)")
+        if self.ref_model is not None:
+            self.ref_model.eval()
+            for param in self.ref_model.parameters():
+                param.requires_grad = False
 
         # epsilon is unused by GRPOSimpleLoss's forward (single-gradient-step-
         # per-batch GRPO has no importance-sampling ratio to clip -- see its
@@ -437,8 +468,8 @@ class ZoneDTrainer:
                 "are trainable! Ghost training detected. Aborting."
             )
 
-    def _generate_completions(self, prompt_batch: dict) -> list[str]:
-        """Generate G completions for a single prompt via multimodal interleaved sampling.
+    def _generate_completions(self, prompt_batch: dict) -> tuple[list[str], list[torch.Tensor]]:
+        """Generate G completions for a single prompt in one batched generate call.
 
         Args:
             prompt_batch: Dict with keys "text" (1, P), "dna" (sub-dict with
@@ -448,44 +479,42 @@ class ZoneDTrainer:
                 placeholders before generation.
 
         Returns:
-            List of G decoded completion strings (no BOS token, no prompt text).
+            (texts, token_ids): G decoded completions (for the reward functions)
+            and the G sampled token-id rows they came from, each cut after its
+            first eos (for the policy log-probs, so the loss scores exactly the
+            sampled tokens rather than a re-tokenization of the decoded text).
         """
-        completions = []
+        pad_token_id = self.tokenizer.pad_token_id if self.tokenizer else None
+        eos_token_id = self.tokenizer.eos_token_id if self.tokenizer else None
+
         self.model.eval()
-
-        pad_token_id = (
-            self.tokenizer.pad_token_id if self.tokenizer else None
-        )
-        eos_token_id = (
-            self.tokenizer.eos_token_id if self.tokenizer else None
-        )
-
         with torch.no_grad():
-            for _ in range(self.num_generations):
-                # model.generate() encodes DNA, projects, splices interleaved,
-                # then calls backbone.generate(inputs_embeds=...).
-                # When called with inputs_embeds only (no input_ids), HF prepends
-                # a single BOS token to the output sequence; we strip it below.
-                output_ids = self.model.generate(
-                    prompt_batch,
-                    max_new_tokens=self.max_completion_length,
-                    do_sample=True,
-                    temperature=self.temperature,
-                    top_k=self.top_k,
-                    top_p=self.top_p,
-                    pad_token_id=pad_token_id,
-                    eos_token_id=eos_token_id,
-                )
-                # output_ids: (1, 1 + new_tokens)  — leading 1 is the BOS seed token
-                gen_ids = output_ids[0, 1:]  # strip BOS
-                if self.tokenizer:
-                    text = self.tokenizer.decode(gen_ids, skip_special_tokens=True)
-                else:
-                    text = str(gen_ids.tolist())
-                completions.append(text)
-
+            # model.generate() encodes DNA, projects, splices interleaved, then
+            # calls backbone.generate(inputs_embeds=...); num_return_sequences
+            # has HF expand those embeddings to G identical rows, so the DNA is
+            # encoded once and the G samples decode together.
+            output_ids = self.model.generate(
+                prompt_batch,
+                max_new_tokens=self.max_completion_length,
+                do_sample=True,
+                temperature=self.temperature,
+                top_k=self.top_k,
+                top_p=self.top_p,
+                num_return_sequences=self.num_generations,
+                pad_token_id=pad_token_id,
+                eos_token_id=eos_token_id,
+            )
         self.model.train()
-        return completions
+
+        # output_ids: (G, new_tokens). Started from inputs_embeds alone, HF
+        # generate returns only the new tokens -- no BOS seed or prompt prefix
+        # to strip (a [:, 1:] here dropped each completion's first token).
+        token_ids = [_trim_after_eos(row, eos_token_id) for row in output_ids]
+        if self.tokenizer:
+            texts = [self.tokenizer.decode(ids, skip_special_tokens=True) for ids in token_ids]
+        else:
+            texts = [str(ids.tolist()) for ids in token_ids]
+        return texts, token_ids
 
     def _compute_rewards(
         self, completions: list[str], answer: str = ""
@@ -521,27 +550,28 @@ class ZoneDTrainer:
 
         Args:
             model: Policy or reference model.
-            batch: Dict with "text" (1, P+C), "dna", "_metadata" (["P C"]).
-                The merge function uses "P C" to expand DNA slots and align labels
-                to the completion window.
-            prompt_len: P — number of text token positions in the prompt
-                (before DNA expansion). Used to index completion tokens in the
-                original text sequence for label lookup.
+            batch: Dict with "text" (G, P+C_max) -- one shared prompt followed
+                by each completion, right-padded with the pad token to the
+                longest -- "dna" (G rows of the same DNA), and "_metadata"
+                (["P C_i"] per row). The merge drops pad tokens and uses
+                "P C_i" to expand DNA slots and align each row's labels, so
+                every row's merged prompt has the same length and its
+                completion starts at the same position.
+            prompt_len: P -- number of text token positions in the prompt
+                (before DNA expansion).
 
         Returns:
-            Tensor of shape (1, comp_len): per-token log-prob of each
-            completion token. Left unreduced (not summed/meaned) so
-            GRPOSimpleLoss.forward can apply its own masked-mean over the
-            completion dimension, matching torchtune's validated GRPO loss
-            exactly instead of pre-reducing to a scalar before combining
-            with the KL term.
+            Tensor of shape (G, C_max): per-token log-prob of each completion
+            token. Positions past a row's own length are padding; the caller
+            masks them. Left unreduced so GRPOSimpleLoss.forward applies its
+            own masked mean over the completion dimension.
         """
         logits, _ = model(batch)
-        # logits: (1, T_merged, V)  where T_merged = T_text + DNA_expansion
-        # The completion occupies the last comp_len positions of the merged sequence.
-        comp_len = int(batch["_metadata"][0].split()[1])
-        T_merged = logits.shape[1]
-        new_prompt_len = T_merged - comp_len
+        # logits: (G, T_merged, V), T_merged = merged prompt + C_max (the
+        # longest row; shorter rows are right-padded, which a causal model's
+        # logits at earlier positions never see).
+        comp_len = batch["text"].shape[1] - prompt_len
+        new_prompt_len = logits.shape[1] - comp_len
 
         # Shifted logits aligned to completion positions:
         # position new_prompt_len-1 predicts position new_prompt_len, etc.
@@ -604,6 +634,14 @@ class ZoneDTrainer:
         accum_window_reward_breakdown: dict[str, list[float]] = {
             name: [] for name in self.reward_names
         }
+        # Per-step diagnostics, reset with the windows above: wall-clock per
+        # phase, sampled completion lengths, and how many prompt groups gave
+        # no gradient because every completion scored the same.
+        accum_window_timing = {"generate": 0.0, "forward_backward": 0.0}
+        accum_window_comp_lens: list[int] = []
+        accum_window_zero_adv_groups = 0
+        accum_window_groups = 0
+        step_start = time.perf_counter()
 
         while step < self.config.max_steps:
             try:
@@ -614,16 +652,16 @@ class ZoneDTrainer:
 
             batch = self._to_device(batch)
 
-            # Process each sample in the batch individually (GRPO requires per-sample rollouts).
-            total_loss = torch.tensor(0.0, device=self.device)
-            batch_size = 0
-
+            # Process each prompt individually (GRPO requires per-prompt rollouts).
             prompt_ids_batch = batch.get("prompt_ids", batch.get("text"))  # (B, P)
             answers = batch.get("answer", [""] * prompt_ids_batch.shape[0])
             metadata_list = batch.get("_metadata", [])
             dna_batch_full = batch.get("dna", {})
+            pad_token_id = self.tokenizer.pad_token_id if self.tokenizer else 0
+            num_prompts = prompt_ids_batch.shape[0]
+            micro_loss = 0.0
 
-            for i in range(prompt_ids_batch.shape[0]):
+            for i in range(num_prompts):
                 prompt_ids = prompt_ids_batch[i].unsqueeze(0)  # (1, P_max) -- right-padded to batch max
                 answer = answers[i] if isinstance(answers, list) else ""
 
@@ -634,13 +672,9 @@ class ZoneDTrainer:
                 # Truncate off the batch's right-padding tail (collate.py's
                 # pad_sequence right-pads to the longest prompt in the batch,
                 # src/data/collate.py:92-94). Without this, any sample shorter
-                # than the batch max carries trailing pad tokens into
-                # `full_ids = cat([prompt_ids, comp_ids])` below, sitting
-                # between the real prompt and the generated completion --
-                # `shift_labels`/`shift_logits` in _get_log_probs then read
-                # from the wrong offset, silently misaligning the label
-                # window against the completion tokens under any batch_size>1
-                # with prompts of differing length.
+                # than the batch max carries trailing pad tokens between the
+                # real prompt and the generated completion, and _get_log_probs
+                # reads its label window from the wrong offset.
                 prompt_ids = prompt_ids[:, :prompt_len]
 
                 # Per-sample DNA tensors sliced from the collated batch.
@@ -654,7 +688,9 @@ class ZoneDTrainer:
                 }
 
                 # 1. Generate G completions via the full interleaved multimodal path.
-                completions = self._generate_completions(prompt_batch)
+                t0 = time.perf_counter()
+                completions, completion_ids = self._generate_completions(prompt_batch)
+                accum_window_timing["generate"] += time.perf_counter() - t0
 
                 # 2. Compute rewards
                 rewards, per_function_rewards = self._compute_rewards(completions, answer=answer)
@@ -680,76 +716,69 @@ class ZoneDTrainer:
                 # With grpo_beta=0.0 (default) this means only prompts whose
                 # completions vary in reward contribute gradient at all.
                 mean_reward = rewards.mean()
-                std_reward = rewards.std(unbiased=False) + 1e-8
-                advantages = (rewards - mean_reward) / std_reward
+                std_reward = rewards.std(unbiased=False)
+                advantages = (rewards - mean_reward) / (std_reward + 1e-8)
+                accum_window_groups += 1
+                accum_window_zero_adv_groups += int(std_reward.item() < 1e-6)
 
-                # 4. Compute policy gradient loss over completion tokens only.
-                for comp_idx, completion in enumerate(completions):
-                    if self.tokenizer:
-                        # HF tokenizers return an empty tensor as float32 (not the
-                        # usual int64) when encoding "" (e.g. a completion that
-                        # decodes to nothing, such as immediate-EOS generations)
-                        # since there are no token values to infer an integer
-                        # dtype from. torch.cat then silently upcasts prompt_ids
-                        # to float too, corrupting the embedding lookup downstream.
-                        # Force long dtype explicitly to guard against this.
-                        comp_ids = self.tokenizer.encode(
-                            completion, return_tensors="pt"
-                        ).to(self.device, dtype=torch.long)
-                    else:
-                        comp_ids = torch.empty(1, 0, dtype=torch.long, device=self.device)
-
-                    comp_len = comp_ids.shape[-1]
-                    full_ids = torch.cat([prompt_ids, comp_ids], dim=1)  # (1, P+C)
-
-                    # Full batch for forward pass: DNA fixed, text extended with completion.
-                    full_batch = {
-                        "text": full_ids,
-                        "dna": dna_i,
-                        "_metadata": [f"{prompt_len} {comp_len}"],
-                    }
-
-                    # Policy log-prob (completion tokens only, gradients flow back).
-                    # Per-token, shape (1, comp_len) -- unreduced, see _get_log_probs.
-                    policy_logp = self._get_log_probs(self.model, full_batch, prompt_len)
-
-                    # Reference log-prob (no gradient).
+                # 4. Policy gradient loss over the completion tokens of all G
+                # completions in one forward: the shared prompt followed by each
+                # sampled completion, right-padded to the longest.
+                t0 = time.perf_counter()
+                comp_lens = torch.tensor([len(ids) for ids in completion_ids], device=self.device)
+                accum_window_comp_lens.extend(comp_lens.tolist())
+                padded = pad_sequence(completion_ids, batch_first=True, padding_value=pad_token_id)
+                num_rows = padded.shape[0]
+                full_batch = {
+                    "text": torch.cat([prompt_ids.expand(num_rows, -1), padded.to(prompt_ids.dtype)], dim=1),
+                    "dna": {
+                        sub: {k: v.expand(num_rows, *v.shape[1:]).contiguous() for k, v in tensors.items()}
+                        for sub, tensors in dna_i.items()
+                    },
+                    "_metadata": [f"{prompt_len} {n}" for n in comp_lens.tolist()],
+                }
+                # Per-token, shape (G, C_max) -- unreduced, see _get_log_probs.
+                policy_logp = self._get_log_probs(self.model, full_batch, prompt_len)
+                padding_mask = (
+                    torch.arange(policy_logp.shape[1], device=self.device)[None, :] < comp_lens[:, None]
+                )
+                if self.ref_model is not None:
                     with torch.no_grad():
                         ref_logp = self._get_log_probs(self.ref_model, full_batch, prompt_len)
+                else:
+                    # beta == 0: no reference model; equal log-probs make the
+                    # k3 KL term exactly 0.
+                    ref_logp = policy_logp.detach()
 
-                    # GRPO loss + k3 KL estimator, via torchtune's validated
-                    # GRPOSimpleLoss (see the import comment at the top of this
-                    # file). One call per generation, matching this loop's
-                    # existing per-sample-at-a-time structure: pi_old_logprobs
-                    # is unused by GRPOSimpleLoss (no importance-sampling ratio
-                    # in single-gradient-step GRPO), padding_masks is all-True
-                    # since policy_logp/ref_logp are already sliced to exactly
-                    # the completion window (no padding at this granularity).
-                    # masked_mean's internal +1e-8 denominator (torchtune's
-                    # own comp_len=0 guard) replaces this file's previous
-                    # manual max(comp_len, 1e-9) length-normalization.
-                    advantage = advantages[comp_idx].unsqueeze(0)  # (1,)
-                    padding_mask = torch.ones_like(policy_logp, dtype=torch.bool)
-                    loss, _policy_loss, _kl_loss, _ratios, _clipfrac = self.grpo_loss(
-                        pi_old_logprobs=policy_logp,
-                        pi_logprobs=policy_logp,
-                        ref_logprobs=ref_logp,
-                        advantages=advantage,
-                        padding_masks=padding_mask,
-                    )
-                    total_loss = total_loss + loss
+                # GRPO loss + k3 KL estimator, via torchtune's validated
+                # GRPOSimpleLoss (see the import comment at the top of this
+                # file). pi_old_logprobs is unused by GRPOSimpleLoss (no
+                # importance-sampling ratio in single-gradient-step GRPO). It
+                # returns the mean over the G rows of each row's masked mean, so
+                # x G gives the per-completion sum the old one-completion-at-a-
+                # time loop accumulated.
+                loss, _policy_loss, _kl_loss, _ratios, _clipfrac = self.grpo_loss(
+                    pi_old_logprobs=policy_logp,
+                    pi_logprobs=policy_logp,
+                    ref_logprobs=ref_logp,
+                    advantages=advantages,
+                    padding_masks=padding_mask,
+                )
+                prompt_loss = loss * num_rows / (num_prompts * self.num_generations)
 
-                batch_size += 1
+                # Backward per prompt, so only one prompt's graph is held at a
+                # time. Gradients add up to the same total as one backward of
+                # the micro-batch sum. Scaled by gradient_accumulation_steps so
+                # the effective gradient magnitude at the eventual
+                # optimizer.step() matches a single accumulation_steps-times-
+                # larger batch.
+                (prompt_loss / self.gradient_accumulation_steps).backward()
+                micro_loss += prompt_loss.item()
+                _sync(self.device)
+                accum_window_timing["forward_backward"] += time.perf_counter() - t0
 
-            if batch_size > 0:
-                total_loss = total_loss / (batch_size * self.num_generations)
-            accum_window_losses.append(total_loss.item())
+            accum_window_losses.append(micro_loss)
 
-            # Backward. Scaled by gradient_accumulation_steps so the
-            # effective gradient magnitude at the eventual optimizer.step()
-            # matches a single accumulation_steps-times-larger batch,
-            # rather than being accumulation_steps times too large.
-            (total_loss / self.gradient_accumulation_steps).backward()
             micro_step += 1
             is_sync_step = micro_step % self.gradient_accumulation_steps == 0
             if not is_sync_step:
@@ -762,6 +791,8 @@ class ZoneDTrainer:
             self.optimizer.step()
             self.scheduler.step()
             self.optimizer.zero_grad()
+            _sync(self.device)
+            step_time = time.perf_counter() - step_start
 
             # Logging
             if step % self.config.log_every_n_steps == 0:
@@ -780,6 +811,18 @@ class ZoneDTrainer:
                     "avg_reward": avg_reward,
                     "lr": self.scheduler.get_last_lr()[0],
                     "step": step,
+                    "time/step_s": step_time,
+                    "time/generate_s": accum_window_timing["generate"],
+                    "time/forward_backward_s": accum_window_timing["forward_backward"],
+                    "completion_len/mean": (
+                        sum(accum_window_comp_lens) / len(accum_window_comp_lens)
+                        if accum_window_comp_lens else 0.0
+                    ),
+                    "completion_len/max": max(accum_window_comp_lens, default=0),
+                    "zero_advantage_group_frac": (
+                        accum_window_zero_adv_groups / accum_window_groups
+                        if accum_window_groups else 0.0
+                    ),
                 }
                 # Per-reward-function mean/std/min/max/successes. The
                 # aggregate avg_reward alone can't distinguish "every
@@ -800,7 +843,13 @@ class ZoneDTrainer:
                 if self.config.wandb_project:
                     wandb.log(log_dict)
                 progress_bar.set_postfix({"loss": avg_loss, "reward": avg_reward})
-                logger.info(f"[ZoneD] step={step} loss={avg_loss:.4f} avg_reward={avg_reward:.4f}")
+                logger.info(
+                    f"[ZoneD] step={step} loss={avg_loss:.4f} avg_reward={avg_reward:.4f} "
+                    f"step_s={step_time:.1f} generate_s={accum_window_timing['generate']:.1f} "
+                    f"fwd_bwd_s={accum_window_timing['forward_backward']:.1f} "
+                    f"comp_len={log_dict['completion_len/mean']:.0f} "
+                    f"zero_adv={accum_window_zero_adv_groups}/{accum_window_groups}"
+                )
 
             # Reset for the next accumulation window regardless of whether
             # this step logged -- every iteration reaching this point is a
@@ -808,6 +857,10 @@ class ZoneDTrainer:
             # `continue` before this point.
             accum_window_losses = []
             accum_window_reward_breakdown = {name: [] for name in self.reward_names}
+            accum_window_timing = {"generate": 0.0, "forward_backward": 0.0}
+            accum_window_comp_lens = []
+            accum_window_zero_adv_groups = 0
+            accum_window_groups = 0
 
             # Checkpointing (0/None disables -- guard against ZeroDivisionError,
             # mirrors trainer_zone_a.py's save_every_n_steps gate).
@@ -817,6 +870,7 @@ class ZoneDTrainer:
 
             step += 1
             progress_bar.update(1)
+            step_start = time.perf_counter()
 
         # Save Final Checkpoint. Previously missing entirely: train() had no
         # save_checkpoint call of any kind (periodic or final), so a complete

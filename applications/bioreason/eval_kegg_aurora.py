@@ -212,7 +212,7 @@ def _force_answer(model, tok, device, batch, gen_ids, completion):
                                          enabled=device.type != "cpu"):
         out = model.generate(_to(forced, device), max_new_tokens=FORCE_MAX_NEW_TOKENS, do_sample=False,
                              pad_token_id=tok.pad_token_id, eos_token_id=eos)
-    cont = tok.decode(out[0, 1:], skip_special_tokens=True)
+    cont = tok.decode(out[0], skip_special_tokens=True)
     cont = cont.split("</answer>")[0].split("\n")[0]
     return completion + FORCE_SUFFIX + cont + "</answer>"
 
@@ -248,10 +248,12 @@ def evaluate(model, cfg, dataset, limit: int | None = None, max_new_tokens: int 
                 pad_token_id=tok.pad_token_id,
                 eos_token_id=tok.eos_token_id,
             )
-        completion = tok.decode(out[0, 1:], skip_special_tokens=True)  # strip BOS seed
+        # Started from inputs_embeds alone, generate returns only the new tokens
+        # (no BOS seed); slicing [1:] here dropped each completion's first token.
+        completion = tok.decode(out[0], skip_special_tokens=True)
         natural = bool(ANSWER_RE.search(completion))
         if not natural:
-            completion = _force_answer(model, tok, device, batch, out[0, 1:], completion)
+            completion = _force_answer(model, tok, device, batch, out[0], completion)
         pred = extract_answer(completion)
         records.append({
             "idx": i,

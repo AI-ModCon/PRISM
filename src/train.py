@@ -416,6 +416,7 @@ def build_training_config(
         vocab_size=model_config.vocab_size,
         gradient_accumulation_steps=cfg.training.get("gradient_accumulation_steps", 1),
         save_every_n_steps=cfg.training.get("save_every_n_steps", 1000),
+        log_every_n_steps=cfg.training.get("log_every_n_steps", 10),
         viz_every_n_steps=cfg.training.get("viz_every_n_steps", 500),
         wandb_project=cfg.wandb.project,
         wandb_entity=cfg.wandb.get("entity", None),
