@@ -391,6 +391,24 @@
                 "skip": true,
                 "size_formatted": "~10k samples"
             },
+            "protein_bioreason_pro": {
+                "name": "BioReason-Pro protein reasoning",
+                "hf_id": "wanglab/bioreason-pro-sft-reasoning-data",
+                "split": "train",
+                "weight": 1.0,
+                "handler": "bioreason_pro",
+                "modality": "protein",
+                "preferred_source": "hf",
+                "required_keys": [
+                    "sequence",
+                    "organism",
+                    "reasoning",
+                    "final_answer"
+                ],
+                "fallback_dummy": false,
+                "skip": true,
+                "size_formatted": "117,002 samples (train split)"
+            },
             "dna_bioreason": {
                 "name": "DNA sequences",
                 "hf_id": "wanglab/kegg",

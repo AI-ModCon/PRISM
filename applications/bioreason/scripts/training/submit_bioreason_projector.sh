@@ -33,7 +33,14 @@ if [ -n "${PBS_O_WORKDIR:-}" ] && [ ! -f "${PROJ_DIR}/src/train.py" ]; then
   PROJ_DIR="${PBS_O_WORKDIR}"
 fi
 RUN_ID="${RUN_ID:-BIOREASON-PROJECTOR-KEGG}"
-RUN_VARIANT="1B"
+# Backbone preset: prism_olmo_1b (OLMo-1B, default) or prism_olmo3_7b_bioreason
+# (Olmo-3-7B-Think). BACKBONE_CACHE is the HF cache dir checked below.
+MODEL="${MODEL:-prism_olmo_1b}"
+case "${MODEL}" in
+  prism_olmo_1b)            RUN_VARIANT="1B"; BACKBONE_CACHE="models--allenai--OLMo-1B-0724-hf" ;;
+  prism_olmo3_7b_bioreason) RUN_VARIANT="7B"; BACKBONE_CACHE="models--allenai--Olmo-3-7B-Think" ;;
+  *) echo "ERROR: unknown MODEL=${MODEL} (prism_olmo_1b | prism_olmo3_7b_bioreason)"; exit 1 ;;
+esac
 RUN_TAG="${RUN_TAG:-$(date +%Y%m%d-%H%M%S)}"
 # Training hyperparameters come from src/conf/training/bioreason_projector.yaml. Set any of
 # MAX_STEPS / WARMUP_STEPS / GRAD_ACCUM / BATCH_SIZE / SAVE_EVERY to override that value for one run.
@@ -74,7 +81,6 @@ if [ ! -f "${PRISM_VENV}/bin/activate" ]; then
   exit 1
 fi
 source "${PRISM_VENV}/bin/activate"
-source "${PROJ_DIR}/.venv/bin/activate"
 
 if [[ ! "${HOSTNAME}" =~ aurora-uan ]]; then
   export HTTP_PROXY="http://proxy.alcf.anl.gov:3128"
@@ -85,7 +91,7 @@ fi
 
 # OLMo-1B-0724-hf, nucleotide-transformer-2.5b-multi-species and
 # datasets--wanglab--kegg are all pre-cached here; run fully offline.
-export HF_HOME="/flare/<project>/${USER}/cache/model_weights"
+export HF_HOME="${HF_HOME:-/flare/<project>/${USER}/cache/model_weights}"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
 export HF_DATASETS_OFFLINE=1
@@ -117,7 +123,7 @@ export MASTER_ADDR
 export MASTER_PORT=$((20000 + RANDOM % 20000))
 
 for p in "${PRISM_DATA_ROOT}/dna_local_shards/kegg/dataset_info.json" \
-         "${HF_HOME}/hub/models--allenai--OLMo-1B-0724-hf" \
+         "${HF_HOME}/hub/${BACKBONE_CACHE}" \
          "${HF_HOME}/hub/models--InstaDeepAI--nucleotide-transformer-2.5b-multi-species"; do
   if [ ! -e "$p" ]; then
     echo "ERROR: missing required path: $p"
@@ -126,7 +132,7 @@ for p in "${PRISM_DATA_ROOT}/dna_local_shards/kegg/dataset_info.json" \
 done
 
 echo "================================================================"
-echo " BIOREASON STAGE 1 PROJECTOR WARMUP (KEGG only, OLMo-1B, Aurora)"
+echo " BIOREASON STAGE 1 PROJECTOR WARMUP (KEGG only, ${MODEL}, Aurora)"
 echo " Node:          $(hostname)"
 echo " Master:        ${MASTER_ADDR}:${MASTER_PORT}"
 echo " Ranks:         ${NPERNODE}"
@@ -164,7 +170,7 @@ mpiexec -n "${NPERNODE}" -ppn "${NPERNODE}" --cpu-bind depth --depth 8 bash -lc 
   cd '"${PROJ_DIR}"'
   python -u src/train.py \
     training=bioreason_projector \
-    model=prism_olmo_1b \
+    model='"${MODEL}"' \
     exp.id='"${RUN_ID}"' \
     exp.variant='"${RUN_VARIANT}"' \
     training.bioreason_dataset=wanglab/kegg \

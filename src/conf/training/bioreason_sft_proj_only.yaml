@@ -1,0 +1,13 @@
+# BioReason SFT, config (1): projector trainable, language backbone FROZEN, NO LoRA.
+# Only the DNA projector adapts to KEGG; the LLM and the NT-2.5B encoder stay as
+# loaded. Start from a Stage-1 projector checkpoint (STAGE1_CKPT / resume_weights_only).
+# Everything else (batch, steps, LR, schedule, data) is inherited from bioreason_sft.
+defaults:
+  - bioreason_sft
+  - _self_
+
+freeze_llm: true
+freeze_vit: true
+freeze_connector: false
+lora_enabled: false
+lr_connector: 5e-5   # same projector LR as the LoRA baseline

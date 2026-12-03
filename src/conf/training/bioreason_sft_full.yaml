@@ -1,0 +1,16 @@
+# BioReason SFT, config (2): projector AND language backbone trainable, NO LoRA.
+# Full fine-tuning of OLMo (all backbone weights) plus the projector; the NT-2.5B
+# encoder stays frozen. The backbone is held in float32 (compute in bf16 autocast)
+# so AdamW updates are not lost to bf16 rounding. Start from a Stage-1 projector
+# checkpoint (STAGE1_CKPT / resume_weights_only). Rest inherited from bioreason_sft.
+defaults:
+  - bioreason_sft
+  - _self_
+
+freeze_llm: false
+freeze_vit: true
+freeze_connector: false
+lora_enabled: false
+fp32_trainable_weights: true
+lr_connector: 5e-5   # same projector LR as the LoRA baseline
+lr_llm: 1e-5         # full fine-tuning LR for the backbone (5e-5 is LoRA-scale; too high for all weights)

@@ -1,0 +1,8 @@
+# BioReason-Pro protein reasoning only (no DNA replay yet: mixed protein/DNA batches need per-sample
+# modality handling in the collator). Use with: +data=bioreason_pro
+dataset_overrides:
+  dna_bioreason:
+    skip: true
+  protein_bioreason_pro:
+    skip: false
+    preferred_source: hf

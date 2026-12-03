@@ -42,8 +42,10 @@ logger = logging.getLogger(__name__)
 from .encoders import (
     DNAEncoder,
     GeometryEncoder,
+    GOGraphEncoder,
     GraphEncoder,
     ImageEncoder,
+    ProteinEncoder,
     TableEncoder,
     TextEncoder,
     TimeSeriesEncoder,
@@ -620,6 +622,50 @@ class UnifiedTransformer(nn.Module):
                 hidden_mult=proj_hidden_mult,
                 num_layers=proj_num_layers,
             )
+        # Protein (frozen ESM3) and GO graph (BioReason-Pro modalities). Each projector starts from the
+        # global projector knobs; config.projector_overrides[<modality>] changes them per modality.
+        projector_overrides = getattr(config, "projector_overrides", None) or {}
+
+        def _modality_projector(name: str, input_dim: int) -> ModalityProjector:
+            knobs = {
+                "norm_mode": proj_norm_mode,
+                "target_norm": proj_target_norm,
+                "modality_embed_pos": proj_embed_pos,
+                "modality_embed_scale": proj_embed_scale,
+                "text_norm_mean": proj_text_norm_mean,
+                "text_norm_std": proj_text_norm_std,
+                "text_elem_mean": proj_text_elem_mean,
+                "text_elem_std": proj_text_elem_std,
+                "norm_clip_min": proj_norm_clip_min,
+                "norm_clip_max": proj_norm_clip_max,
+                "hidden_mult": proj_hidden_mult,
+                "num_layers": proj_num_layers,
+            }
+            knobs.update(projector_overrides.get(name, {}))
+            return ModalityProjector(input_dim, target_dim, **knobs)
+
+        if Modality.PROTEIN in config.modalities:
+            self.encoders["protein"] = ProteinEncoder(
+                d_protein=config.d_protein,
+                model_name=config.protein_model_name,
+                embedding_layer=config.protein_embedding_layer,
+                max_protein_length=config.max_protein_length,
+                input_norm=config.protein_input_norm,
+            )
+            self.projectors["protein"] = _modality_projector("protein", config.d_protein)
+
+        if Modality.GO_GRAPH in config.modalities:
+            if not (config.go_obo_path and config.go_embeddings_path):
+                raise ValueError("go_graph needs model.go_obo_path and model.go_embeddings_path")
+            self.encoders["go_graph"] = GOGraphEncoder(
+                go_obo=config.go_obo_path,
+                go_embeddings=config.go_embeddings_path,
+                num_tokens=config.go_num_tokens,
+            )
+            if getattr(config, "go_encoder_weights_path", None):
+                self.encoders["go_graph"].load_bioreason_pro_weights(config.go_encoder_weights_path)
+            self.projectors["go_graph"] = _modality_projector("go_graph", self.encoders["go_graph"].output_dim)
+
         # === Output decoders (Phase 1) ===
         # self.decoders is the config-driven home for output decoders owned by
         # this module (currently just text; Phase 2+ adds time_series, etc.).
@@ -727,6 +773,12 @@ class UnifiedTransformer(nn.Module):
             logger.info("Freezing Modality Encoders...")
             for param in self.encoders.parameters():
                 param.requires_grad = False
+            for name in getattr(config, "trainable_encoders", None) or []:
+                if name not in self.encoders:
+                    raise ValueError(f"trainable_encoders names {name!r}, but the model has encoders {list(self.encoders)}")
+                for param in self.encoders[name].parameters():
+                    param.requires_grad = True
+                logger.info(f"Encoder {name!r} stays trainable (trainable_encoders)")
 
 
         # Cache frozen state for each encoder (avoids O(params) check in forward)
@@ -895,6 +947,12 @@ class UnifiedTransformer(nn.Module):
                     features = features.detach()
 
 
+                # Frozen fp32 encoders (ESM3) feed bf16 projectors; without autocast (DeepSpeed) that is a
+                # dtype error, so match the projector's parameter dtype.
+                _proj_dtype = next(self.projectors[modality].parameters()).dtype
+                if features.is_floating_point() and features.dtype != _proj_dtype:
+                    features = features.to(_proj_dtype)
+
                 # 2. Project
                 try:
                     projected = self.projectors[modality](features)
@@ -991,7 +1049,11 @@ class UnifiedTransformer(nn.Module):
             if parent_modality not in self.config.modalities or modality == "text":
                 continue
             if modality not in embeddings_by_modality:
-                raise ValueError(f"Missing embeddings for modality '{modality}'.")
+                # Embeddings are only required when this batch actually contains the modality's
+                # placeholders. A protein-only batch has no DNA spans and so no DNA features.
+                if ((input_ids == start_idx) | (input_ids == end_idx)).any():
+                    raise ValueError(f"Missing embeddings for modality '{modality}'.")
+                continue
 
             start_mask = input_ids == start_idx
             end_mask = input_ids == end_idx
@@ -1120,11 +1182,11 @@ class UnifiedTransformer(nn.Module):
             # So use the lengths of the tokenized Q and A from the metadata
             # to accomplish this here.
             #
-            # "[dna_bioreason]" sentinel — projector-only stage: full causal LM
+            # "[dna_bioreason]" / "[bioreason_pro]" sentinel — projector-only stage: full causal LM
             # loss over every text token in the merged sequence (question +
             # answer). DNA slot positions stay -100 (no discrete target exists
             # for a continuous embedding).
-            if metadata[b_idx] == "[dna_bioreason]":
+            if metadata[b_idx] in ("[dna_bioreason]", "[bioreason_pro]"):
                 text_positions_b = new_token_positions[b_idx][text_mask[b_idx]]
                 text_ids_b = input_ids[b_idx][text_mask[b_idx]]
                 full_labels[b_idx, text_positions_b] = text_ids_b

@@ -52,6 +52,8 @@ resume_lora_alpha: 64
 
 # GRPO-specific
 grpo_num_generations: 8
+grpo_rollout_chunk: 0  # rollouts per generate / rows per fwd-bwd; 0 = all G (lower for 7B if a tile runs out of memory)
+grpo_backward_chunk: 0  # rows per fwd-bwd; 0 = grpo_rollout_chunk
 grpo_max_completion_length: 800
 grpo_temperature: 1.0
 grpo_top_p: 0.95

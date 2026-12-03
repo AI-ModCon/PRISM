@@ -1,0 +1,18 @@
+# BioReason-Pro Stage B: no-LoRA SFT, 1000 steps (protein examples are long; the step time is measured, not assumed).
+# Scenarios by launcher env: FREEZE_CONNECTOR=true freezes every projector (B1); TRAINABLE_ENCODERS=none keeps
+# the GO encoder frozen (both B scenarios). Start from INIT_BASE_CKPT (DNA baseline) overlaid with the alignment ckpt.
+# BioReason-Pro Stage B: no-LoRA SFT. Backbone, protein/GO projectors and the GO encoder train; ESM3 and NT
+# frozen. Start from the Stage A checkpoint. DeepSpeed ZeRO-2 (DEEPSPEED_ZERO_STAGE=2) holds the sharded
+# optimizer state, as for the 7B no-LoRA KEGG baseline.
+defaults:
+  - bioreason_sft_full_7b
+  - _self_
+
+log_every_n_steps: 10
+max_steps: 1000
+warmup_steps: 50
+save_every_n_steps: 250
+lr_connector: 5e-5
+lr_llm: 1e-5
+frozen_projectors: ["dna"]
+max_protein_length: 1024

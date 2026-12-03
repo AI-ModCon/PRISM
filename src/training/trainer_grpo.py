@@ -9,6 +9,7 @@ Based on: https://arxiv.org/abs/2505.23579 (BioReason)
 """
 
 import copy
+import functools
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ import re
 import time
 
 import torch
+import torch.distributed as dist
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.nn.utils.rnn import pad_sequence
@@ -29,8 +31,9 @@ from torch.nn.utils.rnn import pad_sequence
 # loss/KL module is imported; rollout generation, advantage normalization
 # (this file's is per-prompt-group; torchtune's dev.rl default is
 # batch-level -- a different training semantic, not swapped in), and the
-# vLLM/FSDP2/distributed machinery stay out of scope for this DNA-specific,
-# single-process trainer.
+# vLLM/FSDP2 machinery stay out of scope for this DNA-specific trainer
+# (multi-rank here is plain data parallelism over prompts; see the helpers
+# below ZoneDTrainer's reward functions).
 from torchtune.dev.rl.loss import GRPOSimpleLoss
 from tqdm import tqdm
 
@@ -52,8 +55,8 @@ logger = logging.getLogger(__name__)
 def xmlcount_reward(completion: str, **kwargs) -> float:
     """Reward for proper tag usage in reasoning output.
 
-    Expected format emitted by _render_dna_prompt_text (multimodal.py):
-        <think>\\n{reasoning}\\n</think>\\n\\n<answer>{text}</answer>
+    Expected format, the SFT target built in multimodal.py:
+        <think>\\n{reasoning}\\n</think>\\n\\nAnswer: <answer>{text}</answer>
     """
     score = 0.0
     if "<think>" in completion:
@@ -75,9 +78,11 @@ def xmlcount_reward(completion: str, **kwargs) -> float:
 def soft_format_reward(completion: str, **kwargs) -> float:
     """Reward for loosely following the expected format.
 
-    Matches: <think>...</think> followed by <answer>...</answer>
+    Matches: <think>...</think> followed by an optional "Answer:" and <answer>...</answer>.
+    The SFT target writes "Answer: " between the two blocks; without it here, this reward
+    scored 0 on every SFT-format completion.
     """
-    pattern = r"<think>.*?</think>\s*<answer>.*?</answer>"
+    pattern = r"<think>.*?</think>\s*(?:Answer:\s*)?<answer>.*?</answer>"
     match = re.search(pattern, completion, re.DOTALL)
     return 1.0 if match else 0.0
 
@@ -85,9 +90,9 @@ def soft_format_reward(completion: str, **kwargs) -> float:
 def strict_format_reward(completion: str, **kwargs) -> float:
     """Reward for strictly following the expected format (entire string).
 
-    Matches: <think>\\n...\\n</think>\\n\\n<answer>text</answer>
+    Matches exactly the SFT target layout: <think>\\n...\\n</think>\\n\\nAnswer: <answer>text</answer>
     """
-    pattern = r"^\s*<think>\n.*?\n</think>\n\n<answer>.+</answer>\s*$"
+    pattern = r"^\s*<think>\n.*?\n</think>\n\nAnswer: <answer>.+</answer>\s*$"
     match = re.match(pattern, completion, re.DOTALL)
     return 1.0 if match else 0.0
 
@@ -154,12 +159,111 @@ def _trim_after_eos(ids: torch.Tensor, eos_token_id: int | None) -> torch.Tensor
     return ids
 
 
+def _autocast_backbone(backbone: torch.nn.Module, device_type: str) -> None:
+    """Run ``backbone``'s forward (and so generate) under bf16 autocast.
+
+    Patches the instance's ``forward``; functools.wraps keeps the signature HF
+    generate() inspects when it validates its kwargs.
+    """
+    forward = backbone.forward
+
+    @functools.wraps(forward)
+    def autocast_forward(*args, **kwargs):
+        with torch.autocast(device_type=device_type, dtype=torch.bfloat16):
+            return forward(*args, **kwargs)
+
+    backbone.forward = autocast_forward
+
+
 def _sync(device: torch.device) -> None:
     """Wait for queued kernels so wall-clock phase timers are accurate."""
     if device.type == "xpu":
         torch.xpu.synchronize()
     elif device.type == "cuda":
         torch.cuda.synchronize()
+
+
+def _empty_cache(device: torch.device) -> None:
+    """Return cached allocator blocks to the device."""
+    if device.type == "xpu":
+        torch.xpu.empty_cache()
+    elif device.type == "cuda":
+        torch.cuda.empty_cache()
+
+
+# ============================================================
+# Multi-rank helpers
+# ============================================================
+#
+# Each rank runs its own prompts end to end (generate, reward, per-group
+# advantages, backward); groups never span ranks, so only the LoRA gradients
+# need communicating. The KEGG stream splits itself across ranks once the
+# process group exists (StreamingMultimodalDataset.__iter__ shards by
+# torch.distributed rank), so the process group is created in __init__,
+# before train() first iterates the loader.
+
+
+def _init_distributed(device: torch.device) -> tuple[int, int]:
+    """Join the process group the launcher describes (WORLD_SIZE/RANK/MASTER_*).
+
+    Returns (rank, world_size); (0, 1) when not launched multi-rank.
+    """
+    world_size = int(os.environ.get("WORLD_SIZE", "1") or 1)
+    if world_size <= 1 or not dist.is_available():
+        return 0, 1
+    if not dist.is_initialized():
+        backend = {"xpu": "xccl", "cuda": "nccl"}.get(device.type, "gloo")
+        if device.type == "xpu":
+            torch.xpu.set_device(device.index or 0)
+        dist.init_process_group(
+            backend=backend,
+            init_method="env://",
+            rank=int(os.environ.get("RANK", "0")),
+            world_size=world_size,
+        )
+    return dist.get_rank(), dist.get_world_size()
+
+
+def _broadcast_params(params: list[torch.nn.Parameter]) -> None:
+    """Start every rank from rank 0's trainable weights (the fresh LoRA init)."""
+    for p in params:
+        dist.broadcast(p.data, src=0)
+
+
+def _average_gradients(params: list[torch.nn.Parameter], world_size: int) -> None:
+    """Average trainable gradients across ranks.
+
+    Every rank scales its loss by its own prompt count, so the mean over ranks
+    equals one rank stepping on all world_size x batch_size prompts. A param
+    with no grad on this rank (e.g. every group had zero advantage) joins with
+    zeros, so all ranks issue the same collectives in the same order.
+    """
+    for p in params:
+        if p.grad is None:
+            p.grad = torch.zeros_like(p)
+        dist.all_reduce(p.grad, op=dist.ReduceOp.SUM)
+        p.grad.div_(world_size)
+
+
+def _gather_window(window: dict, world_size: int) -> dict:
+    """Merge one optimizer step's logging window from every rank.
+
+    Losses are averaged over ranks (each is already a per-rank mean), reward
+    scores and completion lengths are concatenated, group counts summed, and
+    phase timings take the slowest rank (the one every all-reduce waits for).
+    """
+    if world_size <= 1:
+        return window
+    parts: list = [None] * world_size
+    dist.all_gather_object(parts, window)
+    return {
+        "losses": [sum(x) / len(x) for x in zip(*(w["losses"] for w in parts), strict=True)],
+        "rewards": {k: [s for w in parts for s in w["rewards"][k]] for k in window["rewards"]},
+        "timing": {k: max(w["timing"][k] for w in parts) for k in window["timing"]},
+        "comp_lens": [n for w in parts for n in w["comp_lens"]],
+        "zero_adv": sum(w["zero_adv"] for w in parts),
+        "groups": sum(w["groups"] for w in parts),
+    }
 
 
 # ============================================================
@@ -278,10 +382,24 @@ class ZoneDTrainer:
         if self.model.backbone is not None:
             backbone_dtype = self.model.backbone.dtype
             self.model.backbone.to(dtype=backbone_dtype)
+            if backbone_dtype == torch.float32 and self.device.type != "cpu":
+                # Full fine-tuning keeps the backbone's trainable weights in float32
+                # (fp32_trainable_weights); run its forward/generate in bf16 under
+                # autocast, backbone only, so the fp32 NT encoder keeps fp32 compute
+                # exactly as in the LoRA runs.
+                _autocast_backbone(self.model.backbone, self.device.type)
+                logger.info("[ZoneD] fp32 backbone: forward/generate run under bf16 autocast")
 
         # NT encoder must stay in float32 to prevent bfloat16 NaN in attention.
         if "dna" in self.model.encoders and hasattr(self.model.encoders["dna"], "model"):
             self.model.encoders["dna"].model.float()
+
+        # Multi-rank: join the process group now, before train() iterates the
+        # loader, so the dataset shards by rank (see the helpers above).
+        self.rank, self.world_size = _init_distributed(self.device)
+        self.is_main = self.rank == 0
+        if self.world_size > 1:
+            logger.info(f"[ZoneD] rank {self.rank}/{self.world_size} on {self.device}")
 
         # --- Freeze / unfreeze projector (controlled by freeze_connector config flag) ---
         # Default True for GRPO: projector is loaded from SFT and not updated.
@@ -292,6 +410,13 @@ class ZoneDTrainer:
 
         # GRPO hyperparameters
         self.num_generations = config.grpo_num_generations
+        chunk = int(getattr(config, "grpo_rollout_chunk", 0) or 0)
+        self.rollout_chunk = self.num_generations if chunk <= 0 else min(chunk, self.num_generations)
+        # Rows per forward/backward; defaults to rollout_chunk. The backward
+        # holds activations for prompt + completion, so it can need a smaller
+        # chunk than generate (7B: generate 2, backward 1 on a 64 GB tile).
+        bchunk = int(getattr(config, "grpo_backward_chunk", 0) or 0)
+        self.backward_chunk = self.rollout_chunk if bchunk <= 0 else min(bchunk, self.num_generations)
         self.max_completion_length = config.grpo_max_completion_length
         self.temperature = config.grpo_temperature
         self.top_p = config.grpo_top_p
@@ -339,11 +464,32 @@ class ZoneDTrainer:
         self.check_parameter_status(lora_enabled=lora_enabled, freeze_projector=freeze_projector)
 
         # Optimizer — built after freezing so only trainable params are included.
-        self.optimizer = optim.AdamW(
-            filter(lambda p: p.requires_grad, self.model.parameters()),
-            lr=config.learning_rate,
-            weight_decay=config.weight_decay,
-        )
+        self.trainable_params = [p for p in self.model.parameters() if p.requires_grad]
+        if self.world_size > 1:
+            _broadcast_params(self.trainable_params)
+        # Optional per-scope learning rates (full fine-tuning: the projector and the
+        # backbone want different LRs). Unset = config.learning_rate, i.e. one group.
+        lr_connector = getattr(config, "lr_connector", None)
+        lr_llm = getattr(config, "lr_llm", None)
+        if lr_connector is None and lr_llm is None:
+            optim_groups = [{"params": self.trainable_params, "lr": config.learning_rate}]
+        else:
+            proj_ids = {id(p) for p in self.model.projectors.parameters()}
+            connector_params = [p for p in self.trainable_params if id(p) in proj_ids]
+            other_params = [p for p in self.trainable_params if id(p) not in proj_ids]
+            optim_groups = []
+            if connector_params:
+                optim_groups.append(
+                    {"params": connector_params, "lr": lr_connector or config.learning_rate}
+                )
+            if other_params:
+                optim_groups.append({"params": other_params, "lr": lr_llm or config.learning_rate})
+            logger.info(
+                f"[ZoneD] optimizer groups: projector lr={lr_connector or config.learning_rate} "
+                f"({len(connector_params)} tensors), backbone/LoRA lr={lr_llm or config.learning_rate} "
+                f"({len(other_params)} tensors)"
+            )
+        self.optimizer = optim.AdamW(optim_groups, weight_decay=config.weight_decay)
 
         # Gradient accumulation: config.max_steps counts real optimizer
         # steps (matching trainer_zone_a.py's convention, where `step` and
@@ -388,7 +534,7 @@ class ZoneDTrainer:
                 num_training_steps=config.max_steps,
             )
 
-        if config.wandb_project:
+        if config.wandb_project and self.is_main:
             wandb.init(
                 project=config.wandb_project,
                 name=config.wandb_run_name,
@@ -488,28 +634,36 @@ class ZoneDTrainer:
         eos_token_id = self.tokenizer.eos_token_id if self.tokenizer else None
 
         self.model.eval()
+        token_ids: list[torch.Tensor] = []
         with torch.no_grad():
             # model.generate() encodes DNA, projects, splices interleaved, then
             # calls backbone.generate(inputs_embeds=...); num_return_sequences
-            # has HF expand those embeddings to G identical rows, so the DNA is
-            # encoded once and the G samples decode together.
-            output_ids = self.model.generate(
-                prompt_batch,
-                max_new_tokens=self.max_completion_length,
-                do_sample=True,
-                temperature=self.temperature,
-                top_k=self.top_k,
-                top_p=self.top_p,
-                num_return_sequences=self.num_generations,
-                pad_token_id=pad_token_id,
-                eos_token_id=eos_token_id,
-            )
+            # has HF expand those embeddings to identical rows, so the DNA is
+            # encoded once per call and the rows decode together. With
+            # grpo_rollout_chunk < G the G samples come from several calls of
+            # that many rows each, bounding the KV cache.
+            remaining = self.num_generations
+            while remaining > 0:
+                n = min(self.rollout_chunk, remaining)
+                output_ids = self.model.generate(
+                    prompt_batch,
+                    max_new_tokens=self.max_completion_length,
+                    do_sample=True,
+                    temperature=self.temperature,
+                    top_k=self.top_k,
+                    top_p=self.top_p,
+                    num_return_sequences=n,
+                    pad_token_id=pad_token_id,
+                    eos_token_id=eos_token_id,
+                )
+                # output_ids: (n, new_tokens). Started from inputs_embeds alone,
+                # HF generate returns only the new tokens -- no BOS seed or
+                # prompt prefix to strip (a [:, 1:] here dropped each
+                # completion's first token).
+                token_ids.extend(_trim_after_eos(row, eos_token_id) for row in output_ids)
+                remaining -= n
         self.model.train()
 
-        # output_ids: (G, new_tokens). Started from inputs_embeds alone, HF
-        # generate returns only the new tokens -- no BOS seed or prompt prefix
-        # to strip (a [:, 1:] here dropped each completion's first token).
-        token_ids = [_trim_after_eos(row, eos_token_id) for row in output_ids]
         if self.tokenizer:
             texts = [self.tokenizer.decode(ids, skip_special_tokens=True) for ids in token_ids]
         else:
@@ -587,6 +741,68 @@ class ZoneDTrainer:
         ).squeeze(-1)
         return token_log_probs
 
+    def _chunk_backward(
+        self,
+        completion_ids: list[torch.Tensor],
+        advantages: torch.Tensor,
+        prompt_ids: torch.Tensor,
+        dna_i: dict,
+        prompt_len: int,
+        pad_token_id: int,
+        num_prompts: int,
+    ) -> float:
+        """Forward + backward the GRPO loss for some of one prompt's rollouts.
+
+        Returns this chunk's share of the prompt loss (already divided by
+        num_prompts x G, before the gradient-accumulation scaling).
+        """
+        comp_lens = torch.tensor([len(ids) for ids in completion_ids], device=self.device)
+        padded = pad_sequence(completion_ids, batch_first=True, padding_value=pad_token_id)
+        num_rows = padded.shape[0]
+        full_batch = {
+            "text": torch.cat([prompt_ids.expand(num_rows, -1), padded.to(prompt_ids.dtype)], dim=1),
+            "dna": {
+                sub: {k: v.expand(num_rows, *v.shape[1:]).contiguous() for k, v in tensors.items()}
+                for sub, tensors in dna_i.items()
+            },
+            "_metadata": [f"{prompt_len} {n}" for n in comp_lens.tolist()],
+        }
+        # Per-token, shape (rows, C_max) -- unreduced, see _get_log_probs.
+        policy_logp = self._get_log_probs(self.model, full_batch, prompt_len)
+        padding_mask = (
+            torch.arange(policy_logp.shape[1], device=self.device)[None, :] < comp_lens[:, None]
+        )
+        if self.ref_model is not None:
+            with torch.no_grad():
+                ref_logp = self._get_log_probs(self.ref_model, full_batch, prompt_len)
+        else:
+            # beta == 0: no reference model; equal log-probs make the
+            # k3 KL term exactly 0.
+            ref_logp = policy_logp.detach()
+
+        # GRPO loss + k3 KL estimator, via torchtune's validated
+        # GRPOSimpleLoss (see the import comment at the top of this file).
+        # pi_old_logprobs is unused by GRPOSimpleLoss (no importance-sampling
+        # ratio in single-gradient-step GRPO). It returns the mean over the
+        # rows of each row's masked mean, so x rows gives the per-completion
+        # sum the old one-completion-at-a-time loop accumulated.
+        loss, _policy_loss, _kl_loss, _ratios, _clipfrac = self.grpo_loss(
+            pi_old_logprobs=policy_logp,
+            pi_logprobs=policy_logp,
+            ref_logprobs=ref_logp,
+            advantages=advantages,
+            padding_masks=padding_mask,
+        )
+        chunk_loss = loss * num_rows / (num_prompts * self.num_generations)
+
+        # Backward per chunk, so only one chunk's graph is held at a time.
+        # Gradients add up to the same total as one backward of the
+        # micro-batch sum. Scaled by gradient_accumulation_steps so the
+        # effective gradient magnitude at the eventual optimizer.step()
+        # matches a single accumulation_steps-times-larger batch.
+        (chunk_loss / self.gradient_accumulation_steps).backward()
+        return chunk_loss.item()
+
     def _slice_dna_sample(self, dna_batch: dict, idx: int) -> dict:
         """Slice the i-th sample out of a collated DNA batch.
 
@@ -608,8 +824,11 @@ class ZoneDTrainer:
         """Main GRPO training loop."""
         self.model.train()
         step = 0
-        progress_bar = tqdm(range(self.config.max_steps), desc="Training Zone D (GRPO)")
+        progress_bar = tqdm(
+            range(self.config.max_steps), desc="Training Zone D (GRPO)", disable=not self.is_main
+        )
         data_iter = iter(self.train_loader)
+        checked_rank_data = self.world_size <= 1
 
         # gradient_accumulation_steps micro-batches are drawn per real
         # optimizer step; `step` (and logging/checkpointing/the scheduler)
@@ -651,6 +870,9 @@ class ZoneDTrainer:
                 batch = next(data_iter)
 
             batch = self._to_device(batch)
+            if not checked_rank_data:
+                self._check_ranks_see_different_data(batch)
+                checked_rank_data = True
 
             # Process each prompt individually (GRPO requires per-prompt rollouts).
             prompt_ids_batch = batch.get("prompt_ids", batch.get("text"))  # (B, P)
@@ -691,6 +913,7 @@ class ZoneDTrainer:
                 t0 = time.perf_counter()
                 completions, completion_ids = self._generate_completions(prompt_batch)
                 accum_window_timing["generate"] += time.perf_counter() - t0
+                _empty_cache(self.device)  # drop generate's KV-cache blocks before the backward
 
                 # 2. Compute rewards
                 rewards, per_function_rewards = self._compute_rewards(completions, answer=answer)
@@ -721,59 +944,20 @@ class ZoneDTrainer:
                 accum_window_groups += 1
                 accum_window_zero_adv_groups += int(std_reward.item() < 1e-6)
 
-                # 4. Policy gradient loss over the completion tokens of all G
-                # completions in one forward: the shared prompt followed by each
-                # sampled completion, right-padded to the longest.
+                # 4. Policy gradient loss over the completion tokens: the shared
+                # prompt followed by each sampled completion, right-padded to the
+                # longest, backward_chunk rows per forward/backward (all G when
+                # unset). GRPOSimpleLoss is a mean over rows of per-row means, so
+                # weighting each chunk by its row count gives the same gradient
+                # as one forward over all G rows.
                 t0 = time.perf_counter()
-                comp_lens = torch.tensor([len(ids) for ids in completion_ids], device=self.device)
-                accum_window_comp_lens.extend(comp_lens.tolist())
-                padded = pad_sequence(completion_ids, batch_first=True, padding_value=pad_token_id)
-                num_rows = padded.shape[0]
-                full_batch = {
-                    "text": torch.cat([prompt_ids.expand(num_rows, -1), padded.to(prompt_ids.dtype)], dim=1),
-                    "dna": {
-                        sub: {k: v.expand(num_rows, *v.shape[1:]).contiguous() for k, v in tensors.items()}
-                        for sub, tensors in dna_i.items()
-                    },
-                    "_metadata": [f"{prompt_len} {n}" for n in comp_lens.tolist()],
-                }
-                # Per-token, shape (G, C_max) -- unreduced, see _get_log_probs.
-                policy_logp = self._get_log_probs(self.model, full_batch, prompt_len)
-                padding_mask = (
-                    torch.arange(policy_logp.shape[1], device=self.device)[None, :] < comp_lens[:, None]
-                )
-                if self.ref_model is not None:
-                    with torch.no_grad():
-                        ref_logp = self._get_log_probs(self.ref_model, full_batch, prompt_len)
-                else:
-                    # beta == 0: no reference model; equal log-probs make the
-                    # k3 KL term exactly 0.
-                    ref_logp = policy_logp.detach()
-
-                # GRPO loss + k3 KL estimator, via torchtune's validated
-                # GRPOSimpleLoss (see the import comment at the top of this
-                # file). pi_old_logprobs is unused by GRPOSimpleLoss (no
-                # importance-sampling ratio in single-gradient-step GRPO). It
-                # returns the mean over the G rows of each row's masked mean, so
-                # x G gives the per-completion sum the old one-completion-at-a-
-                # time loop accumulated.
-                loss, _policy_loss, _kl_loss, _ratios, _clipfrac = self.grpo_loss(
-                    pi_old_logprobs=policy_logp,
-                    pi_logprobs=policy_logp,
-                    ref_logprobs=ref_logp,
-                    advantages=advantages,
-                    padding_masks=padding_mask,
-                )
-                prompt_loss = loss * num_rows / (num_prompts * self.num_generations)
-
-                # Backward per prompt, so only one prompt's graph is held at a
-                # time. Gradients add up to the same total as one backward of
-                # the micro-batch sum. Scaled by gradient_accumulation_steps so
-                # the effective gradient magnitude at the eventual
-                # optimizer.step() matches a single accumulation_steps-times-
-                # larger batch.
-                (prompt_loss / self.gradient_accumulation_steps).backward()
-                micro_loss += prompt_loss.item()
+                accum_window_comp_lens.extend(len(ids) for ids in completion_ids)
+                for c0 in range(0, len(completion_ids), self.backward_chunk):
+                    micro_loss += self._chunk_backward(
+                        completion_ids[c0 : c0 + self.backward_chunk],
+                        advantages[c0 : c0 + self.backward_chunk],
+                        prompt_ids, dna_i, prompt_len, pad_token_id, num_prompts,
+                    )
                 _sync(self.device)
                 accum_window_timing["forward_backward"] += time.perf_counter() - t0
 
@@ -787,6 +971,8 @@ class ZoneDTrainer:
                 # micro-batch and keep accumulating gradients.
                 continue
 
+            if self.world_size > 1:
+                _average_gradients(self.trainable_params, self.world_size)
             torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
             self.optimizer.step()
             self.scheduler.step()
@@ -794,8 +980,26 @@ class ZoneDTrainer:
             _sync(self.device)
             step_time = time.perf_counter() - step_start
 
-            # Logging
+            # Logging (a collective when multi-rank: every rank reaches it on
+            # the same steps, and only rank 0 writes).
             if step % self.config.log_every_n_steps == 0:
+                window = _gather_window(
+                    {
+                        "losses": accum_window_losses,
+                        "rewards": accum_window_reward_breakdown,
+                        "timing": accum_window_timing,
+                        "comp_lens": accum_window_comp_lens,
+                        "zero_adv": accum_window_zero_adv_groups,
+                        "groups": accum_window_groups,
+                    },
+                    self.world_size,
+                )
+                accum_window_losses = window["losses"]
+                accum_window_reward_breakdown = window["rewards"]
+                accum_window_timing = window["timing"]
+                accum_window_comp_lens = window["comp_lens"]
+                accum_window_zero_adv_groups = window["zero_adv"]
+                accum_window_groups = window["groups"]
                 avg_loss = sum(accum_window_losses) / len(accum_window_losses)
                 # Aggregate: mean across every reward function AND every
                 # completion in the whole accumulation window -- matches
@@ -840,16 +1044,17 @@ class ZoneDTrainer:
                     log_dict[f"reward/{name}/min"] = scores_t.min().item()
                     log_dict[f"reward/{name}/max"] = scores_t.max().item()
                     log_dict[f"reward/{name}/successes"] = sum(1 for s in scores if s > 0)
-                if self.config.wandb_project:
+                if self.config.wandb_project and self.is_main:
                     wandb.log(log_dict)
                 progress_bar.set_postfix({"loss": avg_loss, "reward": avg_reward})
-                logger.info(
-                    f"[ZoneD] step={step} loss={avg_loss:.4f} avg_reward={avg_reward:.4f} "
-                    f"step_s={step_time:.1f} generate_s={accum_window_timing['generate']:.1f} "
-                    f"fwd_bwd_s={accum_window_timing['forward_backward']:.1f} "
-                    f"comp_len={log_dict['completion_len/mean']:.0f} "
-                    f"zero_adv={accum_window_zero_adv_groups}/{accum_window_groups}"
-                )
+                if self.is_main:
+                    logger.info(
+                        f"[ZoneD] step={step} loss={avg_loss:.4f} avg_reward={avg_reward:.4f} "
+                        f"step_s={step_time:.1f} generate_s={accum_window_timing['generate']:.1f} "
+                        f"fwd_bwd_s={accum_window_timing['forward_backward']:.1f} "
+                        f"comp_len={log_dict['completion_len/mean']:.0f} "
+                        f"zero_adv={accum_window_zero_adv_groups}/{accum_window_groups}"
+                    )
 
             # Reset for the next accumulation window regardless of whether
             # this step logged -- every iteration reaching this point is a
@@ -882,15 +1087,49 @@ class ZoneDTrainer:
         # in its own loop.
         self.save_checkpoint("final")
         logger.info("Zone D (GRPO) Training Complete.")
-        if self.config.wandb_project:
+        if self.config.wandb_project and self.is_main:
             wandb.finish()
+        # No destroy_process_group(): under xccl on Aurora it can block forever after
+        # training (seen with 12 ranks: every rank logged completion, none exited).
+        # The final save already ended on a barrier, and process exit frees the group.
+
+    def _check_ranks_see_different_data(self, batch: dict) -> None:
+        """Fail fast if two ranks drew the same first prompt.
+
+        Each rank should read its own slice of the KEGG stream. If the dataset
+        did not shard (e.g. the process group was not visible to the loader
+        worker), every rank would train on the same prompts: the run would look
+        healthy while doing 1/world_size of the intended work.
+        """
+        # Key on the prompt AND its DNA: KEGG reuses question text heavily (185 distinct
+        # questions in 1159 train rows), but question + sequences is unique for all but
+        # 2 rows, so a collision here means a shared stream, not a shared question.
+        prompt_ids = batch.get("prompt_ids", batch.get("text"))
+        first = prompt_ids[0].tolist() if prompt_ids is not None and len(prompt_ids) else []
+        dna_0 = self._slice_dna_sample(batch.get("dna", {}), 0) if prompt_ids is not None and len(prompt_ids) else {}
+        dna_key = tuple(
+            (sub, k, tuple(v.flatten().tolist()))
+            for sub, tensors in sorted(dna_0.items())
+            for k, v in sorted(tensors.items())
+            if isinstance(v, torch.Tensor)
+        )
+        key = hash((tuple(first), dna_key))
+        keys: list = [None] * self.world_size
+        dist.all_gather_object(keys, key)
+        if len(set(keys)) < self.world_size:
+            raise RuntimeError(
+                f"[ZoneD] ranks drew identical first prompts ({len(set(keys))} distinct of "
+                f"{self.world_size}); the KEGG stream is not sharding by rank"
+            )
+        if self.is_main:
+            logger.info(f"[ZoneD] {self.world_size} ranks drew {self.world_size} distinct first prompts")
 
     def save_checkpoint(self, step):
         """Save a GRPO checkpoint: LoRA adapter weights + training state.
 
         Unlike trainer_zone_a.py's save_checkpoint, there is no
-        self.accelerator here to call save_state() on -- ZoneDTrainer runs
-        single-process by design (see module docstring / ea64b04). GRPO only
+        self.accelerator here to call save_state() on -- ZoneDTrainer manages
+        its own process group (see _init_distributed). GRPO only
         ever trains the LoRA adapter (backbone base weights, DNA encoder, and
         projector are all frozen -- see __init__), so the adapter is the only
         state that needs to survive a run; saved in the same torchtune
@@ -898,6 +1137,11 @@ class ZoneDTrainer:
         uses, so resume_weights_only + resume_lora_alpha (this file's own
         merge_lora_into_base call in __init__) can load it back unchanged.
         """
+        # Ranks hold identical weights (same init, averaged gradients), so
+        # rank 0 alone writes; the others wait so no rank runs ahead of a save.
+        if not self.is_main:
+            dist.barrier()
+            return
         output_dir = os.path.join(self.config.output_dir, f"step_{step}")
         os.makedirs(output_dir, exist_ok=True)
         logger.info(f"[ZoneD] [Step {step}] Saving checkpoint to {output_dir}...")
@@ -915,9 +1159,28 @@ class ZoneDTrainer:
             )
             logger.info(f"[ZoneD] LoRA adapter saved to {lora_path}")
 
+        if not getattr(self.config, "lora_enabled", False):
+            # No adapter to save: the trained weights are the projector (and the
+            # backbone when it was unfrozen). model.safetensors holds exactly the
+            # tensors that trained; load_model_weights_only is strict=False, so
+            # eval/resume loads it over a freshly built model for the rest.
+            from safetensors.torch import save_file
+
+            state = {
+                name: param.detach().cpu().clone().contiguous()
+                for name, param in self.model.named_parameters()
+                if param.requires_grad
+            }
+            save_file(state, os.path.join(output_dir, "model.safetensors"))
+            logger.info(f"[ZoneD] Saved {len(state)} trained tensors to model.safetensors")
+
         with open(os.path.join(output_dir, "training_state.json"), "w") as f:
-            json.dump({"step": step, "config": self.config.__dict__}, f, default=str)
+            json.dump(
+                {"step": step, "world_size": self.world_size, "config": self.config.__dict__}, f, default=str
+            )
         logger.info("[ZoneD] Checkpoint saved.")
+        if self.world_size > 1:
+            dist.barrier()
 
     def _to_device(self, item):
         if isinstance(item, torch.Tensor):

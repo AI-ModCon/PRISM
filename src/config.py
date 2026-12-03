@@ -115,6 +115,8 @@ class TrainingConfig:
     freeze_llm: bool = True
     freeze_vit: bool = True
     freeze_connector: bool = False  # If True, projector is loaded but not updated (Stage 2)
+    # Projectors to keep frozen by name while the others train (e.g. ["dna"] when aligning new modalities).
+    frozen_projectors: list[str] = field(default_factory=list)
     data_num_workers: int = 4
     calvin_root: str | None = os.environ.get(
         "PRISM_CALVIN_ROOT", "/flare/<project>/<user>/vla_training/calvin_dataset"
@@ -136,6 +138,7 @@ class TrainingConfig:
     bioreason_dataset: str | None = None
     dna_truncation_per_side: int = 1024
     max_dna_length: int = 1024
+
     kegg_eval_max_examples: int | None = None
     use_reasoning_traces: bool = True
     use_class_weights: bool = False
@@ -143,6 +146,10 @@ class TrainingConfig:
     # LoRA (applied to the LLM backbone via apply_lora_torchtune — see
     # src/utils/lora_utils.py). Used by ZoneATrainer and ZoneDTrainer.
     lora_enabled: bool = False
+    # Full fine-tuning of the LLM backbone (freeze_llm=False, lora_enabled=False): keep the
+    # trainable backbone in float32 (compute still runs in bf16 under autocast) so AdamW
+    # updates at lr ~1e-5..1e-6 are not rounded away in bf16 weights.
+    fp32_trainable_weights: bool = False
     lora_r: int = 32
     lora_alpha: int = 64
     lora_dropout: float = 0.05
@@ -163,6 +170,11 @@ class TrainingConfig:
 
     # GRPO Configuration
     grpo_num_generations: int = 8
+    # Rollouts per generate call and rows per forward/backward; 0 = all G at once.
+    # Lower it when G full-length rollouts (and their full-vocab logits) do not fit
+    # on a tile, e.g. Olmo-3-7B at G=8. Gradients are identical either way.
+    grpo_rollout_chunk: int = 0
+    grpo_backward_chunk: int = 0
     grpo_max_completion_length: int = 800
     grpo_temperature: float = 1.0
     grpo_top_p: float = 0.95
@@ -214,6 +226,23 @@ class ModelConfig:
     # this (multimodal.py) and DNAEncoder sizes each interleaved slot from it, so
     # both must read the same value. Set from training.max_dna_length in train.py.
     max_dna_length: int = 1024
+
+    # Protein encoder (frozen ESM3) and GO-graph encoder (BioReason-Pro modalities).
+    d_protein: int = 1536  # ESM3-sm-open hidden size
+    protein_model_name: str = "esm3_sm_open_v1"
+    protein_embedding_layer: int = 37  # transformer block whose output is the protein feature
+    max_protein_length: int = 1024  # residues per protein; each protein fills max_protein_length + 2 tokens
+    protein_input_norm: str = "layernorm"  # "layernorm" | "none": scale control before the projector
+    go_obo_path: str | None = None  # go-basic.obo
+    go_embeddings_path: str | None = None  # packed go_embeddings.pt or a directory of GO_*.safetensors
+    go_num_tokens: int = 200  # GO-context tokens produced by the cross-attention reducer
+    go_encoder_weights_path: str | None = None  # BioReason-Pro go_encoder.pt to initialise the GO encoder
+    # Per-modality overrides of the global projector knobs, e.g. {"protein": {"norm_mode": "l2_sequence"}}.
+    # Keys are the ModalityProjector keyword names; modalities not listed use the global values.
+    projector_overrides: dict | None = None
+    # Encoders that stay trainable even when freeze_encoders / freeze_vit freeze the rest (e.g. ["go_graph"]:
+    # the GO encoder is trained, ESM3 and NT are not). Their parameters join the connector LR group.
+    trainable_encoders: list[str] = field(default_factory=list)
 
     # Image encoder / processor
     image_encoder_id: str = "google/siglip2-base-patch16-224"

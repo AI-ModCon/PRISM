@@ -17,6 +17,10 @@
 #   SPLIT         KEGG split to score (default test; saved by the notebook /
 #                 helpers/download_bioreason_dna_datasets.py under dna_local_shards_<split>/kegg).
 #   LIMIT         optional cap on examples.
+#   MODEL         backbone preset the checkpoint was trained with (default prism_olmo_1b;
+#                 prism_olmo3_7b_bioreason for Olmo-3-7B-Think).
+#   DNA_MODES     optional, e.g. "real shuffled blank": run these modes concurrently on separate tiles
+#                 (one job, results.json + results_<mode>.json); overrides DNA_MODE.
 #   DNA_MODE      real (default) | shuffled (another item's DNA) | blank (constant N): DNA ablation.
 #   OUTPUT        metrics JSON (default ${PRISM_OUTPUT_ROOT}/BIOREASON-EVAL-KEGG/${RUN_TAG}/results.json,
 #                 or results_<DNA_MODE>.json when DNA_MODE != real).
@@ -81,14 +85,34 @@ echo " Checkpoint:    ${CKPT}"
 echo " GRPO adapter:  ${GRPO_ADAPTER:-<none>}"
 echo " Data:          ${DATA} (limit ${LIMIT:-all})"
 echo " DNA mode:      ${DNA_MODE}"
+echo " Model preset:  ${MODEL:-prism_olmo_1b}"
 echo " Output:        ${OUTPUT}"
 echo "================================================================"
 
-python -u applications/bioreason/eval_kegg_aurora.py \
-  --ckpt "${CKPT}" \
-  ${GRPO_ADAPTER:+--grpo-adapter "${GRPO_ADAPTER}"} \
-  --data "${DATA}" \
-  --output "${OUTPUT}" \
-  --max-new-tokens "${MAX_NEW_TOKENS}" \
-  --dna-mode "${DNA_MODE}" \
-  ${LIMIT:+--limit "${LIMIT}"}
+run_eval() {  # run_eval <dna_mode> <output json>
+  python -u applications/bioreason/eval_kegg_aurora.py \
+    --ckpt "${CKPT}" \
+    ${GRPO_ADAPTER:+--grpo-adapter "${GRPO_ADAPTER}"} \
+    --data "${DATA}" \
+    --output "$2" \
+    --max-new-tokens "${MAX_NEW_TOKENS}" \
+    --dna-mode "$1" \
+    ${LIMIT:+--limit "${LIMIT}"} \
+    model="${MODEL:-prism_olmo_1b}"
+}
+
+if [ -n "${DNA_MODES:-}" ]; then
+  # Several DNA modes concurrently, one tile each (generation is ~47 s/example for the 7B on one tile,
+  # so serial modes would not fit a walltime). Writes results.json / results_<mode>.json side by side.
+  mkdir -p "$(dirname "${OUTPUT}")"
+  tile=0; pids=()
+  for m in ${DNA_MODES}; do
+    name="results.json"; [ "$m" != "real" ] && name="results_${m}.json"
+    ZE_AFFINITY_MASK=$tile run_eval "$m" "$(dirname "${OUTPUT}")/${name}" > "$(dirname "${OUTPUT}")/eval_${m}.log" 2>&1 &
+    pids+=($!); tile=$((tile + 1))
+  done
+  rc=0; for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+  for m in ${DNA_MODES}; do echo "=== ${m}"; tail -n 3 "$(dirname "${OUTPUT}")/eval_${m}.log"; done
+  exit $rc
+fi
+run_eval "${DNA_MODE}" "${OUTPUT}"

@@ -1,0 +1,89 @@
+# Model Configuration — BioReason DNA/KEGG variant of prism_olmo3_7b.
+#
+# Kept as its own preset rather than modifying prism_olmo3_7b.yaml in place:
+# BioReason repurposes that shared preset as a DNA-only, single-modality
+# config (d_graph: 0, only "text"+"dna" active), which would break every
+# other experiment that composes the shared prism_olmo3_7b.yaml preset.
+backbone_id: "allenai/Olmo-3-7B-Think"  # "Think" variant — BioReason's SFT stage trains on reasoning traces (use_reasoning_traces)
+# Think base vocab + the PRISM special tokens (<dna_ref_start> etc. at ids 100290-100293).
+# Not the Instruct-derived prism-olmo-3-7b-instruct-interleaved: Think and Instruct assign
+# ids 100266-100275 to different tokens, so that tokenizer would mis-map them for this backbone.
+tokenizer_id: "tokenizers/prism-olmo-3-7b-think-interleaved"  # relative to repo root
+dna_model_name: "InstaDeepAI/nucleotide-transformer-2.5b-multi-species"
+freeze_backbone: true
+freeze_encoders: true
+is_vla: false
+pose_dim: 15
+action_dim: 7
+
+# Dimensions (explicitly defined to allow overrides). Each modality's own
+# d_* is its encoder's raw output width, fed into that modality's own
+# independent ModalityProjector -> target_dim (d_model); these are not summed
+# anywhere in the architecture.
+d_text: 4096
+d_img: 768    # SigLIP2-base native hidden size (use 1152 only for SigLIP-large)
+d_ts: 512
+d_geo: 512
+d_table: 768
+# NT-2.5B's native hidden size. Any other value makes DNAEncoder insert a Linear(2560, d_dna)
+# (src/encoders/dna.py) that is randomly initialised and frozen with the encoder in every
+# BioReason stage, so it never trains; 2560 keeps it an identity.
+d_dna: 2560
+d_graph: 0
+image_encoder_id: "google/siglip2-base-patch16-224"
+image_processor_id: "google/siglip2-base-patch16-224"
+image_processor_strict: false
+image_size: 224
+
+modalities:
+  - "text"
+  - "dna"
+  - "protein"
+  - "go_graph"
+#  - "image"
+#  - "table"
+#  - "time_series"
+#  - "geometry"
+#  - "graph"
+
+# Interleaved DNA splice tokens. Authored as literal special-token strings
+# (unlike time_series's pre-baked fixed integer ids) — UnifiedTransformer.__init__
+# registers any missing ones as new special tokens and resolves this to integer
+# ids before the merge path runs. Must match _render_dna_prompt_text
+# (src/data/multimodal.py) and eval_kegg.py's build_prompt() exactly.
+is_interleaved_qa: true
+modality_start_end_token_indices:
+  dna_reference: ["<dna_ref_start>", "<dna_ref_end>"]
+  dna_variant: ["<dna_var_start>", "<dna_var_end>"]
+  # BioReason-Pro modalities. These four tokens are not in the Think tokenizer: the model registers
+  # them at init (grow-only embedding resize, appended after the DNA ids) and resolves them to ids.
+  protein: ["<prot_start>", "<prot_end>"]
+  go_graph: ["<go_start>", "<go_end>"]
+
+# Protein (frozen ESM3-sm-open, block-37 features) and GO graph (BioReason-Pro's GAT + cross-attention
+# reducer, trainable). GO_OBO_PATH and GO_EMBEDDINGS_PATH must be set in the environment (the launcher exports them).
+d_protein: 1536
+protein_model_name: "esm3_sm_open_v1"
+protein_embedding_layer: 37
+max_protein_length: 1024   # also settable per run as training.max_protein_length
+protein_input_norm: "layernorm"
+go_obo_path: ${oc.env:GO_OBO_PATH}
+go_embeddings_path: ${oc.env:GO_EMBEDDINGS_PATH}
+go_num_tokens: 200
+# Optional: BioReason-Pro's trained GO encoder (go_encoder.pt from its released models, e.g. bioreason-pro-rl).
+# Empty = random init. The projectors in those releases map into Qwen's 2560-d space and are not reusable.
+go_encoder_weights_path: ${oc.env:GO_ENCODER_WEIGHTS,""}
+# The GO encoder is trained (as in BioReason-Pro); ESM3 and NT stay frozen.
+trainable_encoders: ["go_graph"]
+# Mask the padded slots of each protein from attention (proteins fill a fixed max_protein_length + 2 slot).
+mask_padded_modality_tokens: true
+# Projectors use the same global knobs as the DNA projector (the 7B preset's, not the 1B's l2_token),
+# so the added modalities are the only difference from the DNA-only baseline. Per-modality changes go in
+# projector_overrides, e.g. {protein: {norm_mode: l2_sequence}}.
+projector_overrides: null
+
+# IsoFLOP projector capacity knobs (defaults match ModelConfig dataclass)
+# Defaults match ModelConfig dataclass; surfaces them to Hydra struct mode
+# so callers can pass `model.projector_hidden_mult=N` without `+` prefix.
+projector_hidden_mult: 1
+projector_num_layers: 2

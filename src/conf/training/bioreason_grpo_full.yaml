@@ -1,0 +1,16 @@
+# BioReason GRPO, config (2): projector AND language backbone trainable, NO LoRA.
+# Start from the matching SFT checkpoint (resume_weights_only). The backbone is held
+# in float32 (bf16 autocast compute). Saves checkpoints/step_*/model.safetensors with
+# every tensor that trained (projector + backbone). Rest inherited from bioreason_grpo.
+defaults:
+  - bioreason_grpo
+  - _self_
+
+freeze_llm: false
+freeze_vit: true
+freeze_connector: false
+lora_enabled: false
+fp32_trainable_weights: true
+learning_rate: 1e-6   # fallback LR
+lr_connector: 1e-5    # projector: same as the LoRA baseline's LR
+lr_llm: 1e-6          # backbone: RL on all weights needs ~10x lower LR than LoRA

@@ -10,7 +10,7 @@ import pytest
 from src.data.multimodal import _get_modality
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "src" / "data" / "datasets_config.json"
-VALID_MODALITIES = {"text", "image", "table", "time_series", "geometry", "graph", "dna"}
+VALID_MODALITIES = {"text", "image", "table", "time_series", "geometry", "graph", "dna", "protein", "go_graph"}
 
 
 def _all_dataset_entries():

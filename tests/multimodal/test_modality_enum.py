@@ -28,8 +28,8 @@ def test_dict_lookup_round_trip():
     assert d2["graph"] == "graph_enc"
 
 
-def test_all_modalities_has_seven():
-    assert len(ALL_MODALITIES) == 7
+def test_all_modalities_has_nine():
+    assert len(ALL_MODALITIES) == 9
     assert set(ALL_MODALITIES) == {
         Modality.TEXT,
         Modality.IMAGE,
@@ -38,6 +38,8 @@ def test_all_modalities_has_seven():
         Modality.GEOMETRY,
         Modality.GRAPH,
         Modality.DNA,
+        Modality.PROTEIN,
+        Modality.GO_GRAPH,
     }
 
 

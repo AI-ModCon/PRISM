@@ -1,0 +1,32 @@
+{
+  "add_prefix_space": false,
+  "backend": "tokenizers",
+  "bos_token": "<|endoftext|>",
+  "clean_up_tokenization_spaces": false,
+  "eos_token": "<|endoftext|>",
+  "errors": "replace",
+  "extra_special_tokens": [
+    "<ts>",
+    "<ts/>",
+    "<image>",
+    "<image/>",
+    "<table>",
+    "<table/>",
+    "<graph>",
+    "<graph/>",
+    "<geometry>",
+    "<geometry/>",
+    "<num>",
+    "<num/>",
+    "<dna_ref_start>",
+    "<dna_ref_end>",
+    "<dna_var_start>",
+    "<dna_var_end>"
+  ],
+  "is_local": true,
+  "local_files_only": true,
+  "model_max_length": 65536,
+  "pad_token": "<|pad|>",
+  "tokenizer_class": "GPT2Tokenizer",
+  "unk_token": "<|endoftext|>"
+}

@@ -229,6 +229,17 @@ class StreamingMultimodalDataset(IterableDataset):
             except Exception as e:
                 logger.warning(f"Could not load DNA tokenizer: {e}")
 
+        # ESM3 sequence tokenizer for the protein modality (BioReason-Pro rows). Loaded once here.
+        self.protein_tokenizer = None
+        # Cap for BioReason-Pro text (BioReason-Pro allows 10000; PRISM is activation-bound, see MAX_SEQ_LENGTH).
+        self.max_text_tokens = int(os.environ.get("PRISM_MAX_TEXT_TOKENS", "3072"))
+        self.max_protein_length = int(getattr(model_config, "max_protein_length", 1024))
+        if Modality.PROTEIN in getattr(model_config, "modalities", []):
+            from src.encoders.protein import esm_sequence_tokenizer
+
+            self.protein_tokenizer = esm_sequence_tokenizer()
+            logger.info(f"Protein tokenizer loaded (ESM3), max_protein_length={self.max_protein_length}")
+
         # Load Config
         self.manager = DatasetManager()
         self.datasets_map = self.manager.get_zone_config(zone).get("datasets", {})
@@ -955,6 +966,13 @@ class StreamingMultimodalDataset(IterableDataset):
             self.active_modalities.add(
                 _get_modality(self.datasets_map[dataset_name], dataset_name)
             )
+
+        # BioReason-Pro rows emit the GO-graph placeholder alongside the protein, so go_graph is active
+        # whenever protein is and the model has the GO encoder (else its projector would be frozen).
+        if Modality.PROTEIN in self.active_modalities and Modality.GO_GRAPH in getattr(
+            self.model_config, "modalities", []
+        ):
+            self.active_modalities.add(Modality.GO_GRAPH)
 
         logger.info(f"[Init] Pre-Calculated Active Modalities: {list(self.active_modalities)}")
 
@@ -2784,6 +2802,45 @@ class StreamingMultimodalDataset(IterableDataset):
 
         return full_text, prompt_text
 
+    # --- BioReason-Pro (protein + GO graph) ---
+
+    def _process_bioreason_pro(self, item):
+        """One `wanglab/bioreason-pro-sft-reasoning-data` row -> {"prompt", "sequence", "answer"}.
+
+        Returns None for rows without a sequence. The reasoning and answer are always included here
+        (SFT); RL-style prompt-only rendering is not needed for this dataset.
+        """
+        from src.data.bioreason_pro_prompt import build_prompt
+
+        if item is None or not item.get("sequence"):
+            return None
+        prompt = build_prompt(item)
+        return {"prompt": prompt, "sequence": item["sequence"], "answer": prompt["answer"]}
+
+    def _render_protein_prompt_text(self, prompt: dict) -> tuple:
+        """Render a BioReason-Pro prompt dict in the same Tulu-style turn format as the DNA prompts.
+
+        User turn: the system text, then ``Protein: <prot_start><prot_end>`` (and ``GO graph:
+        <go_start><go_end>`` when the go_graph modality is configured), then the question. Assistant turn:
+        ``<think>`` reasoning, the answer and eos. Returns (full_text, prompt_text) like
+        ``_render_dna_prompt_text``; prompt_text ends at the ``<|assistant|>`` marker.
+        """
+        tags = self.model_config.modality_start_end_token_indices or {}
+
+        def _tag_str(tag):
+            return tag if isinstance(tag, str) else self.tokenizer.convert_ids_to_tokens(int(tag))
+
+        prot = tuple(_tag_str(t) for t in tags.get("protein", ("<prot_start>", "<prot_end>")))
+        go = tuple(_tag_str(t) for t in tags.get("go_graph", ("<go_start>", "<go_end>")))
+        eos = getattr(self.tokenizer, "eos_token", None) or "<|endoftext|>"
+        slots = f"Protein: {prot[0]}{prot[1]}\n"
+        if Modality.GO_GRAPH in self.model_config.modalities:
+            slots += f"GO graph: {go[0]}{go[1]}\n"
+        prompt_text = f"<|system|>\n{prompt['system']}\n<|user|>\n{slots}{prompt['user']}\n<|assistant|>\n"
+        reasoning = prompt.get("reasoning") or ""
+        body = f"<think>\n{reasoning}\n</think>\n\n" if reasoning else ""
+        return prompt_text + body + prompt["answer"] + eos, prompt_text
+
     def _count_kegg_answers(self, counts) -> None:
         """Full non-streaming load of wanglab/kegg train split (~1,159 rows —
         confirmed small enough that streaming/capping isn't needed) into `counts`.
@@ -3433,6 +3490,7 @@ class StreamingMultimodalDataset(IterableDataset):
             "geometry": [],
             "text": [],
             "dna": [],
+            "protein": [],
         }
 
         for name in list(self.datasets_objs.keys()):
@@ -3526,6 +3584,10 @@ class StreamingMultimodalDataset(IterableDataset):
                 processor = self._process_geo_mat_tomo
             elif handler_key == "geo_pde":
                 processor = self._process_geo_pde
+
+            # BioReason-Pro (protein + GO graph) handler
+            elif handler_key == "bioreason_pro":
+                processor = self._process_bioreason_pro
 
             # DNA Handlers
             elif handler_key == "dna_bioreason":
@@ -3672,7 +3734,7 @@ class StreamingMultimodalDataset(IterableDataset):
                                     f"[RANK={rank}] Processor for {choice} returned None on non-None item. Skipping."
                                 )
                                 continue
-                            elif isinstance(processed_result, dict) and "dna" in handler_key:
+                            elif isinstance(processed_result, dict) and ("dna" in handler_key or handler_key == "bioreason_pro"):
                                 # DNA BioReason handlers return a structured dict
                                 # (prompt/dna_sequences/answer/class_weight), not the
                                 # generic (data_tensor, caption, metadata_str) 3-tuple
@@ -3901,6 +3963,36 @@ class StreamingMultimodalDataset(IterableDataset):
                             "class_weight", torch.tensor(1.0, dtype=torch.float32)
                         )
 
+                        yield example
+                        count += 1
+                        continue
+                    elif modality is Modality.PROTEIN:
+                        from src.encoders.protein import tokenize_protein
+
+                        pro = data_tensor
+                        full_text, prompt_text = self._render_protein_prompt_text(pro["prompt"])
+                        tok_kwargs = dict(return_tensors="pt", padding=False, truncation=False, add_special_tokens=False)
+                        joint_ids = self.tokenizer(full_text, **tok_kwargs).input_ids.squeeze(0)
+                        if joint_ids.shape[0] > self.max_text_tokens:
+                            # Truncating would cut the answer and eos; skip the row instead.
+                            logger.warning(
+                                f"[bioreason_pro] skipping {joint_ids.shape[0]}-token example "
+                                f"(max_text_tokens={self.max_text_tokens})"
+                            )
+                            continue
+                        prompt_tokens = self.tokenizer(prompt_text, **tok_kwargs).input_ids.shape[-1]
+                        example["text"] = joint_ids
+                        example["protein"] = tokenize_protein(
+                            self.protein_tokenizer, pro["sequence"], self.max_protein_length
+                        )
+                        if Modality.GO_GRAPH in self.model_config.modalities:
+                            example["go_graph"] = torch.zeros(1)
+                        if self.task == "bioreason_projector" or not self.model_config.is_interleaved_qa:
+                            example["_metadata"] = "[bioreason_pro]"
+                        else:
+                            example["_metadata"] = f"{prompt_tokens} {joint_ids.shape[0] - prompt_tokens}"
+                        example["answer"] = pro["answer"]
+                        example["class_weight"] = torch.tensor(1.0, dtype=torch.float32)
                         yield example
                         count += 1
                         continue

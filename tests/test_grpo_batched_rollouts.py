@@ -56,11 +56,13 @@ class _FakeGenerator(nn.Module):
         return self.output
 
 
-def _trainer(model, num_generations):
+def _trainer(model, num_generations, rollout_chunk=None):
     trainer = ZoneDTrainer.__new__(ZoneDTrainer)
     trainer.model = model
     trainer.tokenizer = _FakeTokenizer()
     trainer.num_generations = num_generations
+    trainer.rollout_chunk = rollout_chunk or num_generations  # __init__'s default: all G at once
+    trainer.backward_chunk = trainer.rollout_chunk  # __init__'s default
     trainer.max_completion_length = 5
     trainer.temperature, trainer.top_k, trainer.top_p = 1.0, 20, 0.95
     return trainer
@@ -110,3 +112,56 @@ def test_batched_log_probs_match_one_completion_at_a_time():
     for row, comp in enumerate(completions):
         alone = trainer._get_log_probs(model, {"text": torch.cat([prompt, comp[None]], dim=1)}, 4)
         torch.testing.assert_close(batched[row, : len(comp)], alone[0], rtol=0, atol=1e-6)
+
+
+class _FakeChunkGenerator(nn.Module):
+    """Returns the next num_return_sequences rows of a fixed output per generate call."""
+
+    def __init__(self, output):
+        super().__init__()
+        self.output = output
+        self.calls: list[int] = []
+
+    def generate(self, prompt_batch, **kwargs):
+        n = kwargs["num_return_sequences"]
+        start = sum(self.calls)
+        self.calls.append(n)
+        return self.output[start : start + n]
+
+
+def test_generate_completions_in_chunks():
+    output = torch.tensor([[5, 6, EOS, PAD], [7, 8, 9, 10], [EOS, PAD, PAD, PAD]])
+    model = _FakeChunkGenerator(output)
+    texts, ids = _trainer(model, num_generations=3, rollout_chunk=2)._generate_completions({"text": None})
+    assert model.calls == [2, 1]
+    assert [row.tolist() for row in ids] == [[5, 6, EOS], [7, 8, 9, 10], [EOS]]
+    assert texts == ["5 6", "7 8 9 10", ""]
+
+
+def test_chunked_backward_matches_one_pass():
+    from torchtune.dev.rl.loss import GRPOSimpleLoss
+
+    prompt = torch.tensor([[4, 5, 6, 7]])
+    completions = [torch.tensor(c) for c in ([8, 9, EOS], [10, 11, 12, 13, EOS], [EOS], [9, 9, EOS])]
+    advantages = torch.tensor([1.0, -0.5, 0.25, -0.75])
+
+    def grads(chunk):
+        model = _FakeInterleaved()  # same seed, same weights each call
+        trainer = _trainer(model, num_generations=4, rollout_chunk=chunk)
+        trainer.device = torch.device("cpu")
+        trainer.ref_model = None
+        trainer.grpo_loss = GRPOSimpleLoss(kl_coeff=0.0)
+        trainer.gradient_accumulation_steps = 2
+        total = 0.0
+        for c0 in range(0, 4, chunk):
+            total += trainer._chunk_backward(
+                completions[c0 : c0 + chunk], advantages[c0 : c0 + chunk], prompt, {}, 4, PAD, num_prompts=3
+            )
+        return total, {n: p.grad.clone() for n, p in model.named_parameters()}
+
+    loss_all, g_all = grads(4)
+    for chunk in (1, 3):
+        loss_c, g_c = grads(chunk)
+        assert abs(loss_c - loss_all) < 1e-6
+        for name in g_all:
+            torch.testing.assert_close(g_c[name], g_all[name], rtol=1e-5, atol=1e-7)

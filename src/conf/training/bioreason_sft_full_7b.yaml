@@ -1,0 +1,9 @@
+# BioReason SFT on the 7B backbone, projector AND all backbone weights trainable, NO LoRA.
+# Same recipe as bioreason_sft_full (1B) except precision: with DeepSpeed (DEEPSPEED_ZERO_STAGE=2)
+# the engine keeps fp32 master weights and sharded AdamW state itself, so the backbone stays bf16
+# and fp32_trainable_weights is off. Start from the 7B projector checkpoint (STAGE1_CKPT).
+defaults:
+  - bioreason_sft_full
+  - _self_
+
+fp32_trainable_weights: false

@@ -328,6 +328,22 @@ def build_model_config(cfg: DictConfig, rank: int = 0) -> ModelConfig:
         ),
         dna_is_evo2=cfg.model.get("dna_is_evo2", False),
         max_dna_length=cfg.training.get("max_dna_length", 1024),
+        mask_padded_modality_tokens=cfg.model.get("mask_padded_modality_tokens", False),
+        trainable_encoders=list(cfg.model.get("trainable_encoders", None) or []),
+        d_protein=cfg.model.get("d_protein", 1536),
+        protein_model_name=cfg.model.get("protein_model_name", "esm3_sm_open_v1"),
+        protein_embedding_layer=cfg.model.get("protein_embedding_layer", 37),
+        max_protein_length=cfg.training.get("max_protein_length", cfg.model.get("max_protein_length", 1024)),
+        protein_input_norm=cfg.model.get("protein_input_norm", "layernorm"),
+        go_obo_path=cfg.model.get("go_obo_path", None),
+        go_embeddings_path=cfg.model.get("go_embeddings_path", None),
+        go_num_tokens=cfg.model.get("go_num_tokens", 200),
+        go_encoder_weights_path=(cfg.model.get("go_encoder_weights_path", None) or None),
+        projector_overrides=(
+            {k: dict(v) for k, v in cfg.model.projector_overrides.items()}
+            if cfg.model.get("projector_overrides", None)
+            else None
+        ),
         image_encoder_id=cfg.model.get(
             "image_encoder_id", "google/siglip2-base-patch16-224"
         ),
@@ -443,6 +459,7 @@ def build_training_config(
         freeze_llm=cfg.training.get("freeze_llm", True),
         freeze_vit=cfg.training.get("freeze_vit", True),
         freeze_connector=cfg.training.get("freeze_connector", False),
+        frozen_projectors=list(cfg.training.get("frozen_projectors", None) or []),
         task=cfg.training.get("task", "vlm"),
         data_num_workers=cfg.training.get("data_num_workers", 4),
         validation_batches=cfg.training.get("validation_batches", 8),
@@ -473,6 +490,7 @@ def build_training_config(
         use_class_weights=cfg.training.get("use_class_weights", False),
         class_weight_max=cfg.training.get("class_weight_max", 10.0),
         lora_enabled=cfg.training.get("lora_enabled", False),
+        fp32_trainable_weights=cfg.training.get("fp32_trainable_weights", False),
         lora_r=cfg.training.get("lora_r", 32),
         lora_alpha=cfg.training.get("lora_alpha", 64),
         lora_dropout=cfg.training.get("lora_dropout", 0.05),
@@ -480,6 +498,8 @@ def build_training_config(
         resume_lora_alpha=cfg.training.get("resume_lora_alpha", None),
         allow_missing_resume_adapter=cfg.training.get("allow_missing_resume_adapter", False),
         grpo_num_generations=cfg.training.get("grpo_num_generations", 8),
+        grpo_rollout_chunk=cfg.training.get("grpo_rollout_chunk", 0),
+        grpo_backward_chunk=cfg.training.get("grpo_backward_chunk", 0),
         grpo_max_completion_length=cfg.training.get("grpo_max_completion_length", 800),
         grpo_temperature=cfg.training.get("grpo_temperature", 1.0),
         grpo_top_p=cfg.training.get("grpo_top_p", 0.95),
@@ -800,6 +820,10 @@ def main(cfg: DictConfig):
                 param.requires_grad = True
                 num_unfrozen += param.numel()
             logger.info(f"  Unfroze {num_unfrozen:,} parameters in LLM backbone")
+            if train_config.fp32_trainable_weights:
+                # fp32 master weights; Accelerate (Zone A) / ZoneDTrainer autocast supply the bf16 compute.
+                model.backbone.float()
+                logger.info("  Backbone held in float32 (fp32_trainable_weights=True)")
             logger.info(f"  LLM LR will be: {train_config.lr_llm}")
         else:
             logger.warning("  WARNING: No backbone found to unfreeze!")

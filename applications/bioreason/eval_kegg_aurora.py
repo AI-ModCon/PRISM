@@ -56,9 +56,13 @@ def compose_cfg(overrides: list[str]):
 
     if GlobalHydra.instance().is_initialized():
         GlobalHydra.instance().clear()
-    base = ["model=prism_olmo_1b", "training=bioreason_grpo"]
+    overrides = list(overrides)
+    # Defaults for the config groups; a caller's `model=...` (e.g. prism_olmo3_7b_bioreason)
+    # replaces the default rather than repeating the group, which Hydra rejects.
+    given = {o.split("=", 1)[0] for o in overrides if "=" in o}
+    base = [o for o in ("model=prism_olmo_1b", "training=bioreason_grpo") if o.split("=", 1)[0] not in given]
     with initialize_config_dir(config_dir=os.path.join(REPO, "src", "conf"), version_base=None):
-        return compose(config_name="config", overrides=base + list(overrides))
+        return compose(config_name="config", overrides=base + overrides)
 
 
 def _adapter_alpha(path: str, fallback: float) -> float:
@@ -205,6 +209,16 @@ def _force_answer(model, tok, device, batch, gen_ids, completion):
     while gen and gen[-1] == eos:
         gen.pop()
     suffix = tok(FORCE_SUFFIX, add_special_tokens=False, return_tensors="pt").input_ids.to(batch["text"].device)
+    # Prompt + DNA slots + a full max_new_tokens generation + suffix can exceed the model's
+    # merged-length guard (with Olmo-3's longer tokenization and 2 x 1024 DNA slots, ~4.1k
+    # > 4096). Keep the latest part of the generation (where it was heading to an answer)
+    # so the re-prompt fits, rather than raising the guard, which protects XPU from faults.
+    limit = getattr(model.config, "max_merged_seq_length", None)
+    if limit:
+        dna_slots = sum(int(t["input_ids"].shape[-1]) for t in batch.get("dna", {}).values())
+        budget = limit - dna_slots - batch["text"].shape[1] - suffix.shape[1] - FORCE_MAX_NEW_TOKENS
+        if len(gen) > max(budget, 0):
+            gen = gen[len(gen) - max(budget, 0):]
     ids = torch.cat([batch["text"], torch.tensor([gen], dtype=batch["text"].dtype, device=batch["text"].device),
                      suffix], dim=1)
     forced = dict(batch, text=ids, _metadata=[f"{ids.shape[1]} 0"])

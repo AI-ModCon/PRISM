@@ -1,0 +1,13 @@
+# BioReason GRPO, config (1): projector trainable, language backbone FROZEN, NO LoRA.
+# Start from the matching SFT checkpoint (resume_weights_only). Saves
+# checkpoints/step_*/model.safetensors with the trained projector tensors only.
+# Everything else is inherited from bioreason_grpo.
+defaults:
+  - bioreason_grpo
+  - _self_
+
+freeze_llm: true
+freeze_vit: true
+freeze_connector: false
+lora_enabled: false
+learning_rate: 1e-5   # same as the LoRA baseline (here it moves the projector)

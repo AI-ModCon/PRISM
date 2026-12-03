@@ -5,6 +5,11 @@
 # config (d_graph: 0, only "text"+"dna" active), which would break every
 # other experiment that composes the shared prism_olmo3_7b.yaml preset.
 backbone_id: "allenai/Olmo-3-7B-Think"  # "Think" variant — BioReason's SFT stage trains on reasoning traces (use_reasoning_traces)
+# Think base vocab + the PRISM special tokens (<dna_ref_start> etc. at ids 100290-100293).
+# Not the Instruct-derived prism-olmo-3-7b-instruct-interleaved: Think and Instruct assign
+# ids 100266-100275 to different tokens, so that tokenizer would mis-map them for this backbone.
+tokenizer_id: "tokenizers/prism-olmo-3-7b-think-interleaved"  # relative to repo root
+dna_model_name: "InstaDeepAI/nucleotide-transformer-2.5b-multi-species"
 freeze_backbone: true
 freeze_encoders: true
 is_vla: false
@@ -20,7 +25,10 @@ d_img: 768    # SigLIP2-base native hidden size (use 1152 only for SigLIP-large)
 d_ts: 512
 d_geo: 512
 d_table: 768
-d_dna: 3328
+# NT-2.5B's native hidden size. Any other value makes DNAEncoder insert a Linear(2560, d_dna)
+# (src/encoders/dna.py) that is randomly initialised and frozen with the encoder in every
+# BioReason stage, so it never trains; 2560 keeps it an identity.
+d_dna: 2560
 d_graph: 0
 image_encoder_id: "google/siglip2-base-patch16-224"
 image_processor_id: "google/siglip2-base-patch16-224"

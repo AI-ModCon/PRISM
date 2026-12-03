@@ -46,6 +46,8 @@ class Modality(str, Enum):
     GEOMETRY = "geometry"
     GRAPH = "graph"
     DNA = "dna"
+    PROTEIN = "protein"
+    GO_GRAPH = "go_graph"
 
     def __str__(self) -> str:
         return self.value
@@ -98,6 +100,8 @@ def make_dummy_batch(
       — the DNA encoder tokenizes text inputs itself, so the dummy is a
       placeholder text example rather than a pre-tokenized tensor, matching
       the shape KEGG/variant-effect examples take before encoding
+    - protein: dict of the raw sequence + question/answer, tokenized by the dataset for ESM3
+    - go_graph: (1,) placeholder; the GO encoder takes no per-example input (only the batch size is used)
     """
     import torch  # local import keeps modalities.py import-cheap
 
@@ -114,6 +118,14 @@ def make_dummy_batch(
         return torch.zeros(1, 10)
     if m is Modality.GRAPH:
         return {"x": torch.zeros(128, 32), "edge_index": torch.empty((2, 0), dtype=torch.long)}
+    if m is Modality.PROTEIN:
+        return {
+            "sequence": "MKTAYIAKQR",
+            "question": "What is the function of this protein?",
+            "answer": "No protein sequence information available.",
+        }
+    if m is Modality.GO_GRAPH:
+        return torch.zeros(1)
     if m is Modality.DNA:
         return {
             "reference_sequence": "CTGA",

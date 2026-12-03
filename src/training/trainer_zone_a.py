@@ -310,8 +310,15 @@ class ZoneATrainer:
         freeze_vit = getattr(config, "freeze_vit", True)
         if freeze_vit:
             self.accelerator.print("Freezing Encoders...")
-            for param in self.model.encoders.parameters():
-                param.requires_grad = False
+            keep = set(getattr(self.model.config, "trainable_encoders", None) or [])
+            for name, encoder in self.model.encoders.items():
+                trainable = name in keep
+                for param in encoder.parameters():
+                    param.requires_grad = trainable
+                    if trainable:
+                        params_connector.append(param)
+                if trainable:
+                    self.accelerator.print(f"Encoder {name!r} kept trainable (trainable_encoders)")
         else:
             self.accelerator.print("Unfreezing Encoders...")
             for param in self.model.encoders.parameters():
@@ -337,8 +344,9 @@ class ZoneATrainer:
         # active_mods-based training for every projector, not just inactive ones.
         freeze_connector = getattr(config, "freeze_connector", False)
 
+        frozen_projectors = set(getattr(config, "frozen_projectors", None) or [])
         for name, submodule in self.model.projectors.items():
-            if freeze_connector or (active_mods and name not in active_mods):
+            if freeze_connector or name in frozen_projectors or (active_mods and name not in active_mods):
                 for param in submodule.parameters():
                     param.requires_grad = False
                 continue
@@ -402,7 +410,9 @@ class ZoneATrainer:
         # size). Express every schedule length in those units so warmup/decay
         # are counted in optimizer steps; otherwise on 12 ranks warmup ends 12x
         # early and the HF cosine passes its end at max_steps/12 and rises again.
-        n_sched = self.accelerator.num_processes
+        # Under DeepSpeed the wrapper steps the scheduler once per optimizer step (observed: the LR ramps
+        # by peak/warmup per step), so scaling by num_processes there makes every schedule 12x too long.
+        n_sched = 1 if getattr(self, "_use_deepspeed", False) else self.accelerator.num_processes
         sched_total = config.max_steps * n_sched
         sched_warmup = config.warmup_steps * n_sched
 
@@ -468,6 +478,15 @@ class ZoneATrainer:
         if use_deepspeed:
             ds_plugin = self.accelerator.state.deepspeed_plugin
             ds_plugin.deepspeed_config["train_micro_batch_size_per_gpu"] = config.batch_size
+            # DeepSpeedEngine broadcasts every parameter from rank 0 at init and the XPU/oneCCL
+            # broadcast rejects non-contiguous tensors ("ValueError: Tensors must be contiguous",
+            # seen on the 7B backbone). Make every parameter and buffer contiguous first.
+            n_fixed = 0
+            for tensor in [*self.model.parameters(), *self.model.buffers()]:
+                if not tensor.is_contiguous():
+                    tensor.data = tensor.data.contiguous()
+                    n_fixed += 1
+            self.accelerator.print(f"[DeepSpeed] Made {n_fixed} non-contiguous tensors contiguous before prepare()")
             self.model, self.optimizer = self.accelerator.prepare(
                 self.model, self.optimizer
             )
@@ -614,6 +633,15 @@ class ZoneATrainer:
         self._kegg_eval_dataset = None
         self._kegg_eval_logger = None
         self._kegg_eval_nt_tokenizer = None
+
+    def _wandb_log(self, data: dict, step: int) -> None:
+        """Log to the explicit wandb run (see __init__).
+
+        Not accelerator.log: Accelerate's tracker is never started here (no init_trackers;
+        the run comes from wandb.init above), so accelerator.log silently drops the data.
+        """
+        if wandb is not None and wandb.run is not None and self.accelerator.is_main_process:
+            wandb.log(data, step=step)
 
     # Parameter-name keys -> label, shared by the gradient watchdog and its snapshot.
     _GRAD_COMPONENTS = (
@@ -1293,11 +1321,16 @@ class ZoneATrainer:
             # 1. Loss Logging (0 disables — guard against ZeroDivisionError).
             log_interval = self.config.log_every_n_steps
             if log_interval and step % log_interval == 0:
-                avg_loss = loss.item()
-                lr = self.scheduler.get_last_lr()[0]
+                # Mean over all ranks (a collective every rank reaches here): with batch size 1 per
+                # rank, rank 0's own loss alone is a single-sample, very noisy curve.
+                avg_loss = self.accelerator.reduce(loss.detach().float(), reduction="mean").item()
+                lrs = self.scheduler.get_last_lr()
+                lr = lrs[0]
                 log_data.update(
                     {"loss": avg_loss, "lr": lr}
-                )  # "step": step is handled by accelerator kwarg
+                )
+                for group, group_lr in zip(self.optimizer.param_groups, lrs, strict=False):
+                    log_data[f"lr/{group.get('name', 'group')}"] = group_lr  # "step": step is handled by accelerator kwarg
                 do_log = True
 
                 if self.accelerator.is_main_process:
@@ -1332,7 +1365,7 @@ class ZoneATrainer:
 
             # 3. Commit Logs
             if do_log and log_data:
-                self.accelerator.log(log_data, step=step)
+                self._wandb_log(log_data, step)
 
             # Optional periodic evaluation. Default off — historical runs had
             # OOM problems and the block was disabled inline. IsoFLOP launches
@@ -1381,7 +1414,7 @@ class ZoneATrainer:
             except Exception as e:
                 self.accelerator.print(f"Eval Error ({name}): {e}")
 
-        self.accelerator.log(total_metrics, step=step)
+        self._wandb_log(total_metrics, step)
         self.accelerator.print(f"Eval Metrics: {total_metrics}")
 
         # IsoFLOP per-family eval-loss records. The fitter keys off
@@ -1540,11 +1573,63 @@ class ZoneATrainer:
         self.accelerator.print(f"[KEGG Eval] {log_data}")
         self.model.train()
 
+    @staticmethod
+    def _checkpoint_param_names(model) -> set[str]:
+        """Parameter names a DeepSpeed checkpoint must hold: everything trainable, plus every projector
+        and every encoder flagged ``always_save_weights`` (e.g. the GO graph encoder, which has no
+        pretrained source). Without these, a run that freezes the projector or that encoder would write a
+        checkpoint missing weights it depends on, and reloading it would silently use fresh random ones."""
+        always = tuple(
+            f"encoders.{name}."
+            for name, enc in model.encoders.items()
+            if getattr(enc, "always_save_weights", False)
+        )
+        return {
+            n.removeprefix("module.")
+            for n, p in model.named_parameters()
+            if p.requires_grad or n.removeprefix("module.").startswith(("projectors.", *always))
+        }
+
+    def _save_trained_weights_safetensors(self, output_dir: str) -> None:
+        """DeepSpeed runs: write ``model.safetensors`` with the trained tensors only.
+
+        accelerator.save_state under ZeRO writes DeepSpeed shard directories, which
+        load_model_weights_only and eval_kegg_aurora.py cannot read. They load
+        ``model.safetensors`` with strict=False over a freshly built model, so the
+        trained tensors (backbone when unfrozen, projectors, trainable encoders) are
+        enough. get_state_dict is collective (all ranks call it) and gathers under ZeRO-3.
+        Optimizer state is not saved; set PRISM_DS_FULL_STATE=1 for the full DeepSpeed state.
+        """
+        from safetensors.torch import save_file
+
+        # Every rank writes training_state.json into output_dir right after this returns, so the
+        # directory must exist on all ranks before any of them leaves (a race otherwise: ranks
+        # 1..N-1 hit FileNotFoundError while rank 0 is still gathering and writing).
+        os.makedirs(output_dir, exist_ok=True)
+        state = self.accelerator.get_state_dict(self.model)
+        if not self.accelerator.is_main_process:
+            self.accelerator.wait_for_everyone()
+            return
+        trained = self._checkpoint_param_names(self.accelerator.unwrap_model(self.model))
+        out = {}
+        seen = set()
+        for name, t in state.items():
+            key = name.removeprefix("module.")
+            if key in trained and t.data_ptr() not in seen:  # skip tied duplicates
+                seen.add(t.data_ptr())
+                out[key] = t.detach().to("cpu").contiguous().clone()
+        save_file(out, f"{output_dir}/model.safetensors")
+        self.accelerator.print(f"[DeepSpeed] Saved {len(out)} trained tensors to {output_dir}/model.safetensors")
+        self.accelerator.wait_for_everyone()
+
     def save_checkpoint(self, step):
         """Save model checkpoint via Accelerator, plus LoRA adapter weights when enabled."""
         output_dir = f"{self.config.output_dir}/step_{step}"
         self.accelerator.print(f"\n[Step {step}] Saving Checkpoint to {output_dir}...")
-        self.accelerator.save_state(output_dir)
+        if self._use_deepspeed and os.environ.get("PRISM_DS_FULL_STATE", "0") != "1":
+            self._save_trained_weights_safetensors(output_dir)
+        else:
+            self.accelerator.save_state(output_dir)
 
         # Save LoRA adapter weights separately (torchtune format: plain state-dict .pt).
         # These can be reloaded with load_lora_adapter() without needing the full checkpoint.

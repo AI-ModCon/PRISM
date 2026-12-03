@@ -12,8 +12,10 @@ contract. This module only re-exports the encoder classes.
 from .crystal_graph import CrystalGraphTokenEncoder
 from .dna import DNAEncoder
 from .geometry import GeometryEncoder
+from .go_graph import GOGraphEncoder
 from .graph import GraphEncoder
 from .image import ImageEncoder
+from .protein import ProteinEncoder
 from .table import TableEncoder
 from .text import TextEncoder
 from .time_series import TimeSeriesEncoder
@@ -27,4 +29,6 @@ __all__ = [
     "GraphEncoder",
     "CrystalGraphTokenEncoder",
     "DNAEncoder",
+    "ProteinEncoder",
+    "GOGraphEncoder",
 ]
