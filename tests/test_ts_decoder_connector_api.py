@@ -19,6 +19,10 @@ from test_image_decoder import FixtureBackend
 
 pytestmark = pytest.mark.unit
 
+# Masked pinball loss averages quantiles before reducing cells; the legacy
+# formula reduces all elements at once, causing floating-point rounding differences.
+PINBALL_TOL = 1e-6
+
 
 def explicit_route(pool="last", horizon=3, num_vars=2):
     return {
@@ -101,16 +105,20 @@ def test_explicit_forward_loss_and_gradients_match_old_formula_with_padded_nans(
     actual, actual_loss = decoder.forward_condition(condition(actual_hidden, mask), targets=target)
     expected, expected_loss = old_prediction_and_loss(oracle, oracle_hidden, mask, pool, target)
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-    torch.testing.assert_close(actual_loss, expected_loss, rtol=0, atol=0)
+    torch.testing.assert_close(actual_loss, expected_loss, rtol=PINBALL_TOL, atol=PINBALL_TOL)
     actual_loss.backward()
     expected_loss.backward()
-    torch.testing.assert_close(actual_hidden.grad, oracle_hidden.grad, rtol=0, atol=0)
+    torch.testing.assert_close(
+        actual_hidden.grad, oracle_hidden.grad, rtol=PINBALL_TOL, atol=PINBALL_TOL
+    )
     assert torch.isfinite(actual_hidden.grad).all()
     assert actual_hidden.grad[~mask.bool()].eq(0).all()
     for name, parameter in decoder.head.named_parameters():
         expected_parameter = dict(oracle.named_parameters())[name]
         assert torch.isfinite(parameter.grad).all()
-        torch.testing.assert_close(parameter.grad, expected_parameter.grad, rtol=0, atol=0)
+        torch.testing.assert_close(
+            parameter.grad, expected_parameter.grad, rtol=PINBALL_TOL, atol=PINBALL_TOL
+        )
 
 
 @pytest.mark.parametrize("pool", ["last", "mean"])
@@ -205,12 +213,17 @@ def test_unmasked_half_precision_mean_keeps_legacy_reduction_and_finite_values(s
     expected, expected_loss = old_prediction_and_loss(oracle, oracle_hidden, None, "mean", targets)
     assert torch.isfinite(actual).all()
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-    torch.testing.assert_close(actual_loss, expected_loss, rtol=0, atol=0)
+    torch.testing.assert_close(actual_loss, expected_loss, rtol=PINBALL_TOL, atol=PINBALL_TOL)
     actual_loss.backward()
     expected_loss.backward()
-    torch.testing.assert_close(actual_hidden.grad, oracle_hidden.grad, rtol=0, atol=0)
+    torch.testing.assert_close(
+        actual_hidden.grad, oracle_hidden.grad, rtol=PINBALL_TOL, atol=PINBALL_TOL
+    )
     for name, parameter in decoder.head.named_parameters():
-        torch.testing.assert_close(parameter.grad, dict(oracle.named_parameters())[name].grad, rtol=0, atol=0)
+        torch.testing.assert_close(
+            parameter.grad, dict(oracle.named_parameters())[name].grad,
+            rtol=PINBALL_TOL, atol=PINBALL_TOL,
+        )
 
 
 @pytest.mark.parametrize("options", [

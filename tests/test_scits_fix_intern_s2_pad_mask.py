@@ -7,6 +7,7 @@ import pytest
 import torch
 import torch.nn as nn
 from src.config import ModelConfig
+from src.decoders import LMHeadDecoder
 from src.encoders.time_series import TimeSeriesEncoder
 from src.model import UnifiedTransformer
 
@@ -137,7 +138,7 @@ def test_prefix_attention_mask_excludes_padded_intern_s2_tokens(attn_implementat
     model.backbone = backbone
     model.backbone_dim = 4
     model.is_vla = False
-    model.text_decoder = MagicMock(return_value=(None, torch.tensor(0.0)))
+    model.text_decoder = LMHeadDecoder()
     model.decoders = nn.ModuleDict()
     model.encoders = nn.ModuleDict()
     model.projectors = nn.ModuleDict()
