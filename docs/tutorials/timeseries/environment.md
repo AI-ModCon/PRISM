@@ -18,8 +18,9 @@ git submodule update --init --recursive
 
 ## Build the Aurora environment
 
-The Intern-S2 implementation requires the `--intern-s2` environment variant,
-which installs Transformers 5.2.0. On Aurora:
+The supported Intern-S2 397B environment uses Transformers **5.2.0** exactly;
+newer releases are not covered by this tested configuration. On Aurora, the
+`--intern-s2` environment variant installs that version:
 
 ```bash
 module purge

@@ -86,9 +86,9 @@ already configured output heads when combining configurations.
 **Input-model requirements:** the full preset wires the `intern_s2_397b`
 observed-history encoder through PRISM's time-series projector and prefix
 fusion into the Qwen trunk; the forecasting head reads those resulting trunk
-states. With the preset defaults, `transformers>=5.2.0` and the extracted
-Intern-S2 encoder checkpoint at
-`${HF_HOME}/intern-s2-preview-397b-timeseries/model.safetensors` are required.
+states. With the preset defaults, use the tested `transformers==5.2.0` and
+the extracted Intern-S2 encoder checkpoint at
+`${HF_HOME}/intern-s2-preview-397b-timeseries/model.safetensors`.
 This is the Intern-S2 **input encoder**, not its native forecasting head: the
 output remains the newly initialized PRISM linear quantile head described here
 and must be trained on forecast targets.

@@ -171,6 +171,7 @@ def test_intern_s2_boundary_sanitizes_inputs_and_model_embeddings(
     assert torch.isfinite(output).all()
 
 
+@pytest.mark.aurora
 @pytest.mark.parametrize("mask_dtype", [torch.bool, torch.float32])
 @pytest.mark.parametrize("all_masked", [False, True])
 def test_mrqformer_zeroes_fully_masked_rows_without_mutating_mask(
@@ -258,6 +259,7 @@ def small_intern_s2_397b_model():
     return InternS2PreviewTimeSeriesModel(config).eval()
 
 
+@pytest.mark.aurora
 @pytest.mark.integration
 @pytest.mark.parametrize("length", [8, 9, 17])
 def test_intern_s2_397b_chunk_boundaries_produce_finite_raw_embeddings(
@@ -279,6 +281,7 @@ def test_intern_s2_397b_chunk_boundaries_produce_finite_raw_embeddings(
     assert (~pad_mask).any()
 
 
+@pytest.mark.aurora
 @pytest.mark.integration
 @pytest.mark.parametrize("replacement", [1.0, float("nan")])
 def test_intern_s2_397b_invalid_qformer_rows_cannot_change_valid_embeddings(
@@ -317,6 +320,7 @@ def test_intern_s2_397b_invalid_qformer_rows_cannot_change_valid_embeddings(
     assert torch.count_nonzero(perturbed[perturbed_mask]) == 0
 
 
+@pytest.mark.aurora
 def test_intern_s2_397b_channel_mixing_excludes_invalid_rows_and_gradients(
     small_intern_s2_397b_model
 ):
@@ -335,6 +339,7 @@ def test_intern_s2_397b_channel_mixing_excludes_invalid_rows_and_gradients(
     assert torch.count_nonzero(qformer_outputs.grad[0]) > 0
 
 
+@pytest.mark.aurora
 def test_intern_s2_397b_channel_mixing_compacts_padding_without_attention_mask(
     small_intern_s2_397b_model,
 ):
@@ -375,6 +380,7 @@ def test_intern_s2_397b_channel_mixing_compacts_padding_without_attention_mask(
     assert all(mask is None for mask in calls)
 
 
+@pytest.mark.aurora
 def test_intern_s2_397b_channel_mixing_casts_attention_output_to_input_dtype(
     small_intern_s2_397b_model,
 ):
@@ -389,6 +395,7 @@ def test_intern_s2_397b_channel_mixing_casts_attention_output_to_input_dtype(
     assert torch.isfinite(mixed).all()
 
 
+@pytest.mark.aurora
 @pytest.mark.parametrize("causal", [False, True])
 def test_intern_s2_397b_temporal_padding_cannot_change_valid_tokens(
     causal, small_intern_s2_397b_model

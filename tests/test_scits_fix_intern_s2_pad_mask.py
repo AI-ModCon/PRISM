@@ -18,6 +18,7 @@ def _encoder_for_pad_test(encoder_type: str = "intern_s2"):
     nn.Module.__init__(encoder)
     encoder.encoder_type = encoder_type
     encoder.max_ts_length = 8
+    encoder.max_history = TimeSeriesEncoder.INTERN_S2_397B_MAX_HISTORY
     encoder.num_vars = 1
     encoder.intern_s2_sampling_rate = 1.0
     encoder._last_pad_mask = None
