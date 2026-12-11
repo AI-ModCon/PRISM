@@ -20,6 +20,52 @@ pytestmark = pytest.mark.unit
 CONF = Path(__file__).resolve().parents[1] / "src" / "conf"
 
 
+@pytest.mark.parametrize("study_id, backbone, width, batch_size, accumulation", [
+    ("PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE", "Qwen/Qwen3-0.6B", 1024, 2, 16),
+    ("PRISM-OLMO-1B-SCITS-TASK-MIXTURE", "allenai/OLMo-1B-0724-hf", 2048, 2, 16),
+])
+def test_scits_task_mixture_sweep_composes_all_adaptation_regimes(
+    monkeypatch, study_id, backbone, width, batch_size, accumulation
+):
+    from tools._launch_common import lookup_experiment
+
+    monkeypatch.setenv("HF_HOME", "/tmp/scits-test-hf")
+    catalog = CONF.parents[1] / "experiments" / "LLM_timeseries_scaling.yaml"
+    catalog_data = OmegaConf.load(catalog)
+    study = next(item for item in catalog_data.experiments if item.id == study_id)
+    assert len(study.variants) == 15
+    for regime in ("PROJECTOR", "ENCODER", "BACKBONE"):
+        for text_percent in (0, 25, 50, 75, 100):
+            variant_id = f"{study_id}-{regime}-TEXT{text_percent}"
+            _, parent, overrides = lookup_experiment(catalog, variant_id)
+            assert parent["id"] == study_id
+            hydra_overrides = [
+                f"{key}={value}"
+                for key, value in overrides.items()
+            ]
+            with initialize_config_dir(version_base=None, config_dir=str(CONF)):
+                cfg = compose(config_name="config", overrides=hydra_overrides)
+            assert cfg.exp.scits_text_fraction == text_percent / 100
+            assert cfg.exp.scits_numerical_fraction == 1 - text_percent / 100
+            assert cfg.model.output_decoders == ["text", "time_series"]
+            assert cfg.model.backbone_id == backbone
+            assert cfg.model.d_text == width
+            assert cfg.model.mask_padded_modality_tokens is True
+            assert cfg.training.batch_size == batch_size
+            assert cfg.training.gradient_accumulation_steps == accumulation
+            assert batch_size * accumulation == 32
+            assert cfg.model.decoder_loss_weights.time_series == 1.0
+            assert cfg.training.freeze_llm is (regime != "BACKBONE")
+            assert cfg.model.freeze_backbone is (regime != "BACKBONE")
+            assert cfg.model.freeze_encoders is (regime == "PROJECTOR")
+            assert cfg.training.max_steps == 5000
+            assert cfg.training.scheduler_type == "cosine"
+            assert cfg.training.warmup_steps == 500
+            assert cfg.training.learning_rate == 2e-5
+            assert cfg.training.lr_connector == 1e-3
+            assert cfg.training.lr_vit == 6e-6
+
+
 def _decoder_overlay():
     return OmegaConf.load(CONF / "decoder" / "time_series_direct.yaml")
 

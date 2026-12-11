@@ -1,0 +1,1648 @@
+{
+  "sweep_id": "scits-task-mixture-v1",
+  "selection_method": "lowest_held_out_validation",
+  "runs": [
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT0-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "BACKBONE",
+      "text_rate": 0,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 10.401692748069763,
+      "val_series": [
+        [
+          500,
+          10.717788219451904
+        ],
+        [
+          1000,
+          10.401692748069763
+        ],
+        [
+          1500,
+          11.581007480621338
+        ],
+        [
+          2000,
+          10.431004643440247
+        ],
+        [
+          2500,
+          11.211684584617615
+        ],
+        [
+          3000,
+          11.573659300804138
+        ],
+        [
+          3500,
+          11.367512941360474
+        ],
+        [
+          4000,
+          11.240110516548157
+        ],
+        [
+          4500,
+          10.463163256645203
+        ],
+        [
+          5000,
+          11.00967276096344
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT100-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "BACKBONE",
+      "text_rate": 100,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/step_3000",
+      "step": 3000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.015904996878816746,
+      "val_series": [
+        [
+          500,
+          0.917083278298378
+        ],
+        [
+          1000,
+          0.020182469015708193
+        ],
+        [
+          1500,
+          0.050131989060901105
+        ],
+        [
+          2000,
+          0.12463573087006807
+        ],
+        [
+          2500,
+          0.06598020476121746
+        ],
+        [
+          3000,
+          0.015904996878816746
+        ],
+        [
+          3500,
+          0.118853690175456
+        ],
+        [
+          4000,
+          0.08974579227651702
+        ],
+        [
+          4500,
+          0.06139065762545215
+        ],
+        [
+          5000,
+          0.171762729252805
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT25-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "BACKBONE",
+      "text_rate": 25,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.006802925432566553,
+      "val_series": [
+        [
+          500,
+          0.2767380569130182
+        ],
+        [
+          1000,
+          0.006802925432566553
+        ],
+        [
+          1500,
+          0.03575419820845127
+        ],
+        [
+          2000,
+          0.11877292394638062
+        ],
+        [
+          2500,
+          0.07608193947453401
+        ],
+        [
+          3000,
+          0.01363441364424034
+        ],
+        [
+          3500,
+          0.1525839995711067
+        ],
+        [
+          4000,
+          0.07868490457167354
+        ],
+        [
+          4500,
+          4.375993609428406
+        ],
+        [
+          5000,
+          10.093839645385742
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT50-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "BACKBONE",
+      "text_rate": 50,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.02126051814411767,
+      "val_series": [
+        [
+          500,
+          0.23166905716061592
+        ],
+        [
+          1000,
+          0.02126051814411767
+        ],
+        [
+          1500,
+          0.02337932155933231
+        ],
+        [
+          2000,
+          0.13421515468508005
+        ],
+        [
+          2500,
+          0.03513078230662359
+        ],
+        [
+          3000,
+          0.02830859395180596
+        ],
+        [
+          3500,
+          0.16228236818551522
+        ],
+        [
+          4000,
+          0.10599497669227276
+        ],
+        [
+          4500,
+          4.436397284269333
+        ],
+        [
+          5000,
+          9.117189526557922
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT75-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "BACKBONE",
+      "text_rate": 75,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.015774668889207533,
+      "val_series": [
+        [
+          500,
+          0.24118699008977273
+        ],
+        [
+          1000,
+          0.015774668889207533
+        ],
+        [
+          1500,
+          0.15855101332999766
+        ],
+        [
+          2000,
+          0.1326750759035349
+        ],
+        [
+          2500,
+          0.03181920247152448
+        ],
+        [
+          3000,
+          0.04296068127951003
+        ],
+        [
+          3500,
+          0.124582631062367
+        ],
+        [
+          4000,
+          0.09113413892919198
+        ],
+        [
+          4500,
+          8.29006826877594
+        ],
+        [
+          5000,
+          9.398902535438538
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT0-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "ENCODER",
+      "text_rate": 0,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/step_5000",
+      "step": 5000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 10.05698037147522,
+      "val_series": [
+        [
+          500,
+          10.373451590538025
+        ],
+        [
+          1000,
+          10.744652152061462
+        ],
+        [
+          1500,
+          10.542378902435303
+        ],
+        [
+          2000,
+          10.457848906517029
+        ],
+        [
+          2500,
+          10.552359580993652
+        ],
+        [
+          3000,
+          10.66497528553009
+        ],
+        [
+          3500,
+          10.694196224212646
+        ],
+        [
+          4000,
+          10.264600396156311
+        ],
+        [
+          4500,
+          10.362690806388855
+        ],
+        [
+          5000,
+          10.05698037147522
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT100-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "ENCODER",
+      "text_rate": 100,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-59/checkpoints/step_1500",
+      "step": 1500,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.01807475497480482,
+      "val_series": [
+        [
+          500,
+          0.20097286874079145
+        ],
+        [
+          1000,
+          0.02200538806937402
+        ],
+        [
+          1500,
+          0.01807475497480482
+        ],
+        [
+          2000,
+          0.1757640209980309
+        ],
+        [
+          2500,
+          0.18455705073210993
+        ],
+        [
+          3000,
+          0.06350718575959036
+        ],
+        [
+          3500,
+          0.14170827880661818
+        ],
+        [
+          4000,
+          0.19492814139084658
+        ],
+        [
+          4500,
+          0.07937388510072196
+        ],
+        [
+          5000,
+          0.1836908653831415
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT25-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "ENCODER",
+      "text_rate": 25,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.004284766742784996,
+      "val_series": [
+        [
+          500,
+          0.2756875827908516
+        ],
+        [
+          1000,
+          0.004284766742784996
+        ],
+        [
+          1500,
+          0.040148545522242785
+        ],
+        [
+          2000,
+          0.12855929508805275
+        ],
+        [
+          2500,
+          0.06077371963510814
+        ],
+        [
+          3000,
+          0.017812224861700088
+        ],
+        [
+          3500,
+          0.12687306944280863
+        ],
+        [
+          4000,
+          0.09153043778496794
+        ],
+        [
+          4500,
+          7.9420554637908936
+        ],
+        [
+          5000,
+          10.493815183639526
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT50-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "ENCODER",
+      "text_rate": 50,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/step_1500",
+      "step": 1500,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.02266723313368857,
+      "val_series": [
+        [
+          500,
+          0.2303964042221196
+        ],
+        [
+          1000,
+          0.02771128516178578
+        ],
+        [
+          1500,
+          0.02266723313368857
+        ],
+        [
+          2000,
+          0.12513761455193162
+        ],
+        [
+          2500,
+          0.06254172504668531
+        ],
+        [
+          3000,
+          0.03417056142461661
+        ],
+        [
+          3500,
+          0.13189972611144185
+        ],
+        [
+          4000,
+          0.09606039086793317
+        ],
+        [
+          4500,
+          7.725510001182556
+        ],
+        [
+          5000,
+          9.210747599601746
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT75-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "ENCODER",
+      "text_rate": 75,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-57/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-57/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.013891007996789995,
+      "val_series": [
+        [
+          500,
+          0.234061413211748
+        ],
+        [
+          1000,
+          0.013891007996789995
+        ],
+        [
+          1500,
+          0.04029903910122812
+        ],
+        [
+          2000,
+          0.18549148831516504
+        ],
+        [
+          2500,
+          0.04916443219553912
+        ],
+        [
+          3000,
+          0.06322356086457148
+        ],
+        [
+          3500,
+          0.16635141018559807
+        ],
+        [
+          4000,
+          0.13353409517003456
+        ],
+        [
+          4500,
+          8.153105735778809
+        ],
+        [
+          5000,
+          9.214210629463196
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT0-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "PROJECTOR",
+      "text_rate": 0,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/step_2000",
+      "step": 2000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 9.555936574935913,
+      "val_series": [
+        [
+          500,
+          9.742278099060059
+        ],
+        [
+          1000,
+          11.80087423324585
+        ],
+        [
+          1500,
+          11.119897603988647
+        ],
+        [
+          2000,
+          9.555936574935913
+        ],
+        [
+          2500,
+          11.127191066741943
+        ],
+        [
+          3000,
+          11.17069685459137
+        ],
+        [
+          3500,
+          12.285807251930237
+        ],
+        [
+          4000,
+          10.696241617202759
+        ],
+        [
+          4500,
+          10.535701274871826
+        ],
+        [
+          5000,
+          10.86104154586792
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT100-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "PROJECTOR",
+      "text_rate": 100,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.015573396027320996,
+      "val_series": [
+        [
+          500,
+          0.24505996459629387
+        ],
+        [
+          1000,
+          0.015573396027320996
+        ],
+        [
+          1500,
+          0.01864909566938877
+        ],
+        [
+          2000,
+          0.2979338448494673
+        ],
+        [
+          2500,
+          0.15256236400455236
+        ],
+        [
+          3000,
+          1.9926246479153633
+        ],
+        [
+          3500,
+          2.1425746753811836
+        ],
+        [
+          4000,
+          1.720637947320938
+        ],
+        [
+          4500,
+          1.3183745630085468
+        ],
+        [
+          5000,
+          2.624324433505535
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT25-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "PROJECTOR",
+      "text_rate": 25,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/step_1500",
+      "step": 1500,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.06856735539622605,
+      "val_series": [
+        [
+          500,
+          1.3453194797039032
+        ],
+        [
+          1000,
+          3.28655081987381
+        ],
+        [
+          1500,
+          0.06856735539622605
+        ],
+        [
+          2000,
+          0.4239571001380682
+        ],
+        [
+          2500,
+          0.7125992327928543
+        ],
+        [
+          3000,
+          1.3893427401781082
+        ],
+        [
+          3500,
+          1.2115117274224758
+        ],
+        [
+          4000,
+          0.8136516213417053
+        ],
+        [
+          4500,
+          9.666694402694702
+        ],
+        [
+          5000,
+          8.253772497177124
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT50-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "PROJECTOR",
+      "text_rate": 50,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/step_2500",
+      "step": 2500,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.08617854816839099,
+      "val_series": [
+        [
+          500,
+          0.28584515023976564
+        ],
+        [
+          1000,
+          1.3424090594053268
+        ],
+        [
+          1500,
+          1.3384703397750854
+        ],
+        [
+          2000,
+          0.5814037919044495
+        ],
+        [
+          2500,
+          0.08617854816839099
+        ],
+        [
+          3000,
+          0.7454249262809753
+        ],
+        [
+          3500,
+          0.6991125326603651
+        ],
+        [
+          4000,
+          0.16764193773269653
+        ],
+        [
+          4500,
+          9.848491668701172
+        ],
+        [
+          5000,
+          7.670189261436462
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT75-s0-scits-task-mixture-v1",
+      "model": "OLMO-1B",
+      "method": "PROJECTOR",
+      "text_rate": 75,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/step_2500",
+      "step": 2500,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.08265298046171665,
+      "val_series": [
+        [
+          500,
+          2.652965873479843
+        ],
+        [
+          1000,
+          1.1302360892295837
+        ],
+        [
+          1500,
+          0.49817870929837227
+        ],
+        [
+          2000,
+          0.5602215835824609
+        ],
+        [
+          2500,
+          0.08265298046171665
+        ],
+        [
+          3000,
+          0.19073203392326832
+        ],
+        [
+          3500,
+          0.5466667851433158
+        ],
+        [
+          4000,
+          0.17236662656068802
+        ],
+        [
+          4500,
+          10.409770965576172
+        ],
+        [
+          5000,
+          7.933317542076111
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT0-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "BACKBONE",
+      "text_rate": 0,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/step_2000",
+      "step": 2000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 8.128367185592651,
+      "val_series": [
+        [
+          500,
+          11.046510815620422
+        ],
+        [
+          1000,
+          14.913687348365784
+        ],
+        [
+          1500,
+          11.468146920204163
+        ],
+        [
+          2000,
+          8.128367185592651
+        ],
+        [
+          2500,
+          11.193267822265625
+        ],
+        [
+          3000,
+          14.375635981559753
+        ],
+        [
+          3500,
+          15.059126496315002
+        ],
+        [
+          4000,
+          11.018387794494629
+        ],
+        [
+          4500,
+          9.723286509513855
+        ],
+        [
+          5000,
+          10.730562806129456
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT100-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "BACKBONE",
+      "text_rate": 100,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-56/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.013869954200345092,
+      "val_series": [
+        [
+          500,
+          0.1938582960574422
+        ],
+        [
+          1000,
+          0.013869954200345092
+        ],
+        [
+          1500,
+          0.016697634069714695
+        ],
+        [
+          2000,
+          0.24172176094725728
+        ],
+        [
+          2500,
+          0.07476870127038637
+        ],
+        [
+          3000,
+          0.0694313881404014
+        ],
+        [
+          3500,
+          0.16722946825393592
+        ],
+        [
+          4000,
+          0.15355000458657742
+        ],
+        [
+          4500,
+          0.11228698026206985
+        ],
+        [
+          5000,
+          0.27565832184427563
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT25-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "BACKBONE",
+      "text_rate": 25,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 4500,
+      "combined_val_loss": 0.006754499365342781,
+      "val_series": [
+        [
+          500,
+          0.27248174959095195
+        ],
+        [
+          1000,
+          0.006754499365342781
+        ],
+        [
+          1500,
+          0.028390480321832
+        ],
+        [
+          2000,
+          0.15956554096192122
+        ],
+        [
+          2500,
+          0.05773074998955963
+        ],
+        [
+          3000,
+          0.024771602501004963
+        ],
+        [
+          3500,
+          0.1139834888531368
+        ],
+        [
+          4000,
+          0.10086772336876493
+        ],
+        [
+          4500,
+          8.408663392066956
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT50-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "BACKBONE",
+      "text_rate": 50,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 4500,
+      "combined_val_loss": 0.009539336650050245,
+      "val_series": [
+        [
+          500,
+          0.26606155224726535
+        ],
+        [
+          1000,
+          0.009539336650050245
+        ],
+        [
+          1500,
+          0.02437911171000451
+        ],
+        [
+          2000,
+          0.14164810348302126
+        ],
+        [
+          2500,
+          0.02690831659754167
+        ],
+        [
+          3000,
+          0.026177577461567125
+        ],
+        [
+          3500,
+          0.14395436294944375
+        ],
+        [
+          4000,
+          0.12455691515719991
+        ],
+        [
+          4500,
+          6.938505709171295
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT75-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "BACKBONE",
+      "text_rate": 75,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.01710980680763896,
+      "val_series": [
+        [
+          500,
+          0.2094572640489787
+        ],
+        [
+          1000,
+          0.01710980680763896
+        ],
+        [
+          1500,
+          0.02441723528318107
+        ],
+        [
+          2000,
+          0.1818215656094253
+        ],
+        [
+          2500,
+          0.07679829235667057
+        ],
+        [
+          3000,
+          0.0677277986919762
+        ],
+        [
+          3500,
+          0.09987261989249419
+        ],
+        [
+          4000,
+          0.14524220031762525
+        ],
+        [
+          4500,
+          5.923712253570557
+        ],
+        [
+          5000,
+          9.502664506435394
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT0-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "ENCODER",
+      "text_rate": 0,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/step_2000",
+      "step": 2000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 7.55288702249527,
+      "val_series": [
+        [
+          500,
+          9.511039435863495
+        ],
+        [
+          1000,
+          12.44927203655243
+        ],
+        [
+          1500,
+          11.01395308971405
+        ],
+        [
+          2000,
+          7.55288702249527
+        ],
+        [
+          2500,
+          10.095009326934814
+        ],
+        [
+          3000,
+          12.456197142601013
+        ],
+        [
+          3500,
+          12.488303542137146
+        ],
+        [
+          4000,
+          10.43465530872345
+        ],
+        [
+          4500,
+          9.592864036560059
+        ],
+        [
+          5000,
+          9.215769648551941
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT100-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "ENCODER",
+      "text_rate": 100,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/step_3000",
+      "step": 3000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.012133700389313162,
+      "val_series": [
+        [
+          500,
+          0.22367920051328838
+        ],
+        [
+          1000,
+          0.019961330690421164
+        ],
+        [
+          1500,
+          0.03736941667739302
+        ],
+        [
+          2000,
+          0.19790917681530118
+        ],
+        [
+          2500,
+          0.030838008784485282
+        ],
+        [
+          3000,
+          0.012133700389313162
+        ],
+        [
+          3500,
+          0.17510016674168583
+        ],
+        [
+          4000,
+          0.14724824365839595
+        ],
+        [
+          4500,
+          0.08601084304609685
+        ],
+        [
+          5000,
+          0.2600733264766859
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT25-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "ENCODER",
+      "text_rate": 25,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.015663256170228124,
+      "val_series": [
+        [
+          500,
+          0.3177852608496323
+        ],
+        [
+          1000,
+          0.015663256170228124
+        ],
+        [
+          1500,
+          0.07171581755392253
+        ],
+        [
+          2000,
+          0.25362688023597
+        ],
+        [
+          2500,
+          0.061799175426131114
+        ],
+        [
+          3000,
+          0.03318125587247778
+        ],
+        [
+          3500,
+          0.13009346785474918
+        ],
+        [
+          4000,
+          0.07844055096938973
+        ],
+        [
+          4500,
+          5.915488064289093
+        ],
+        [
+          5000,
+          8.57592487335205
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT50-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "ENCODER",
+      "text_rate": 50,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.015640165889635682,
+      "val_series": [
+        [
+          500,
+          0.2478469539200887
+        ],
+        [
+          1000,
+          0.015640165889635682
+        ],
+        [
+          1500,
+          0.02589232986792922
+        ],
+        [
+          2000,
+          0.13200343633070588
+        ],
+        [
+          2500,
+          0.04638484402858012
+        ],
+        [
+          3000,
+          0.04066113410590333
+        ],
+        [
+          3500,
+          0.11562641869750223
+        ],
+        [
+          4000,
+          0.11732280626893044
+        ],
+        [
+          4500,
+          5.733336329460144
+        ],
+        [
+          5000,
+          6.865894019603729
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT75-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "ENCODER",
+      "text_rate": 75,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-55/checkpoints/step_3000",
+      "step": 3000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.028901569075969746,
+      "val_series": [
+        [
+          500,
+          0.26978944649454206
+        ],
+        [
+          1000,
+          0.031516009592451155
+        ],
+        [
+          1500,
+          0.053335205651819706
+        ],
+        [
+          2000,
+          0.14402314648032188
+        ],
+        [
+          2500,
+          0.047545986248223926
+        ],
+        [
+          3000,
+          0.028901569075969746
+        ],
+        [
+          3500,
+          0.15524770060073934
+        ],
+        [
+          4000,
+          0.1105970562530274
+        ],
+        [
+          4500,
+          5.949067950248718
+        ],
+        [
+          5000,
+          7.086368143558502
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT0-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "PROJECTOR",
+      "text_rate": 0,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT0-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/step_500",
+      "step": 500,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 6.125093296170235,
+      "val_series": [
+        [
+          500,
+          6.125093296170235
+        ],
+        [
+          1000,
+          9.723825573921204
+        ],
+        [
+          1500,
+          9.749377608299255
+        ],
+        [
+          2000,
+          6.5623779296875
+        ],
+        [
+          2500,
+          8.570132791996002
+        ],
+        [
+          3000,
+          9.988643765449524
+        ],
+        [
+          3500,
+          9.605579733848572
+        ],
+        [
+          4000,
+          9.272972345352173
+        ],
+        [
+          4500,
+          8.020813822746277
+        ],
+        [
+          5000,
+          6.511735558509827
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT100-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "PROJECTOR",
+      "text_rate": 100,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT100-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.012169087858637795,
+      "val_series": [
+        [
+          500,
+          0.25979672628454864
+        ],
+        [
+          1000,
+          0.012169087858637795
+        ],
+        [
+          1500,
+          0.031402457505464554
+        ],
+        [
+          2000,
+          0.1560659622773528
+        ],
+        [
+          2500,
+          0.03101022369446582
+        ],
+        [
+          3000,
+          0.02279729242945905
+        ],
+        [
+          3500,
+          0.13034290365249035
+        ],
+        [
+          4000,
+          0.0824483301184955
+        ],
+        [
+          4500,
+          0.12143345832737396
+        ],
+        [
+          5000,
+          0.19178011907206383
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT25-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "PROJECTOR",
+      "text_rate": 25,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT25-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.02967886414262466,
+      "val_series": [
+        [
+          500,
+          0.31316729448735714
+        ],
+        [
+          1000,
+          0.02967886414262466
+        ],
+        [
+          1500,
+          0.07382616947870702
+        ],
+        [
+          2000,
+          0.15664311638101935
+        ],
+        [
+          2500,
+          0.04496370002743788
+        ],
+        [
+          3000,
+          0.03008420871628914
+        ],
+        [
+          3500,
+          0.1429614536027657
+        ],
+        [
+          4000,
+          0.07816347022890113
+        ],
+        [
+          4500,
+          3.781116157770157
+        ],
+        [
+          5000,
+          5.800442159175873
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT50-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "PROJECTOR",
+      "text_rate": 50,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT50-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/step_1500",
+      "step": 1500,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.015670041320845485,
+      "val_series": [
+        [
+          500,
+          0.3080841273185797
+        ],
+        [
+          1000,
+          0.03580295530264266
+        ],
+        [
+          1500,
+          0.015670041320845485
+        ],
+        [
+          2000,
+          0.14272863790392876
+        ],
+        [
+          2500,
+          0.030534471719875
+        ],
+        [
+          3000,
+          0.026133086263143923
+        ],
+        [
+          3500,
+          0.1220792917883955
+        ],
+        [
+          4000,
+          0.09038396771939006
+        ],
+        [
+          4500,
+          3.499921202659607
+        ],
+        [
+          5000,
+          5.590468525886536
+        ]
+      ]
+    },
+    {
+      "run_id": "PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT75-s0-scits-task-mixture-v1",
+      "model": "QWEN3-0-6B",
+      "method": "PROJECTOR",
+      "text_rate": 75,
+      "seed": 0,
+      "perf": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/perf.jsonl",
+      "checkpoint": "/lus/flare/projects/ModCon/pemami/PRISM/outputs/PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT75-s0-scits-task-mixture-v1/2026-10-14/21-10-54/checkpoints/step_1000",
+      "step": 1000,
+      "selection_method": "lowest_held_out_validation",
+      "last_checkpoint_step": 5000,
+      "combined_val_loss": 0.006435176110244356,
+      "val_series": [
+        [
+          500,
+          0.24846431278274395
+        ],
+        [
+          1000,
+          0.006435176110244356
+        ],
+        [
+          1500,
+          0.03693165513686836
+        ],
+        [
+          2000,
+          0.15876298397779465
+        ],
+        [
+          2500,
+          0.05038034989047446
+        ],
+        [
+          3000,
+          0.03890249256437528
+        ],
+        [
+          3500,
+          0.11445615809134324
+        ],
+        [
+          4000,
+          0.08552074398539844
+        ],
+        [
+          4500,
+          3.5794990062713623
+        ],
+        [
+          5000,
+          4.990458726882935
+        ]
+      ]
+    }
+  ]
+}

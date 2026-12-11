@@ -432,6 +432,7 @@ def build_training_config(
         task=cfg.training.get("task", "vlm"),
         data_num_workers=cfg.training.get("data_num_workers", 4),
         validation_batches=cfg.training.get("validation_batches", 8),
+        validation_per_source=bool(cfg.training.get("validation_per_source", False)),
         calvin_root=cfg.training.get("calvin_root", None),
         calvin_split=cfg.training.get("calvin_split", "train"),
         calvin_max_chunk=cfg.training.get("calvin_max_chunk", 20),

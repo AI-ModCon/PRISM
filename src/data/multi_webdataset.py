@@ -1639,6 +1639,36 @@ class ModalityAwareWebDatasetWrapper(_IterableDataset):
             f"{self._stats['total_samples']} total samples"
         )
 
+    @classmethod
+    def sample_transform(
+        cls,
+        tokenizer,
+        modality: str,
+        model_config=None,
+        max_length: int = 2048,
+    ) -> "ModalityAwareWebDatasetWrapper":
+        """Build an instance usable only for ``transform_sample``.
+
+        Skips shard discovery and the training ``MultiWebDataset``, so
+        validation and offline eval can apply the training transform to
+        samples they stream themselves.
+        """
+        if modality not in cls.SUPPORTED_MODALITIES or modality in cls._COMPOSITE_MODALITIES:
+            raise ValueError(f"sample_transform: unsupported modality {modality!r}")
+        self = cls.__new__(cls)
+        self.tokenizer = tokenizer
+        self.max_length = max_length
+        self._modalities = [modality]
+        self._primary_modality = modality
+        self._image_transform = build_image_transform(model_config)
+        if getattr(model_config, "ts_projector", None) == "intern_s2_397b":
+            from ..encoders.time_series import TimeSeriesEncoder
+
+            self._ts_history_cap = int(
+                getattr(model_config, "ts_max_history", TimeSeriesEncoder.INTERN_S2_397B_MAX_HISTORY)
+            )
+        return self
+
     # ---- modality decoders ------------------------------------------------
     def _decode_image(self, value):
         import torch
@@ -1784,157 +1814,169 @@ class ModalityAwareWebDatasetWrapper(_IterableDataset):
         ).input_ids.squeeze(0)
         return int(ids.shape[0])
 
+    def transform_sample(self, sample: dict[str, Any]) -> dict[str, Any] | None:
+        """Turn one ``MultiWebDataset`` sample into a model-ready dict.
+
+        This is the training transform. Validation reuses it so held-out losses
+        match the training objective. Returns ``None`` for samples that should
+        be skipped and raises on malformed ones.
+        """
+        modality = self._primary_modality
+        decoder = self._decoder_for(modality)
+        if modality not in sample:
+            # MultiWebDataset's per-modality _process fn is supposed to
+            # always produce this key — if it didn't, something is
+            # wrong with the shard layout. Skip + warn instead of
+            # yielding a text-only sample that would crash the collator.
+            logger.warning(
+                f"ModalityAwareWebDatasetWrapper: sample missing key "
+                f"{modality!r}; available keys={list(sample.keys())}; skipping"
+            )
+            return None
+        out: dict[str, Any] = {modality: decoder(sample[modality])}
+        metadata = sample.get("metadata", {})
+        if not isinstance(metadata, dict):
+            metadata = {}
+        numerical_task = metadata.get(
+            "numerical_task", metadata.get("task_type")
+        )
+        if numerical_task is not None:
+            out["numerical_task"] = numerical_task
+        # Keep the most recent steps so forecast stats match what the encoder sees.
+        if modality == "time_series" and self._ts_history_cap is not None:
+            out[modality] = out[modality][-self._ts_history_cap :]
+        if modality == "time_series" and sample.get("time_series_target") is not None:
+            target = self._decode_time_series(sample["time_series_target"])
+            target_mask = sample.get("time_series_target_mask")
+            if target_mask is None:
+                import torch
+
+                target_mask = torch.isfinite(target)
+            else:
+                target_mask = self._decode_time_series_mask(target_mask)
+                if target_mask.shape != target.shape:
+                    raise ValueError(
+                        "time_series_target_mask shape "
+                        f"{tuple(target_mask.shape)} != target shape {tuple(target.shape)}"
+                    )
+                import torch
+
+                target_mask = target_mask & torch.isfinite(target)
+            out["time_series_target"] = target
+            out["time_series_target_mask"] = target_mask
+        if modality == "time_series" and "time_series_target" in out:
+            from ..encoders.time_series import TimeSeriesEncoder
+
+            history = out["time_series"]
+            if history.dim() == 1:
+                history = history.unsqueeze(-1)
+            observed = None
+            if numerical_task == "forecasting":
+                value_channels = metadata.get("history_value_channels")
+                if value_channels is not None:
+                    if type(value_channels) is not int or value_channels < 1:
+                        raise ValueError(
+                            "history_value_channels must be a positive integer"
+                        )
+                    has_observation_mask = metadata.get(
+                        "history_has_observation_mask", False
+                    )
+                    if type(has_observation_mask) is not bool:
+                        raise ValueError(
+                            "history_has_observation_mask must be a boolean"
+                        )
+                    expected_channels = value_channels * (
+                        2 if has_observation_mask else 1
+                    )
+                    if history.shape[1] != expected_channels:
+                        raise ValueError(
+                            "History channel count "
+                            f"{history.shape[1]} != metadata-declared "
+                            f"channel count {expected_channels}"
+                        )
+                    if has_observation_mask:
+                        mask_channels = history[:, value_channels:]
+                        if not ((mask_channels == 0) | (mask_channels == 1)).all():
+                            raise ValueError(
+                                "Appended history observation masks must be binary"
+                            )
+                        observed = mask_channels.bool()
+                        history = history[:, :value_channels]
+                elif history.shape[1] % 2 == 0:
+                    # Older SciTS shards lack layout metadata. Their
+                    # converter appended a binary mask as the second
+                    # channel block only when inputs had missing values.
+                    legacy_value_channels = history.shape[1] // 2
+                    mask_channels = history[:, legacy_value_channels:]
+                    if ((mask_channels == 0) | (mask_channels == 1)).all():
+                        observed = mask_channels.bool()
+                        history = history[:, :legacy_value_channels]
+            else:
+                forecast_target = out["time_series_target"]
+                value_channels = (
+                    forecast_target.shape[1]
+                    if forecast_target.dim() == 2
+                    else 1
+                )
+                if history.shape[1] == 2 * value_channels:
+                    mask_channels = history[:, value_channels:]
+                    if not ((mask_channels == 0) | (mask_channels == 1)).all():
+                        raise ValueError(
+                            "Appended history observation masks must be binary"
+                        )
+                    observed = mask_channels.bool()
+                    history = history[:, :value_channels]
+                elif history.shape[1] != value_channels:
+                    raise ValueError(
+                        "History/forecast channel mapping is ambiguous"
+                    )
+            mean, scale = TimeSeriesEncoder.forecast_statistics(history, observed)
+            out["time_series_history_mean"] = mean
+            out["time_series_history_scale"] = scale
+
+        caption = sample.get("text") or sample.get("caption", "")
+        if isinstance(caption, (bytes, bytearray)):
+            caption = caption.decode("utf-8", errors="replace")
+        tokens = self.tokenizer(
+            str(caption),
+            return_tensors="pt",
+            padding=False,
+            truncation=True,
+            max_length=self.max_length,
+        ).input_ids.squeeze(0)
+        out["text"] = tokens
+        # Number of leading text tokens that are prompt, not target.
+        # The model masks these to -100 so the loss is computed on the
+        # answer only. 0 means "supervise everything" (correct for
+        # captioning, where the whole string is the target).
+        out["_prompt_len"] = self._prompt_token_len(str(caption))
+
+        if isinstance(metadata, dict) and metadata.get("task_id") is not None:
+            out["task_id"] = metadata["task_id"]
+        data_type = metadata.get("_data_type", "unknown") if isinstance(metadata, dict) else "unknown"
+        sample_id = (
+            metadata.get("id", metadata.get("global_idx", "unknown"))
+            if isinstance(metadata, dict)
+            else "unknown"
+        )
+        out["_metadata"] = f"[{data_type}] {sample_id}"
+
+        return out
+
     # ---- iter -------------------------------------------------------------
     def __iter__(self) -> Iterator[dict[str, Any]]:
         modality = self._primary_modality
         if modality in self._COMPOSITE_MODALITIES:
             yield from self._iter_composite(modality)
             return
-        decoder = self._decoder_for(modality)
         for sample in self.multi_ds:
             try:
-                if modality not in sample:
-                    # MultiWebDataset's per-modality _process fn is supposed to
-                    # always produce this key — if it didn't, something is
-                    # wrong with the shard layout. Skip + warn instead of
-                    # yielding a text-only sample that would crash the collator.
-                    logger.warning(
-                        f"ModalityAwareWebDatasetWrapper: sample missing key "
-                        f"{modality!r}; available keys={list(sample.keys())}; skipping"
-                    )
-                    continue
-                out: dict[str, Any] = {modality: decoder(sample[modality])}
-                metadata = sample.get("metadata", {})
-                if not isinstance(metadata, dict):
-                    metadata = {}
-                numerical_task = metadata.get(
-                    "numerical_task", metadata.get("task_type")
-                )
-                if numerical_task is not None:
-                    out["numerical_task"] = numerical_task
-                # Keep the most recent steps so forecast stats match what the encoder sees.
-                if modality == "time_series" and self._ts_history_cap is not None:
-                    out[modality] = out[modality][-self._ts_history_cap :]
-                if modality == "time_series" and sample.get("time_series_target") is not None:
-                    target = self._decode_time_series(sample["time_series_target"])
-                    target_mask = sample.get("time_series_target_mask")
-                    if target_mask is None:
-                        import torch
-
-                        target_mask = torch.isfinite(target)
-                    else:
-                        target_mask = self._decode_time_series_mask(target_mask)
-                        if target_mask.shape != target.shape:
-                            raise ValueError(
-                                "time_series_target_mask shape "
-                                f"{tuple(target_mask.shape)} != target shape {tuple(target.shape)}"
-                            )
-                        import torch
-
-                        target_mask = target_mask & torch.isfinite(target)
-                    out["time_series_target"] = target
-                    out["time_series_target_mask"] = target_mask
-                if modality == "time_series" and "time_series_target" in out:
-                    from ..encoders.time_series import TimeSeriesEncoder
-
-                    history = out["time_series"]
-                    if history.dim() == 1:
-                        history = history.unsqueeze(-1)
-                    observed = None
-                    if numerical_task == "forecasting":
-                        value_channels = metadata.get("history_value_channels")
-                        if value_channels is not None:
-                            if type(value_channels) is not int or value_channels < 1:
-                                raise ValueError(
-                                    "history_value_channels must be a positive integer"
-                                )
-                            has_observation_mask = metadata.get(
-                                "history_has_observation_mask", False
-                            )
-                            if type(has_observation_mask) is not bool:
-                                raise ValueError(
-                                    "history_has_observation_mask must be a boolean"
-                                )
-                            expected_channels = value_channels * (
-                                2 if has_observation_mask else 1
-                            )
-                            if history.shape[1] != expected_channels:
-                                raise ValueError(
-                                    "History channel count "
-                                    f"{history.shape[1]} != metadata-declared "
-                                    f"channel count {expected_channels}"
-                                )
-                            if has_observation_mask:
-                                mask_channels = history[:, value_channels:]
-                                if not ((mask_channels == 0) | (mask_channels == 1)).all():
-                                    raise ValueError(
-                                        "Appended history observation masks must be binary"
-                                    )
-                                observed = mask_channels.bool()
-                                history = history[:, :value_channels]
-                        elif history.shape[1] % 2 == 0:
-                            # Older SciTS shards lack layout metadata. Their
-                            # converter appended a binary mask as the second
-                            # channel block only when inputs had missing values.
-                            legacy_value_channels = history.shape[1] // 2
-                            mask_channels = history[:, legacy_value_channels:]
-                            if ((mask_channels == 0) | (mask_channels == 1)).all():
-                                observed = mask_channels.bool()
-                                history = history[:, :legacy_value_channels]
-                    else:
-                        forecast_target = out["time_series_target"]
-                        value_channels = (
-                            forecast_target.shape[1]
-                            if forecast_target.dim() == 2
-                            else 1
-                        )
-                        if history.shape[1] == 2 * value_channels:
-                            mask_channels = history[:, value_channels:]
-                            if not ((mask_channels == 0) | (mask_channels == 1)).all():
-                                raise ValueError(
-                                    "Appended history observation masks must be binary"
-                                )
-                            observed = mask_channels.bool()
-                            history = history[:, :value_channels]
-                        elif history.shape[1] != value_channels:
-                            raise ValueError(
-                                "History/forecast channel mapping is ambiguous"
-                            )
-                    mean, scale = TimeSeriesEncoder.forecast_statistics(history, observed)
-                    out["time_series_history_mean"] = mean
-                    out["time_series_history_scale"] = scale
-
-                caption = sample.get("text") or sample.get("caption", "")
-                if isinstance(caption, (bytes, bytearray)):
-                    caption = caption.decode("utf-8", errors="replace")
-                tokens = self.tokenizer(
-                    str(caption),
-                    return_tensors="pt",
-                    padding=False,
-                    truncation=True,
-                    max_length=self.max_length,
-                ).input_ids.squeeze(0)
-                out["text"] = tokens
-                # Number of leading text tokens that are prompt, not target.
-                # The model masks these to -100 so the loss is computed on the
-                # answer only. 0 means "supervise everything" (correct for
-                # captioning, where the whole string is the target).
-                out["_prompt_len"] = self._prompt_token_len(str(caption))
-
-                if isinstance(metadata, dict) and metadata.get("task_id") is not None:
-                    out["task_id"] = metadata["task_id"]
-                data_type = metadata.get("_data_type", "unknown") if isinstance(metadata, dict) else "unknown"
-                sample_id = (
-                    metadata.get("id", metadata.get("global_idx", "unknown"))
-                    if isinstance(metadata, dict)
-                    else "unknown"
-                )
-                out["_metadata"] = f"[{data_type}] {sample_id}"
-
-                yield out
+                out = self.transform_sample(sample)
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"ModalityAwareWebDatasetWrapper: skipping sample: {e}")
                 continue
+            if out is not None:
+                yield out
 
     def _iter_composite(self, modality: str) -> Iterator[dict[str, Any]]:
         """Yield composite-modality samples.

@@ -1395,6 +1395,61 @@ def train_native_ddp(model, config, train_loader, rank, world_size, local_rank, 
 
         traceback.print_exc()
 
+    # Per-source held-out loaders (rank 0 only; the per-source eval below runs
+    # only on rank 0, so this needs no readiness gate). Sources with training
+    # weight 0 are included so every run reports every task.
+    task_val_loaders: dict = {}
+    if is_main and getattr(config, "validation_per_source", False):
+        try:
+            _ts_dataset_root = os.environ.get("DATASET_ROOT") or os.environ.get("DAOS_MOUNT")
+            _ts_mcfg = getattr(unwrapped_model, "config", None)
+            _ts_is_ts = bool(getattr(_ts_mcfg, "is_timeseries", False)) or (
+                "time_series" in (getattr(_ts_mcfg, "modalities", []) or [])
+            )
+            if os.environ.get("USE_MULTI_DATASET", "0") != "1" or not _ts_dataset_root:
+                logger.warning(
+                    "[Native DDP] validation_per_source needs USE_MULTI_DATASET=1 "
+                    "and DATASET_ROOT; skipping."
+                )
+            elif not _ts_is_ts or tokenizer is None:
+                logger.warning(
+                    "[Native DDP] validation_per_source supports time-series models "
+                    "with a tokenizer only; skipping."
+                )
+            else:
+                from src.training.validation import (
+                    build_task_validation_loader,
+                    discover_validation_sources,
+                    subset_stride,
+                )
+
+                _per_eval = max(1, int(getattr(config, "validation_batches", 8))) * int(
+                    config.batch_size
+                )
+                _sources = discover_validation_sources(
+                    os.environ.get("DATASET_CONFIG", "src/conf/data/daos_datasets.yaml"),
+                    os.environ.get("DATASET_GROUPS", "all"),
+                    _ts_dataset_root,
+                )
+                for _name, _src in _sources.items():
+                    task_val_loaders[_name] = build_task_validation_loader(
+                        _src["shards"],
+                        tokenizer,
+                        _ts_mcfg,
+                        batch_size=int(config.batch_size),
+                        max_seq_length=int(os.environ.get("MAX_SEQ_LENGTH", "2048")),
+                        # Evenly spaced fixed subset covering the whole split.
+                        stride=subset_stride(_src["val_samples"], _per_eval),
+                    )
+                logger.info(
+                    f"[Native DDP] Per-source validation loaders: {sorted(task_val_loaders)}"
+                )
+        except Exception as e_task_val:  # noqa: BLE001
+            logger.warning(
+                f"[Native DDP] Failed to init per-source validation loaders: {e_task_val}"
+            )
+            task_val_loaders = {}
+
     # Rank-symmetric readiness gate. The try/except above runs independently
     # on every rank, so a transient per-rank failure (a shard read glitch, a
     # DAOS hiccup) can leave val_loader built on some ranks and None on
@@ -2005,33 +2060,18 @@ def train_native_ddp(model, config, train_loader, rank, world_size, local_rank, 
                     if was_training:
                         unwrapped_eval_model.train()
 
-                # Reduce over the WORLD, not the shard group: each rank evaluated a
-                # disjoint slice of the validation set (see _StridedTSValidation),
-                # so the correct figure is a sample-weighted mean over every slice,
-                # not any one rank's slice.
+                # No cross-rank reduction here: rank 0 logs its own local slice of
+                # the validation set (see _StridedTSValidation).
                 #
-                # This collective was previously disabled: it segfaulted 4/4 runs
-                # inside XCCL immediately after the eval forward, and an added
-                # torch.xpu.synchronize() did not help. That was the same oneCCL
-                # numel=1 fp32 defect documented at the readiness gate above (it
-                # reduced a scalar fp32 loss and a scalar fp32 count). Reducing a
-                # 2-element fp64 [loss_sum, batch_count] buffer instead is clean:
-                # verified 2026-09-10 at 2N/24 ranks, no crash, all 24 ranks
-                # agreeing on (1185.3770, 192) at step 2 and (1168.7746, 192) at
-                # step 4. Keep this fp64 and keep both stats in ONE buffer.
+                # A world all_reduce of the val stats segfaults inside XCCL right
+                # after the eval forward. The scalar-fp32 version crashed 4/4 runs;
+                # the 2-element fp64 [loss_sum, batch_count] workaround looked clean
+                # in a short 2N test (2026-09-10, steps 2/4) but still segfaulted on
+                # rank 0 at the first eval (~step 250, 1N/12 ranks, job 8930402).
+                # Do NOT re-enable this collective without a long multi-eval test.
                 val_batch_count = len(val_losses)
                 val_loss_sum = float(sum(val_losses))
                 val_is_global = False
-                if world_size > 1 and dist.is_initialized():
-                    _val_stats = torch.tensor(
-                        [val_loss_sum, float(val_batch_count)],
-                        dtype=torch.float64,
-                        device=device,
-                    )
-                    dist.all_reduce(_val_stats, op=dist.ReduceOp.SUM)
-                    val_loss_sum = float(_val_stats[0].item())
-                    val_batch_count = int(_val_stats[1].item())
-                    val_is_global = True
                 val_loss_mean = (
                     val_loss_sum / val_batch_count if val_batch_count else None
                 )
@@ -2069,6 +2109,70 @@ def train_native_ddp(model, config, train_loader, rank, world_size, local_rank, 
                                 "preset": getattr(config, "preset", None),
                             },
                         )
+
+            # Per-source held-out loss (rank 0 only, like the block above).
+            if not is_fsdp_model and task_val_loaders:
+                from src.training.validation import evaluate_loss
+
+                eval_batches = max(1, int(getattr(config, "validation_batches", 8)))
+                unwrapped_eval_model = model.module if hasattr(model, "module") else model
+                was_training = unwrapped_eval_model.training
+                unwrapped_eval_model.eval()
+                try:
+                    for _task, _task_loader in task_val_loaders.items():
+                        try:
+                            _res = evaluate_loss(
+                                unwrapped_eval_model,
+                                _task_loader,
+                                device,
+                                max_batches=eval_batches,
+                            )
+                        except Exception as e_task_val:  # noqa: BLE001
+                            logger.warning(
+                                f"[Native DDP] Per-source validation failed for "
+                                f"{_task} at step {step}: {e_task_val}"
+                            )
+                            continue
+                        if _res["loss"] is None:
+                            continue
+                        logger.info(
+                            f"[Native DDP] Validation loss [{_task}] at step {step}: "
+                            f"{_res['loss']:.4f} over {_res['batches']} batches "
+                            f"({_res['samples']} samples)"
+                        )
+                        if wandb.run:
+                            _task_log = {
+                                f"val/{_task}/loss": _res["loss"],
+                                f"val/{_task}/samples": _res["samples"],
+                            }
+                            for _name, _c in _res["components"].items():
+                                _task_log[f"val/{_task}/{_name}_loss"] = _c["mean"]
+                            wandb.log(_task_log, step=step)
+                        for _family in _emit_families:
+                            log_perf_record(
+                                getattr(config, "output_dir", None),
+                                {
+                                    "event": "eval",
+                                    "site": "trainer_native",
+                                    "step": step,
+                                    "family": _family,
+                                    "task": _task,
+                                    "loss": float(_res["loss"]),
+                                    "loss_components": {
+                                        _name: float(_c["mean"])
+                                        for _name, _c in _res["components"].items()
+                                    },
+                                    "loss_source": "held_out_validation_task",
+                                    "val_batches": _res["batches"],
+                                    "val_nonfinite_batches": _res["nonfinite_batches"],
+                                    "val_samples": _res["samples"],
+                                    "sweep_id": getattr(config, "sweep_id", None),
+                                    "preset": getattr(config, "preset", None),
+                                },
+                            )
+                finally:
+                    if was_training:
+                        unwrapped_eval_model.train()
 
         # Logging
         if should_log_train_loss and is_main:
