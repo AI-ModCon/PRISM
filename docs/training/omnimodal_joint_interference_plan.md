@@ -12,9 +12,10 @@ replay, and native scientific generation are deferred to
 
 The core scientific question of Part 1 is:
 
-> **When all training data are available, can one model match scientific
-> modality specialists without sacrificing language performance—and does the
-> answer change with base LLM scale?**
+> **When all training data are available, can one model simultaneously match
+> every scientific task specialist—across both language-output and numerical
+> tasks—without sacrificing any scientific capability or base language
+> performance, and does the answer change with base LLM scale?**
 
 This plan is designed to separate three practically distinct outcomes:
 
@@ -30,14 +31,18 @@ This plan is designed to separate three practically distinct outcomes:
 
 Define success **before** running sweeps:
 
-- For each primary scientific task, predeclare a practically acceptable gap to
-  its **same-scale specialist**.
+- For **every** primary scientific task—including both language-output
+  understanding tasks and numerical/non-text tasks such as SCITS forecasting—
+  predeclare a practically acceptable gap to its **same-scale specialist**, so
+  no scientific task can be sacrificed to improve another.
 - Predeclare a **language-retention margin** relative to the starting base LLM
   checkpoint.
-- Require **one single checkpoint** to meet **all** margins simultaneously, with
-  uncertainty (three-seed confidence intervals). A strong average across tasks
-  cannot hide the collapse of one capability, and a wide confidence interval is
-  inconclusive rather than evidence of equivalence.
+- Require **one single checkpoint** to meet **all** scientific-task and
+  language-retention margins simultaneously, with uncertainty (three-seed
+  confidence intervals). A strong average across tasks cannot hide the
+  degradation of any individual scientific capability or language retention, and
+  a wide confidence interval is inconclusive rather than evidence of
+  equivalence.
 
 **Decision gate for Part 2:**
 
