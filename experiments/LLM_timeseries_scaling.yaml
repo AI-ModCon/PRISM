@@ -292,6 +292,58 @@ experiments:
       training.verbosity: "DEBUG"
       +training.data_num_workers: 1
 
+  - id: PRISM-OLMO-1B-SCITS-SCALE
+    name: "OLMo-1B SciTS Kestrel scaling benchmark"
+    default_dataset_groups: scits
+    resources:
+      ngpus: 4
+      topology: "4gpu_kestrel"
+      walltime: "02:00:00"
+    common_overrides:
+      model: prism_olmo1b_intern_s2_397b_ts_forecast
+      training: projector_only
+      training.device: "cuda"
+      training.eval_enabled: false
+      training.batch_size: 2
+      training.gradient_accumulation_steps: 1
+      training.max_steps: 100
+      training.warmup_steps: 10
+      training.weight_decay: 0.0
+      training.learning_rate: 1e-3
+      training.lr_connector: 1e-3
+      training.eval_every_n_steps: 100
+      training.save_every_n_steps: 0
+      training.viz_every_n_steps: 0
+      training.verbosity: "INFO"
+      +training.data_num_workers: 4
+      wandb.mode: disabled
+
+  - id: PRISM-OLMO3-7B-SCITS-SCALE
+    name: "OLMo-3-7B SciTS Kestrel scaling benchmark"
+    default_dataset_groups: scits
+    resources:
+      ngpus: 4
+      topology: "4gpu_kestrel"
+      walltime: "02:00:00"
+    common_overrides:
+      model: prism_olmo3_7b_intern_s2_397b_ts_forecast
+      training: projector_only
+      training.device: "cuda"
+      training.eval_enabled: false
+      training.batch_size: 2
+      training.gradient_accumulation_steps: 1
+      training.max_steps: 100
+      training.warmup_steps: 10
+      training.weight_decay: 0.0
+      training.learning_rate: 1e-3
+      training.lr_connector: 1e-3
+      training.eval_every_n_steps: 100
+      training.save_every_n_steps: 0
+      training.viz_every_n_steps: 0
+      training.verbosity: "INFO"
+      +training.data_num_workers: 4
+      wandb.mode: disabled
+
   - id: PRISM-QWEN3-0-6B-TIMEOMNI
     name: "QWEN3-0-6B TS TIMEOMNI"
     default_dataset_groups: scits

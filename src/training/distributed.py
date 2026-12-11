@@ -302,6 +302,23 @@ def _setup_distributed_mpi4py():
 # --- Model Wrapping ---
 
 
+def _resolve_ddp_device_id(device, local_rank: int, environ=None) -> int:
+    """Resolve the device index passed to ``DDP(device_ids=[...])``.
+
+    When each rank sees only one accelerator (Aurora ``ZE_AFFINITY_MASK`` on
+    XPU, or single-GPU ``CUDA_VISIBLE_DEVICES`` pinning on CUDA), PyTorch sees
+    that device as index 0. Guard ``ZE_AFFINITY_MASK`` to XPU devices so CUDA
+    clusters whose prolog exports ``ZE_AFFINITY_MASK=0`` still pass
+    ``local_rank`` to DDP.
+    """
+    env = os.environ if environ is None else environ
+    is_xpu_device = str(device).startswith("xpu")
+    use_affinity_mask = is_xpu_device and ("ZE_AFFINITY_MASK" in env)
+    cvd = env.get("CUDA_VISIBLE_DEVICES", "")
+    cuda_pinned = (not is_xpu_device) and bool(cvd) and "," not in cvd
+    return 0 if (use_affinity_mask or cuda_pinned) else local_rank
+
+
 def wrap_model_distributed(model, config, rank, world_size, local_rank, device):
     """Wrap model in DDP or FSDP based on configuration.
 
@@ -419,15 +436,12 @@ def wrap_model_distributed(model, config, rank, world_size, local_rank, device):
         return model
 
     # Device ID handling: when each rank only sees one device (Aurora
-    # ZE_AFFINITY_MASK or Polaris CUDA_VISIBLE_DEVICES=$LOCAL_RANK pin),
+    # ZE_AFFINITY_MASK on XPU or Polaris CUDA_VISIBLE_DEVICES=$LOCAL_RANK pin),
     # the visible device is index 0 from torch's view. Passing
     # device_ids=[local_rank] then trips DDP's `_streams[device.index]`
     # lookup (IndexError: list index out of range) because that list only
     # has one entry.
-    use_affinity_mask = "ZE_AFFINITY_MASK" in os.environ
-    cvd = os.environ.get("CUDA_VISIBLE_DEVICES", "")
-    cuda_pinned = bool(cvd) and "," not in cvd
-    ddp_device_id = 0 if (use_affinity_mask or cuda_pinned) else local_rank
+    ddp_device_id = _resolve_ddp_device_id(device, local_rank)
 
     if dist_strategy == "fsdp":
         return _wrap_fsdp(model, config, rank, world_size, local_rank, device, is_main)
