@@ -56,25 +56,39 @@ Define success **before** running sweeps:
 
 ### Scope boundaries and narrow claims
 
-- **Claim scope:** if the image task is land-cover or radiology captioning, the
-  time-series task is QA/forecasting, and the DNA task is QA, any observed gap
-  is evidence about those **specific task–dataset combinations**, not intrinsic
-  properties of "image vs. DNA."
-- **Primary output axis:** compare native-input understanding with **language
-  outputs** across image, time series, and DNA. Keep SCITS numerical forecasting
-  as a separate output-axis result.
+- **Claim scope:** any observed gap is evidence about those **specific
+  `(modality, task, dataset)` combinations**, not intrinsic properties of
+  "image vs. DNA."
+- **Symmetric multi-task design (6 primary scientific tasks):** every modality
+  contributes **both** a language-output understanding task and a lightweight
+  structured/numerical scientific prediction task (no heavy generative decoders
+  in Part 1):
+  - **Scientific image:** EO image -> text description (`BigEarthNet.txt`) and
+    EO image -> 19-class multi-label land-cover classification
+    (`BigEarthNet v1.0`, on the same images; ROCOv2 captioning + UMLS concept
+    classification is an optional alternative).
+  - **Time series:** TS -> language QA and TS -> numerical quantile forecasting
+    (`SCITS`).
+  - **DNA:** DNA -> language QA (`BioReason/KEGG`) and DNA -> scalar expression
+    regression (`Random Promoter DREAM Challenge`, bounded nonpathogenic yeast
+    subset).
+  This lets Part 1 separate **within-modality multi-task trade-offs** (language
+  vs. structured/numerical prediction, generalizing SCITS to all three
+  modalities) from **cross-modality trade-offs**.
 - **Separate corpora vs. paired reasoning:** "omnimodal" here means one retained
-  model supports all acquired modalities. Separate-modality success does not
-  require or demonstrate within-example cross-modal reasoning (which would need
-  a paired-input dataset such as EHRXQA + MIMIC-CXR).
+  model supports all acquired modalities and tasks. Separate-modality success
+  does not require or demonstrate within-example cross-modal reasoning (which
+  would need a paired-input dataset such as EHRXQA + MIMIC-CXR).
 - **Explicit exclusions:** stick to datasets **without reasoning traces** for
   now; synthetic corruption and informative-missingness stress tests are out of
-  scope.
+  scope. Heavy generative decoders (scientific image diffusion, DNA sequence
+  generation) stay in [Part 2](./omnimodal_sequential_replay_plan.md) (P6).
 
 The existing [SCITS study](../../scaling-studies/README.md) mixes text-answer
 and numerical output tasks that **both consume time-series inputs**; its text
-source is not text-only language pretraining replay. It provides useful
-machinery, but is not yet an image/time-series/DNA interference study.
+source is not text-only language pretraining replay. Part 1 generalizes that
+dual-task pattern across image, time series, and DNA while adding base language
+retention.
 
 ## What exists and what is missing for Part 1
 
@@ -85,7 +99,7 @@ joint-training readiness for every combination.
 | Area | Existing foundation | Missing for Part 1 (P0–P3) |
 | --- | --- | --- |
 | Sweep | [SCITS launcher](../../applications/timeseries/launch_scits_task_mixture.py), [catalog](../../experiments/LLM_timeseries_scaling.yaml), [weighted presets](../../src/conf/data/scits_task_mixture.yaml) | General modality/task axes, scientific dataset manifests, exposure and compute accounting, adaptive-loss and merge runners |
-| Input model | [UnifiedTransformer](../../src/model.py) has separate encoders/projectors and an HF language backbone | A tested common OLMo configuration with image + time series + DNA, compatible prompts/tokenizers, audited freeze policies, and shared-LoRA support |
+| Input model | [UnifiedTransformer](../../src/model.py) has separate encoders/projectors and an HF language backbone; SCITS already has a lightweight quantile head | A tested common OLMo configuration with image + time series + DNA, lightweight task heads (multi-label classification for image, scalar regression for DNA, quantile head for TS), compatible prompts/tokenizers, audited freeze policies, and shared-LoRA support |
 | Training data | [MultiWebDataset](../../src/data/multi_webdataset.py) provides weighted source sampling and distributed shard discovery | Pipeline binds one modality per instance; modality-aware wrapper requires one modality and supports neither DNA nor pure text |
 | Other data path | [StreamingMultimodalDataset](../../src/data/multimodal.py) already processes DNA/BioReason and text | Reuse these transforms without duplicating a second DNA implementation; connect to controlled source sampling and manifests |
 | Batching | [MultimodalCollator](../../src/data/collate.py) handles common tensor shapes and optional numerical targets | Generic heterogeneous examples are unsafe: ordinary keys come from the first example and are indexed in every example |
@@ -124,9 +138,11 @@ benefit.
   trained projectors around an unchanged frozen LLM should reproduce each
   specialist under identical routing. Treat this as a required implementation
   check, not evidence that conflicting updates can be merged.
-- **Primary merge comparison (shared LoRA):** train single-modality specialists
-  from the exact same base checkpoint, retain each specialist's modality-specific
-  modules (encoders/projectors), merge their updates to the shared LLM (e.g.,
+- **Primary merge comparison (shared LoRA):** train single-task specialists
+  (for each of the 6 `(modality, task)` pairs, plus optional single-modality
+  2-task specialists) from the exact same base checkpoint, retain each
+  specialist's modality-specific modules (encoders/projectors) and task-specific
+  lightweight heads, merge their updates to the shared LLM (e.g.,
   task-arithmetic / TIES / DARE / linear LoRA merging), and compare directly
   against joint LoRA training.
 - **Fixed source schedule for adaptive loss:** hold the exact source-sampling
@@ -181,25 +197,25 @@ comparison directly into P3 rather than deferring it:
   it a pretraining proxy). Keep validation/test documents separate from any text
   co-training source and document potential overlap with scientific image papers.
 
-## Scientific dataset candidates for Part 1 (understanding-focused)
+## Scientific dataset candidates for Part 1 (symmetric multi-task stack)
 
 Sources below were checked on December 11, 2026. These are recommendations, not
 claims that data are staged on Aurora or that licenses permit every use.
 
-| Modality | Candidate and source | Part 1 task and notes |
-| --- | --- | --- |
-| Scientific image | [BigEarthNet.txt](https://arxiv.org/abs/2603.29630) + [BigEarthNet v1.0](https://doi.org/10.1109/IGARSS.2019.8900532) / [MMEarth](https://arxiv.org/abs/2405.02771) | Multi-sensor Earth-observation image understanding with text-facing supervision; cleaner licensing than medical corpora. Preserve multi-band/sensor inputs rather than forcing RGB-only natural-image preprocessing |
-| Scientific image | [ROCOv2 radiology image/caption pairs](https://huggingface.co/datasets/eltorio/ROCOv2-radiology), [distribution notes](https://github.com/sctg-development/ROCOv2-radiology) | Image captioning (optionally fixed-label concept prediction). Start with one imaging type; audit article-level leakage and source licenses (including noncommercial/share-alike restrictions) |
-| Time series | Existing SCITS (`scits-task-mixture-sweep`) | Time-series language QA for the primary language-output comparison; preserve SCITS numerical forecasting as a separate output-axis control. Stick to non-reasoning-trace data |
-| DNA | Existing BioReason / KEGG data (`StreamingMultimodalDataset`) | DNA-input language understanding after auditing available splits and leakage hygiene |
-| Optional paired multi-input | [EHRXQA](https://arxiv.org/abs/2310.18652) + [MIMIC-CXR](https://doi.org/10.1038/s41597-019-0322-0) | Tri-modal QA linking chest X-rays, structured EHR/tabular records, and text. Optional follow-on check for paired-input reasoning where PhysioNet access is cleared and patient-level splits are enforced; not required for primary separate-modality comparisons |
-| Language retention | [Dolma](https://huggingface.co/datasets/allenai/dolma) + SciQ/ARC + general-language suite | Versioned stratified general + scientific LM NLL and fixed language-understanding benchmarks |
+| Modality | Language-output task | Structured / numerical scientific task | Notes |
+| --- | --- | --- | --- |
+| Scientific image (primary) | [BigEarthNet.txt](https://arxiv.org/abs/2603.29630) EO image -> text description | [BigEarthNet v1.0](https://doi.org/10.1109/IGARSS.2019.8900532) 19-class multi-label land-cover classification (linear head; mAP / macro-F1 / BCE) | Both tasks share the **exact same multi-sensor EO images** (optional [MMEarth](https://arxiv.org/abs/2405.02771) auxiliary sensors); cleaner licensing than medical corpora. Preserve multi-band/sensor inputs rather than forcing RGB-only natural-image preprocessing |
+| Scientific image (alternative) | [ROCOv2](https://huggingface.co/datasets/eltorio/ROCOv2-radiology) radiology image -> caption | ROCOv2 fixed-label UMLS concept classification (multi-label head) | Start with one imaging type; audit article-level leakage and source licenses ([distribution notes](https://github.com/sctg-development/ROCOv2-radiology), including NC/SA restrictions) |
+| Time series | Existing SCITS TS -> language QA | Existing SCITS TS -> numerical quantile forecasting (quantile/pinball loss, CRPS) | Already implemented on `scits-task-mixture-sweep`; stick to non-reasoning-trace data |
+| DNA | Existing BioReason / KEGG DNA -> language QA (`StreamingMultimodalDataset`) | [Random Promoter DREAM Challenge](https://github.com/de-Boer-Lab/random-promoter-dream-challenge-2022) ([processed data](https://zenodo.org/records/10633252)) DNA -> scalar expression regression (regression head; Pearson *r* / MSE) | Audit BioReason/KEGG splits and use a bounded nonpathogenic yeast subset for DREAM; keep homology/locus splits clean |
+| Optional paired multi-input | [EHRXQA](https://arxiv.org/abs/2310.18652) + [MIMIC-CXR](https://doi.org/10.1038/s41597-019-0322-0) | — | Optional follow-on check for paired image + structured-EHR QA where PhysioNet access is cleared and patient-level splits are enforced; not required for the 6-task core |
+| Language retention | [Dolma](https://huggingface.co/datasets/allenai/dolma) LM NLL + SciQ/ARC + general-language suite | — | Versioned stratified general + scientific LM NLL and fixed language-understanding benchmarks |
 
-**Recommended Part 1 stack:** BigEarthNet.txt (+ BigEarthNet/MMEarth) or
-ROCOv2 for scientific image understanding, SCITS for time series, and
-BioReason/KEGG for DNA, plus the language-retention suite. Declare scientific
-image preprocessing explicitly (RGB mapping, multichannel intensity handling)
-rather than inheriting natural-image augmentation silently.
+**Recommended Part 1 stack:** BigEarthNet.txt + BigEarthNet v1.0 (image), SCITS
+QA + forecasting (time series), and BioReason/KEGG + DREAM expression (DNA),
+plus the language-retention suite. Declare scientific image preprocessing
+explicitly (RGB mapping, multichannel intensity handling) rather than inheriting
+natural-image augmentation silently.
 
 ## Implementation phases and acceptance gates
 
@@ -224,10 +240,12 @@ composition of modality-specific loaders. Reuse DNA and text processing from
 `StreamingMultimodalDataset` and existing SCITS/image transforms; add a
 text-only causal LM stream.
 
-Use **homogeneous microbatches** (one synchronized task/source choice per
-optimizer step across ranks and accumulation microbatches) so multiple
-modalities train in one run without missing-key padding or dummy modalities.
-Keep legacy SCITS sample-level mixing unchanged.
+Use **homogeneous microbatches** keyed by **`(modality, task)` source ID** (one
+synchronized source choice per optimizer step across ranks and accumulation
+microbatches) so all 6 scientific tasks (causal LM, quantile forecast,
+multi-label classification, scalar regression) and optional text co-training
+train in one run with their native heads/losses and without missing-key padding
+or dummy targets. Keep legacy SCITS sample-level mixing unchanged.
 
 Use source-step probabilities with equal per-source batch sizes and report
 realized exposure. Seed source selection explicitly so the exact source schedule
@@ -247,17 +265,20 @@ Generalize `src/training/validation.py` to dispatch by source modality/task whil
 keeping train/eval transforms identical. Extend the checkpoint evaluator and
 trainer integration; preserve SCITS result compatibility.
 
-Report text NLL weighted by supervised tokens, numerical losses by valid target
-counts, task accuracy/quality, and explicit counts/errors. Keep native losses in
-their own units; do not average unrelated raw losses into a universal score.
+Report every `(modality, task)` source in its own native units: token-weighted
+text NLL and task accuracy/quality for language-output tasks, quantile/CRPS loss
+by valid target counts for SCITS forecasting, mAP / macro-F1 / BCE for
+BigEarthNet multi-label classification, Pearson *r* / MSE for DREAM expression
+regression, plus explicit counts/errors. Do not average unrelated raw losses
+into a universal score.
 
 Add **Token-level Modality Alignment (TMA)**
 ([arXiv:2610.16135](https://arxiv.org/abs/2610.16135)) as a **supporting
-diagnostic** measuring alignment/attention between non-text modality tokens and
-response tokens. Interpret TMA as supporting evidence about changes in alignment,
-not as proof that a representation was erased or suppressed. Do **not** add
-OmniCatalyst self-captioning mitigations, since free-form captioning is
-ill-defined for many scientific modalities.
+diagnostic** on the language-output tasks measuring alignment/attention between
+non-text modality tokens and response tokens. Interpret TMA as supporting
+evidence about changes in alignment, not as proof that a representation was
+erased or suppressed. Do **not** add OmniCatalyst self-captioning mitigations,
+since free-form captioning is ill-defined for many scientific modalities.
 
 Use offline full-checkpoint evaluation initially, particularly for FSDP (never a
 rank-0-only forward through a sharded live model). Missing task results or
@@ -270,27 +291,36 @@ checkpoint produces the full evaluation matrix plus TMA logs.
 
 ### P3. Matched-task interference, adaptive balancing, merging, and scale check
 
-1. **Single-modality specialists** at `1B` (and selected `7B` / `32B+`
-   checkpoints) across the declared freeze regimes, establishing the same-scale
-   specialist reference for every task.
-2. **Static joint mixture sweeps** (`1B`): pairwise image/time-series/DNA
-   mixtures (`0, 0.25, 0.5, 0.75, 1`), then selected three-way mixtures (plus
-   separate SCITS text/numerical control axis).
+1. **Single-task specialists** at `1B` (and selected `7B` / `32B+` checkpoints)
+   for all **6 `(modality, task)` sources** across the declared freeze regimes,
+   establishing the same-scale specialist reference for every scientific task.
+   Also train **within-modality 2-task baselines** (image text+class, TS
+   text+forecast, DNA text+expression) to separate within-modality text-vs.-
+   prediction interference from cross-modality interference.
+2. **Static joint mixture sweeps** (`1B`):
+   - within-modality language-vs.-prediction sweeps (`0, 0.25, 0.5, 0.75, 1`),
+   - cross-modality pairwise sweeps on language-output tasks and on
+     structured/numerical tasks,
+   - full **6-task joint mixtures** across all three modalities (with and
+     without a base-language co-training source).
 3. **Adaptive-loss joint training** (`1B`, then `7B` and `32B+`): dynamic
-   per-modality loss balancing (e.g., M2-Omni-style adaptive weighting or
-   AMD-style adaptive mutual distillation) using the **exact same source
-   schedule** as static joint training.
+   per-task loss balancing across all 6 `(modality, task)` sources (e.g.,
+   M2-Omni-style adaptive weighting or AMD-style adaptive mutual distillation)
+   using the **exact same fixed source schedule** as static joint training.
 4. **Merged specialists** (`1B`, then `7B` and `32B+`): maximally frozen
-   projector assembly as a sanity check; **shared-LoRA specialist merging**
-   (retaining modality-specific modules) as the primary merge baseline, with
-   full specialist + merge-tuning cost accounted for.
-5. **Decisive scale check (`7B` and `32B+`):** repeat the preselected
+   projector/head assembly as a sanity check; **shared-LoRA specialist merging**
+   (combining the 6 single-task specialists — and comparing against merging the
+   3 single-modality 2-task specialists — while retaining modality-specific
+   encoders/projectors and task heads) as the primary merge baseline, with full
+   specialist + merge-tuning cost accounted for.
+5. **Decisive scale check (`7B` and `32B+`):** repeat the preselected 6-task
    specialist / static-joint / adaptive-joint / merged-specialist comparison at
    7B and 32B+ (shared LoRA) and compare the **gap to each model's own
-   specialist**.
+   same-scale single-task specialist** on all 6 scientific tasks plus language.
 
 **Headline figure and analysis:** extend the plotting/analysis workflow to show,
-for each scientific task and for language, the gap between each same-scale
+for **each of the 6 scientific tasks** (3 language-output, 3 structured/numerical)
+and for **base language**, the gap between each same-scale single-task
 specialist and (a) static joint training, (b) adaptive-loss joint training, and
 (c) merged specialists—at both **matched exposure** and **matched compute**,
 with confidence intervals, TMA diagnostics, and scale curves across `1B`, `7B`,
