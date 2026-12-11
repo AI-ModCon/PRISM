@@ -41,6 +41,57 @@ def main() -> int:
         default=os.environ.get("SLURM_ACCOUNT", "tldrdai"),
     )
     parser.add_argument("--time", default="01:00:00")
+    parser.add_argument(
+        "--webdataset-dir",
+        default=None,
+        help="Single-dataset WebDataset directory (with manifest.json and shards/) "
+        "to stage round-robin per node via scripts/stage_shards.py.",
+    )
+    parser.add_argument(
+        "--webdataset-modality",
+        default="image",
+        help="Modality for --webdataset-dir (sets WEBDATASET_LOCAL_MODALITY).",
+    )
+    parser.add_argument(
+        "--dataset-groups",
+        default=None,
+        help="Dataset groups for MultiWebDataset mode (overrides design default).",
+    )
+    parser.add_argument(
+        "--dataset-config",
+        default=None,
+        help="Dataset configuration YAML for MultiWebDataset / group staging.",
+    )
+    parser.add_argument(
+        "--dataset-root",
+        default=None,
+        help="Shared root directory for MultiWebDataset / group staging.",
+    )
+    parser.add_argument(
+        "--stage-dataset-groups-local",
+        action="store_true",
+        help="Stage dataset-group shards to node-local storage via "
+        "scripts/stage_dataset_groups.py and set WEBDATASET_PARTITION_BY=local.",
+    )
+    parser.add_argument(
+        "--stage-shards-per-dataset-per-node",
+        type=int,
+        default=4,
+        help="Max shards staged per active dataset per node when "
+        "--stage-dataset-groups-local is set (default: 4).",
+    )
+    parser.add_argument(
+        "--stage-max-shards-per-node",
+        type=int,
+        default=0,
+        help="Optional total cap on staged shards per node (0 = no cap).",
+    )
+    parser.add_argument(
+        "--local-shards-dir",
+        default=None,
+        help="Node-local directory for staged shards "
+        "(default: ${TMPDIR:-/tmp}/webdataset-$SLURM_JOB_ID).",
+    )
     parser.add_argument("--submit", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args, unknown_args = parser.parse_known_args()
@@ -50,6 +101,13 @@ def main() -> int:
         data = yaml.safe_load(f)
 
     exp_cfg, overrides = _find_design(data, design_id)
+    dataset_groups = args.dataset_groups or exp_cfg.get("default_dataset_groups")
+    if args.webdataset_dir and args.dataset_groups:
+        parser.error("--webdataset-dir cannot be combined with --dataset-groups")
+    if args.stage_dataset_groups_local and args.webdataset_dir:
+        parser.error("--stage-dataset-groups-local cannot be combined with --webdataset-dir")
+    if args.stage_dataset_groups_local and not dataset_groups:
+        parser.error("--stage-dataset-groups-local requires --dataset-groups or a design with default_dataset_groups")
     overrides.setdefault("exp.id", args.id)
     for item in unknown_args:
         if "=" in item and not item.startswith("--"):
@@ -77,11 +135,74 @@ def main() -> int:
         shlex.quote(f"{key}={value}") for key, value in overrides.items()
     )
 
+    dataset_env_lines: list[str] = []
+    staging_block = ""
+    local_shards_expr = (
+        shlex.quote(args.local_shards_dir)
+        if args.local_shards_dir
+        else '"${TMPDIR:-/tmp}/webdataset-$SLURM_JOB_ID"'
+    )
+
+    if args.webdataset_dir:
+        dataset_env_lines.append(f"export WEBDATASET_DIR={shlex.quote(args.webdataset_dir)}")
+        dataset_env_lines.append(f"export LOCAL_SHARDS_DIR={local_shards_expr}")
+        dataset_env_lines.append('export WEBDATASET_LOCAL_PATH="$LOCAL_SHARDS_DIR"')
+        dataset_env_lines.append(
+            f"export WEBDATASET_LOCAL_MODALITY={shlex.quote(args.webdataset_modality)}"
+        )
+        staging_block = (
+            f"srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1 \\\n"
+            '    bash -c \'mkdir -p "$LOCAL_SHARDS_DIR" && '
+            'exec "$PRISM_DIR/.venv/bin/python" "$PRISM_DIR/scripts/stage_shards.py" '
+            '--manifest "$WEBDATASET_DIR/manifest.json" '
+            '--shards-dir "$WEBDATASET_DIR/shards" '
+            '--local-dir "$LOCAL_SHARDS_DIR" '
+            '--node-rank "$SLURM_NODEID" '
+            '--num-nodes "$SLURM_NNODES"\'\n'
+        )
+    elif dataset_groups:
+        dataset_env_lines.append("export USE_MULTI_DATASET=1")
+        dataset_env_lines.append(f"export DATASET_GROUPS={shlex.quote(str(dataset_groups))}")
+        if args.dataset_config:
+            dataset_env_lines.append(
+                f"export DATASET_CONFIG={shlex.quote(args.dataset_config)}; test -r \"$DATASET_CONFIG\""
+            )
+        elif dataset_groups == "scits":
+            dataset_env_lines.append(
+                'export DATASET_CONFIG="${DATASET_CONFIG:-$PRISM_DIR/_local/scits-health.yaml}"; test -r "$DATASET_CONFIG"'
+            )
+        source_root_expr = (
+            shlex.quote(args.dataset_root) if args.dataset_root else '"$PRISM_DATA_ROOT"'
+        )
+        if args.stage_dataset_groups_local:
+            dataset_env_lines.append(f"export DATASET_SOURCE_ROOT={source_root_expr}")
+            dataset_env_lines.append(f"export LOCAL_SHARDS_DIR={local_shards_expr}")
+            dataset_env_lines.append('export DATASET_ROOT="$LOCAL_SHARDS_DIR"')
+            dataset_env_lines.append("export WEBDATASET_PARTITION_BY=local")
+            staging_block = (
+                f"srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1 \\\n"
+                '    bash -c \'rm -rf "$LOCAL_SHARDS_DIR" && mkdir -p "$LOCAL_SHARDS_DIR" && '
+                'exec "$PRISM_DIR/.venv/bin/python" "$PRISM_DIR/scripts/stage_dataset_groups.py" '
+                '--config "$DATASET_CONFIG" '
+                '--groups "$DATASET_GROUPS" '
+                '--dataset-root "$DATASET_SOURCE_ROOT" '
+                '--local-dir "$LOCAL_SHARDS_DIR" '
+                '--node-rank "$SLURM_NODEID" '
+                '--num-nodes "$SLURM_NNODES" '
+                f"--max-shards-per-dataset-per-node {args.stage_shards_per_dataset_per_node} "
+                f"--max-shards-per-node {args.stage_max_shards_per_node}'\n"
+            )
+        else:
+            dataset_env_lines.append(f"export DATASET_ROOT={source_root_expr}")
+            dataset_env_lines.append("export WEBDATASET_PARTITION_BY=global")
+
+    dataset_env_block = "\n".join(dataset_env_lines)
+
     script = f"""#!/bin/bash
 #SBATCH --job-name={args.id}
 #SBATCH --nodes={args.nodes}
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=16
+#SBATCH --cpus-per-task=64
 #SBATCH --mem=192G
 #SBATCH --gres=gpu:h100:{ngpus}
 #SBATCH --exclusive
@@ -97,6 +218,7 @@ PRISM_DIR=$PWD
 module -q load pytorch/2.11.0
 source "$PRISM_DIR/.venv/bin/activate"
 
+export PRISM_DIR
 export HF_HOME="$PRISM_DIR/_local/huggingface"
 export HF_HUB_CACHE="$HF_HOME/hub"
 export HUGGINGFACE_HUB_CACHE="$HF_HUB_CACHE"
@@ -108,23 +230,22 @@ export USE_NATIVE_DDP=1
 export DIST_BACKEND=nccl
 export DIST_STRATEGY=ddp
 export OMP_NUM_THREADS=4
-{"export USE_MULTI_DATASET=1 DATASET_ROOT=$PRISM_DATA_ROOT DATASET_GROUPS=scits" if exp_cfg.get("default_dataset_groups") == "scits" else ""}
-{'export DATASET_CONFIG="${DATASET_CONFIG:-$PRISM_DIR/_local/scits-health.yaml}"; test -r "$DATASET_CONFIG"' if exp_cfg.get("default_dataset_groups") == "scits" else ""}
+{dataset_env_block}
 
 MASTER_NODE=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)
 export MASTER_ADDR="${{MASTER_ADDR:-$MASTER_NODE}}"
 export MASTER_PORT="${{MASTER_PORT:-29500}}"
 
 nvidia-smi
-
-srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1 \
-    "$PRISM_DIR/.venv/bin/python" -m torch.distributed.run \
-        --nnodes={args.nodes} \
-        --nproc-per-node={ngpus} \
-        --rdzv-backend=c10d \
-        --rdzv-endpoint="$MASTER_ADDR:$MASTER_PORT" \
-        --rdzv-id="{args.id}-$SLURM_JOB_ID" \
-        -m src.train \
+{staging_block}
+srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1 \\
+    "$PRISM_DIR/.venv/bin/python" -m torch.distributed.run \\
+        --nnodes={args.nodes} \\
+        --nproc-per-node={ngpus} \\
+        --rdzv-backend=c10d \\
+        --rdzv-endpoint="$MASTER_ADDR:$MASTER_PORT" \\
+        --rdzv-id="{args.id}-$SLURM_JOB_ID" \\
+        -m src.train \\
         {overrides_str} "hydra.run.dir=$PRISM_DIR/outputs/$SLURM_JOB_NAME-$SLURM_JOB_ID"
 """
 

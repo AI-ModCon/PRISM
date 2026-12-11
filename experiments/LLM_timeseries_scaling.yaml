@@ -315,7 +315,7 @@ experiments:
       training.save_every_n_steps: 0
       training.viz_every_n_steps: 0
       training.verbosity: "INFO"
-      +training.data_num_workers: 0
+      +training.data_num_workers: 4
       wandb.mode: disabled
 
   - id: PRISM-OLMO3-7B-SCITS-SCALE
@@ -341,7 +341,7 @@ experiments:
       training.save_every_n_steps: 0
       training.viz_every_n_steps: 0
       training.verbosity: "INFO"
-      +training.data_num_workers: 0
+      +training.data_num_workers: 4
       wandb.mode: disabled
 
   - id: PRISM-QWEN3-0-6B-TIMEOMNI

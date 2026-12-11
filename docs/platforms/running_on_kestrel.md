@@ -5,7 +5,8 @@ topologies on Kestrel.
 
 ## Verified setup
 
-The following setup was verified with a single NVIDIA H100:
+The following setup was verified on Kestrel NVIDIA H100 nodes (1 GPU, 1 node /
+4 GPUs, and 2 nodes / 8 GPUs):
 
 - Kestrel `pytorch/2.11.0` module
 - Python 3.12.13
@@ -15,10 +16,8 @@ The following setup was verified with a single NVIDIA H100:
 - private venv with `--system-site-packages`
 - `USE_NATIVE_DDP=1` and the NCCL backend
 
-This is a tested single-GPU SciTS environment. The 1-node / 4-GPU SciTS
-training attempt failed with a rank-local CUDA device mismatch; the 2-node /
-8-GPU topology has not yet been validated. The distributed launch examples
-below are experimental and should not be used for production runs.
+1-node / 4-GPU and 2-node / 8-GPU SciTS projector-only DDP runs have been
+validated on `gpu-h100` for both OLMo-1B and OLMo-3-7B (100 steps each, BF16).
 
 Official Kestrel guidance uses the GPU login nodes for GPU jobs and the
 `gpu-h100` partition. From the GPU login nodes, submit batch jobs with an
@@ -175,7 +174,7 @@ cat > run_prism_kestrel.sh <<'EOF'
 #SBATCH --job-name=PRISM-SCITS
 #SBATCH --nodes=2
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=16
+#SBATCH --cpus-per-task=64
 #SBATCH --mem=192G
 #SBATCH --partition=gpu-h100
 #SBATCH --gres=gpu:h100:4
@@ -247,6 +246,19 @@ export PRISM_DATA_ROOT=/shared/project/prism/data
 Do not assume that `_local/` on a login node is shared or that it will be
 visible under the same path on compute nodes.
 
+For larger datasets, `tools/launch_kestrel.py` also supports node-local
+WebDataset shard staging before `torchrun` (mirroring `tools/launch_aurora_web.py`):
+
+- Single dataset: `--webdataset-dir /path/to/dataset --webdataset-modality time_series`
+  stages shards round-robin per node via `scripts/stage_shards.py` and exports
+  `WEBDATASET_LOCAL_PATH`.
+- Dataset groups: `--stage-dataset-groups-local` (with `--dataset-groups`,
+  `--dataset-config`, `--dataset-root`, and optional
+  `--stage-shards-per-dataset-per-node`) stages a per-node mirror via
+  `scripts/stage_dataset_groups.py` and sets `WEBDATASET_PARTITION_BY=local`.
+- By default, shards stage to `${TMPDIR:-/tmp}/webdataset-$SLURM_JOB_ID`
+  (override with `--local-shards-dir`).
+
 ## Monitoring
 
 ```bash
@@ -259,6 +271,12 @@ tail -f logs/PRISM-SCITS-<job-id>.out
 The launcher writes rank-aware output in `logs/<design>/<job-name>-<job-id>.out`
 and errors in the matching `.err` file.
 
+## Scaling results
+
+For measured 1-node (4 H100) to 2-node (8 H100) SciTS throughput, timing
+breakdowns, and Kestrel bring-up findings, see
+[kestrel_scaling_study.md](../results/kestrel_scaling_study.md).
+
 ## Distributed caveats
 
 - 1 node / 4 GPUs: 4 ranks, 4 NVIDIA H100 processes.
@@ -267,9 +285,10 @@ and errors in the matching `.err` file.
   `training.batch_size * training.gradient_accumulation_steps * world_size`.
 - Do not set both `CUDA_VISIBLE_DEVICES` and `torchrun` rank affinity manually;
   let torchrun assign local rank 0–3 on each node.
+- Kestrel compute nodes export `ZE_AFFINITY_MASK=0` in the Slurm prolog even
+  though they are NVIDIA CUDA nodes; PRISM's `_resolve_ddp_device_id` ignores
+  `ZE_AFFINITY_MASK` on non-XPU devices so DDP uses `local_rank`.
 - The NCCL backend is for CUDA. CPU debugging may use `DIST_BACKEND=gloo`.
 - Multi-node networking and Slurm account/partition names must be checked with
   the local Kestrel administrator or allocation documentation before the first
   production run.
-- The existing one-GPU health check establishes correctness, not 4-GPU or
-  8-GPU scaling performance.

@@ -176,6 +176,7 @@ Recorded experiment outcomes. These are dated reports, not usage guides.
 | Document | Description |
 |----------|-------------|
 | [results/scaling_study.md](results/scaling_study.md) | Scaling experiments, distributed strategies (DDP, FSDP, HSDP, COMPOSITE), throughput results, production configs |
+| [results/kestrel_scaling_study.md](results/kestrel_scaling_study.md) | Kestrel H100 1N→2N SciTS DDP scaling study (OLMo-1B and OLMo-3-7B), timing breakdowns, bring-up findings |
 | [results/per_modality_sweep.md](results/per_modality_sweep.md) | Per-modality throughput sweep harness (PRISM-MODALITY-SMOKE-1N): how to run it, baseline results, the `WEBDATASET_LOCAL_PATH` leak finding |
 | [results/qwen3_siglip_scaling_experiments.md](results/qwen3_siglip_scaling_experiments.md) | Reproducible Qwen3/SigLIP2 VLM scaling experiments: data build, model choices, LR transfer, launch commands |
 | [results/vlm_ablations.md](results/vlm_ablations.md) | Projector normalization ablation study: architectures, training schedules, evaluation |
