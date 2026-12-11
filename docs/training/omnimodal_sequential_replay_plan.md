@@ -10,8 +10,9 @@ plan, not an implemented harness or evidence of Aurora readiness.
 
 **Entry criteria — proceed to Part 2 only when at least one condition holds:**
 
-1. **Empirical trigger from Part 1:** a material gap to same-scale specialists
-   or language-retention margins survives exposure matching, adaptive-loss joint
+1. **Empirical trigger from Part 1:** a material gap to any same-scale
+   scientific task specialist (language-output or numerical) or to
+   language-retention margins survives exposure matching, adaptive-loss joint
    training, and shared-LoRA specialist merging at the `32B+` backbone tier in
    Part 1 (identifying a concrete interference failure worth investigating under
    sequential regimes), **or**
