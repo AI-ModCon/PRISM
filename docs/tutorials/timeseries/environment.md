@@ -18,8 +18,9 @@ git submodule update --init --recursive
 
 ## Build the Aurora environment
 
-The Intern-S2 implementation requires the `--intern-s2` environment variant,
-which installs Transformers 5.2.0. On Aurora:
+The supported Intern-S2 397B environment uses Transformers **5.2.0** exactly;
+newer releases are not covered by this tested configuration. On Aurora, the
+`--intern-s2` environment variant installs that version:
 
 ```bash
 module purge
@@ -36,7 +37,7 @@ Keep `VENV_PATH` exported for the launcher, or put it in your ignored local
 `.env`. The launcher below uses `--use-shared-venv`. Load the pinned module
 before activating the environment. This Transformers variant is not compatible
 with vLLM's declared version range; vLLM is not needed for this tutorial. See
-[Aurora operations](../platforms/aurora_operations.md) for module details.
+[Aurora operations](../../platforms/aurora_operations.md) for module details.
 
 ## Set model paths and access
 

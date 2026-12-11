@@ -7,6 +7,7 @@ import pytest
 import torch
 import torch.nn as nn
 from src.config import ModelConfig
+from src.decoders import LMHeadDecoder
 from src.encoders.time_series import TimeSeriesEncoder
 from src.model import UnifiedTransformer
 
@@ -18,6 +19,7 @@ def _encoder_for_pad_test(encoder_type: str = "intern_s2"):
     nn.Module.__init__(encoder)
     encoder.encoder_type = encoder_type
     encoder.max_ts_length = 8
+    encoder.max_history = TimeSeriesEncoder.INTERN_S2_397B_MAX_HISTORY
     encoder.num_vars = 1
     encoder.intern_s2_sampling_rate = 1.0
     encoder._last_pad_mask = None
@@ -136,7 +138,7 @@ def test_prefix_attention_mask_excludes_padded_intern_s2_tokens(attn_implementat
     model.backbone = backbone
     model.backbone_dim = 4
     model.is_vla = False
-    model.text_decoder = MagicMock(return_value=(None, torch.tensor(0.0)))
+    model.text_decoder = LMHeadDecoder()
     model.decoders = nn.ModuleDict()
     model.encoders = nn.ModuleDict()
     model.projectors = nn.ModuleDict()

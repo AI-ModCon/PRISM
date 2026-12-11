@@ -70,13 +70,16 @@ def _decoder_overlay():
     return OmegaConf.load(CONF / "decoder" / "time_series_direct.yaml")
 
 
-def test_forecast_preset_loads_through_long_series_check_helper(monkeypatch):
-    from tools.debug_scits_single_val import _load_model_config
+def test_forecast_preset_loads_through_training_config_builder(monkeypatch):
+    from src.train import build_model_config
 
     monkeypatch.setenv("HF_HOME", "/tmp/scits-test-hf")
-    configured = _load_model_config(
-        str(CONF / "model" / "prism_qwen3_0_6b_intern_s2_397b_ts_forecast.yaml")
-    )
+    with initialize_config_dir(version_base=None, config_dir=str(CONF)):
+        cfg = compose(
+            config_name="config",
+            overrides=["model=prism_qwen3_0_6b_intern_s2_397b_ts_forecast"],
+        )
+    configured = build_model_config(cfg)
 
     assert isinstance(configured, ModelConfig)
     assert configured.llm_backbone_id == "Qwen/Qwen3-0.6B"
@@ -132,6 +135,7 @@ def test_overlay_preserves_referenced_intern_s2_input_model():
     expected_preset_input = dict(before)
     expected_preset_input.pop("freeze_vit")
     expected_preset_input["ts_variates"] = 10
+    expected_preset_input["normalize_ts_in_encoder"] = True
     assert {key: preset[key] for key in expected_preset_input} == expected_preset_input
     assert "freeze_vit" not in preset
     overlay_decoder = merged["decoder_configs"]["time_series"]
@@ -181,8 +185,8 @@ def test_complete_forecast_preset_composes_nested_connector_contract(
 
 
 def test_forecast_statistics_accept_dataset_maximum_channel_width():
-    from src.model import UnifiedTransformer
     from src.decoders.time_series import TimeSeriesDecoder
+    from src.model import UnifiedTransformer
 
     decoder = TimeSeriesDecoder(4, horizon=720, num_vars=10)
     model = SimpleNamespace(decoders={"time_series": decoder})

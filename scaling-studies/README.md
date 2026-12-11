@@ -161,9 +161,9 @@ CPU evaluation had produced nonfinite text losses; use XPU for these models.
 ## Commands to resume or reproduce
 
 Run commands from the repository root, preserving this working tree.
-See the [environment guide](../docs/tutorial/environment.md) for installing
+See the [environment guide](../docs/tutorials/timeseries/environment.md) for installing
 the environment and extracting/caching model assets, and the
-[data conversion guide](../docs/tutorial/data.md) for preparing the source corpus.
+[data conversion guide](../docs/tutorials/timeseries/data.md) for preparing the source corpus.
 
 ### 1. Activate the historical environment
 

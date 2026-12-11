@@ -45,7 +45,7 @@ cat $PBS_NODEFILE
 Open a new terminal on the UAN and run:
 
 ```bash
-cd /lus/flare/projects/ModCon/ngetty/BaseMM_PRISM
+cd /lus/flare/projects/<project>/<user>/PRISM
 
 # Quick test (5 steps, 1B model):
 python tools/launch_aurora_web.py \
@@ -253,10 +253,10 @@ PRISM's requirements cannot be satisfied at the same time:
 | | needs | why |
 |---|---|---|
 | OLMo-3 backbone | `transformers>=4.57.0` | model type not in older releases |
-| Intern-S2 Preview encoder | `transformers>=5.2.0` | its vendored config imports `RopeParameters` from `transformers.modeling_rope_utils`, absent on 4.57.6 |
+| Intern-S2 Preview encoder | `transformers==5.2.0` (tested) | its vendored config imports `RopeParameters`, absent on 4.57.6; newer versions are not covered by the tested environment |
 | vLLM 0.15.0+xpu (system) | `transformers<5,>=4.56.0` | declared in the wheel bundled with frameworks/2025.3.1 |
 
-`>=5.2.0` and `<5` have an empty intersection, so the build picks a side.
+`==5.2.0` and `<5` have an empty intersection, so the build picks a side.
 
 **Two build variants**, mutually exclusive, on separate `VENV_PATH`s:
 

@@ -46,8 +46,8 @@ No HPC allocation, DAOS container, or accelerator needed.
 > *Installation* instead.
 
 ```bash
-git clone --recursive https://github.com/AI-ModCon/BaseMM_PRISM.git
-cd BaseMM_PRISM
+git clone --recursive https://github.com/AI-ModCon/PRISM.git
+cd PRISM
 
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements/base.txt
@@ -193,10 +193,10 @@ actually exercised by shipped configs and CI, not what the architecture permits.
 
 | Modality | Status | Shipped model configs | Notes |
 |---|---|---|---|
-| **Text** | Supported | 26 of 26 | Every config enables it. With an HF backbone, the backbone's own embeddings are used and `TextEncoder` is bypassed. |
-| **Image** | Supported | 9 of 26 | Best-validated multimodal path; the basis of the scaling results below. |
-| **Time series** | Supported | 14 of 26 | Five encoder backends (`linear`, `moirai`, `intern_s2`, `intern_s2_397b`, `timeomni`). One of two modalities with a vLLM inference processor (the other is image). |
-| **DNA** | Supported | 2 of 26 | Nucleotide Transformer encoder (`src/encoders/dna.py`), used by the BioReason/KEGG path — see [docs/applications/bioreason_grpo.md](docs/applications/bioreason_grpo.md). Input-only. |
+| **Text** | Supported | 27 of 27 | Every config enables it. With an HF backbone, the backbone's own embeddings are used and `TextEncoder` is bypassed. |
+| **Image** | Supported | 9 of 27 | Best-validated multimodal path; the basis of the scaling results below. |
+| **Time series** | Supported | 15 of 27 | Five encoder backends (`linear`, `moirai`, `intern_s2`, `intern_s2_397b`, `timeomni`). One of two modalities with a vLLM inference processor (the other is image). |
+| **DNA** | Supported | 2 of 27 | Nucleotide Transformer encoder (`src/encoders/dna.py`), used by the BioReason/KEGG path — see [docs/applications/bioreason_grpo.md](docs/applications/bioreason_grpo.md). Input-only. |
 | **Graph** | Experimental | 0 | Requires `torch_geometric`. Runs in the per-modality sweep (172.7 samp/s) but no shipped model config enables it, and the handler is labelled untested in its own smoke config. |
 | **Table** | Experimental | 0 | TAPAS-based; runs in the sweep (65.5 samp/s). Input-only — no output decoder. No shipped model config enables it. |
 | **Geometry** | Experimental | 0 | Requires `walrus` and `the_well`. Runs in the sweep (69.4 samp/s) **on synthetic data** — no real PDEBench corpus is staged, and `GeometryEncoder` hardcodes `input_dim=6`. A `WALRUS_FALLBACK=1` stub exists for smoke runs and produces meaningless features. |
@@ -344,7 +344,7 @@ Full reference, including the export key-renaming and the serving flags:
 ## Project structure
 
 ```
-BaseMM_PRISM/
+PRISM/
 ├── src/
 │   ├── train.py                # Hydra entry point
 │   ├── model.py                # UnifiedTransformer
@@ -375,6 +375,7 @@ BaseMM_PRISM/
 [docs/index.md](docs/index.md) indexes every page. Most-used entry points:
 
 - [docs/getting-started.md](docs/getting-started.md) — clone → environment → first run
+- [docs/tutorials/README.md](docs/tutorials/README.md) — end-to-end tutorials by application area (BioReason, materials, …)
 - [docs/platforms/site_paths.md](docs/platforms/site_paths.md) — configuring the `PRISM_*` roots
 - [docs/platforms/aurora_operations.md](docs/platforms/aurora_operations.md) — Aurora ops, env, CCL tuning, troubleshooting
 - [docs/training/training.md](docs/training/training.md) — training stages

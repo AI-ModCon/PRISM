@@ -49,6 +49,6 @@ the manifest and stages training shards from Lustre to the compute nodes; the
 held-out shard directory is made available to the trainer as well.
 
 For the text/numerical mixture sweep, see the
-[scaling study](../../scaling-studies/README.md).
+[scaling study](../../../scaling-studies/README.md).
 
 Next: [train the forecast model](training.md).

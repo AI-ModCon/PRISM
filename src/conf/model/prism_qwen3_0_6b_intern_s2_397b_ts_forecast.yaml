@@ -1,6 +1,7 @@
 # Qwen3-0.6B / Intern-S2 input model + simple PRISM forecasting output.
 # Input fields follow the pinned 9a2f328 setup; ts_variates reserves value+mask channels.
-# Requires transformers>=5.2.0 and the pretrained encoder checkpoint under HF_HOME.
+# The supported Intern-S2 environment uses transformers==5.2.0 and the
+# pretrained encoder checkpoint under HF_HOME.
 # The output generator is a new linear quantile head, not Intern-S2's forecaster.
 
 backbone_id: "Qwen/Qwen3-0.6B"
