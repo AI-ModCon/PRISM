@@ -124,6 +124,7 @@ machine-independent path configuration every one of them needs.
 | [platforms/daos_setup.md](platforms/daos_setup.md) | DAOS storage on Aurora: containers, data prep, models, troubleshooting |
 | [platforms/running_on_polaris.md](platforms/running_on_polaris.md) | Polaris (NVIDIA A100, CUDA, PBS) |
 | [platforms/running_on_perlmutter.md](platforms/running_on_perlmutter.md) | Perlmutter (NVIDIA A100, Slurm) |
+| [platforms/running_on_kestrel.md](platforms/running_on_kestrel.md) | Kestrel (NVIDIA H100, CUDA, Slurm) |
 | [platforms/running_on_rbdgx3.md](platforms/running_on_rbdgx3.md) | RBDGX3 single-node cluster: topology and launch scripts |
 
 ### Training — `training/`

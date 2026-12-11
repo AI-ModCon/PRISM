@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Generate or submit PRISM batch jobs for Kestrel (Slurm)."""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import os
+import shlex
+import subprocess
+from pathlib import Path
+
+import yaml
+
+
+def _find_design(data: dict, design_id: str) -> tuple[dict, dict]:
+    for exp in data.get("experiments", []):
+        if exp.get("id") == design_id:
+            common = exp.get("common_overrides", {}).copy()
+            common.update(exp.get("overrides", {}))
+            return exp, common
+        for variant in exp.get("variants", []):
+            if variant.get("id") == design_id:
+                common = exp.get("common_overrides", {}).copy()
+                common.update(exp.get("overrides", {}))
+                common.update(variant.get("overrides", {}))
+                return variant, common
+    raise ValueError(f"Experiment ID '{design_id}' not found")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Launch PRISM training on Kestrel")
+    parser.add_argument("--file", default="experiments/prism_designs.yaml")
+    parser.add_argument("--id", required=True, help="Run ID / Slurm job name")
+    parser.add_argument("--design", default=None, help="Design ID in the experiment YAML")
+    parser.add_argument("--nodes", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--gpus-per-node", type=int, choices=(1, 4), default=4)
+    parser.add_argument("--partition", default="gpu-h100")
+    parser.add_argument(
+        "--account",
+        default=os.environ.get("SLURM_ACCOUNT", "tldrdai"),
+    )
+    parser.add_argument("--time", default="01:00:00")
+    parser.add_argument("--submit", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    args, unknown_args = parser.parse_known_args()
+
+    design_id = args.design if args.design else args.id
+    with open(args.file) as f:
+        data = yaml.safe_load(f)
+
+    exp_cfg, overrides = _find_design(data, design_id)
+    overrides.setdefault("exp.id", args.id)
+    for item in unknown_args:
+        if "=" in item and not item.startswith("--"):
+            key, value = item.split("=", 1)
+            overrides[key] = value
+
+    resources = exp_cfg.get("resources", {})
+    walltime = resources.get("walltime")
+    if walltime and args.time == "01:00:00":
+        args.time = str(walltime)
+
+    ngpus = int(args.gpus_per_node)
+    world_size = args.nodes * ngpus
+    now = datetime.datetime.now()
+    date_str = now.strftime("%Y-%m-%d")
+    time_str = now.strftime("%H-%M-%S")
+
+    logs_dir = Path("logs") / design_id
+    jobs_dir = Path("jobs")
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+
+    script_path = jobs_dir / f"run_kestrel_{args.id}_{date_str}_{time_str}.sh"
+    overrides_str = " ".join(
+        shlex.quote(f"{key}={value}") for key, value in overrides.items()
+    )
+
+    script = f"""#!/bin/bash
+#SBATCH --job-name={args.id}
+#SBATCH --nodes={args.nodes}
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=192G
+#SBATCH --gres=gpu:h100:{ngpus}
+#SBATCH --exclusive
+#SBATCH --partition={args.partition}
+#SBATCH --time={args.time}
+#SBATCH --output={logs_dir}/%x-%j.out
+#SBATCH --error={logs_dir}/%x-%j.err
+
+set -euo pipefail
+
+cd "$SLURM_SUBMIT_DIR"
+PRISM_DIR=$PWD
+module -q load pytorch/2.11.0
+source "$PRISM_DIR/.venv/bin/activate"
+
+export HF_HOME="$PRISM_DIR/_local/huggingface"
+export HF_HUB_CACHE="$HF_HOME/hub"
+export HUGGINGFACE_HUB_CACHE="$HF_HUB_CACHE"
+export PRISM_DATA_ROOT="${{PRISM_DATA_ROOT:-$PRISM_DIR/_local/data}}"
+export HF_HUB_OFFLINE=1
+export HF_HUB_DISABLE_PROGRESS_BARS=1
+export WANDB_MODE=disabled
+export USE_NATIVE_DDP=1
+export DIST_BACKEND=nccl
+export DIST_STRATEGY=ddp
+export OMP_NUM_THREADS=4
+{"export USE_MULTI_DATASET=1 DATASET_ROOT=$PRISM_DATA_ROOT DATASET_GROUPS=scits" if exp_cfg.get("default_dataset_groups") == "scits" else ""}
+{'export DATASET_CONFIG="${DATASET_CONFIG:-$PRISM_DIR/_local/scits-health.yaml}"; test -r "$DATASET_CONFIG"' if exp_cfg.get("default_dataset_groups") == "scits" else ""}
+
+MASTER_NODE=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)
+export MASTER_ADDR="${{MASTER_ADDR:-$MASTER_NODE}}"
+export MASTER_PORT="${{MASTER_PORT:-29500}}"
+
+nvidia-smi
+
+srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1 \
+    "$PRISM_DIR/.venv/bin/python" -m torch.distributed.run \
+        --nnodes={args.nodes} \
+        --nproc-per-node={ngpus} \
+        --rdzv-backend=c10d \
+        --rdzv-endpoint="$MASTER_ADDR:$MASTER_PORT" \
+        --rdzv-id="{args.id}-$SLURM_JOB_ID" \
+        -m src.train \
+        {overrides_str} "hydra.run.dir=$PRISM_DIR/outputs/$SLURM_JOB_NAME-$SLURM_JOB_ID"
+"""
+
+    script_path.write_text(script)
+    os.chmod(script_path, 0o755)
+    print(f"Topology: {args.nodes} node(s) x {ngpus} GPU(s) = {world_size} total ranks")
+    print(f"Generated Run Script: {script_path}")
+
+    if args.submit and not args.dry_run:
+        cmd = ["sbatch"]
+        if args.account:
+            cmd.extend(["-A", args.account])
+        cmd.append(str(script_path))
+        result = subprocess.run(cmd, check=False, capture_output=True, text=True)
+        if result.returncode != 0:
+            print(result.stdout)
+            print(result.stderr)
+            return result.returncode
+        print(result.stdout.strip())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
