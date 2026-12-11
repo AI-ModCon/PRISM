@@ -12,33 +12,59 @@ replay, and native scientific generation are deferred to
 
 The core scientific question of Part 1 is:
 
-> **When all training data are available, can one model simultaneously match
-> every scientific task specialist—across both language-output and numerical
-> tasks—without sacrificing any scientific capability or base language
-> performance, and does the answer change with base LLM scale?**
+> **Can a shared scientific LLM match independent frozen-LLM connectors and task
+> specialists on both language answers and quantitative predictions—without
+> sacrificing any scientific capability or base language performance—and when
+> does updating shared LLM weights pay for itself?**
 
-This plan is designed to separate three practically distinct outcomes:
+Recent work such as [AI Mindmeld (AIMM)](https://polymathic-ai.org/papers/aimm.pdf)
+shows that independently trained connectors into a frozen LLM can compose
+representations at inference time (with stronger gains on larger LLMs, though
+hurting on smaller ones and trading off unseen tasks). Part 1 does **not**
+expand into an AIMM-style inference-time composition benchmark; instead it asks
+the complementary training-time question of **parameter sharing**: when all
+training data are available, does updating shared LLM weights beat assembling
+independent frozen-LLM connectors or merging specialist updates—at matched task
+exposure and cost—and does that answer change with base LLM scale?
 
-1. **Data dilution:** a joint model underperforms only because each task saw
+This plan is designed to separate four practically distinct outcomes:
+
+1. **Frozen connectors already suffice:** independently trained 2-task
+   per-modality connectors assembled around a frozen LLM meet every scientific
+   and language margin, making shared-backbone adaptation unnecessary for these
+   tasks.
+2. **Data dilution:** a joint model underperforms only because each task saw
    fewer examples/tokens than its specialist.
-2. **Shared-backbone interference:** a gap persists even at matched task
-   exposure and under adaptive multi-task loss balancing.
-3. **Merge-recoverable capability:** separately trained updates to the shared
+3. **Shared-backbone interference (or benefit):** updating shared LLM weights
+   (static or adaptive-loss joint training) either beats frozen connectors or
+   leaves a persistent gap even at matched task exposure.
+4. **Merge-recoverable capability:** separately trained updates to the shared
    backbone from the same base checkpoint can be combined into one model that
    recovers specialist performance.
 
-### Predeclared "joint training suffices" criterion
+### Predeclared decision criterion
 
 Define success **before** running sweeps:
 
-- For **every** primary scientific task—including both language-output
-  understanding tasks and numerical/non-text tasks such as SCITS forecasting—
-  predeclare a practically acceptable gap to its **same-scale specialist**, so
-  no scientific task can be sacrificed to improve another.
+- **Qualify the specialists first (no-LLM reference):** for the three
+  structured/numerical outputs (SCITS quantile forecasting, BigEarthNet
+  multi-label classification, DREAM expression regression), train a **direct
+  encoder-to-task-head predictor without the LLM** on identical splits and
+  supervision. Report two gaps separately:
+  1. `direct predictor -> single-task PRISM` (cost already present at the LLM
+     interface), and
+  2. `single-task PRISM -> joint / merged / assembled PRISM` (additional cost
+     of sharing).
+  This prevents a six-task checkpoint from clearing margins merely because its
+  single-task PRISM specialists were weak.
+- For **every** primary scientific task—all 3 language-output understanding
+  tasks and all 3 structured/numerical prediction tasks—predeclare a practically
+  acceptable gap to its **same-scale single-task specialist**, so no scientific
+  task can be sacrificed to improve another.
 - Predeclare a **language-retention margin** relative to the starting base LLM
   checkpoint.
-- Require **one single checkpoint** to meet **all** scientific-task and
-  language-retention margins simultaneously, with uncertainty (three-seed
+- Require **one single checkpoint** to meet **all** six scientific-task margins
+  and the base-language margin simultaneously, with uncertainty (three-seed
   confidence intervals). A strong average across tasks cannot hide the
   degradation of any individual scientific capability or language retention, and
   a wide confidence interval is inconclusive rather than evidence of
@@ -46,13 +72,16 @@ Define success **before** running sweeps:
 
 **Decision gate for Part 2:**
 
-- If static joint training, adaptive-loss joint training, or specialist merging
-  meets every margin across scales, that is a complete, publishable stopping
-  result showing when a scientific team can avoid a continual-learning pipeline.
-- If a material gap survives exposure matching, adaptive balancing, and merging
-  at 32B+ scale, that specific failure motivates (without presupposing the
-  outcome of) sequential acquisition and replay in
-  [Part 2](./omnimodal_sequential_replay_plan.md).
+- If **assembled 2-task frozen connectors** meet every margin, shared LLM
+  adaptation was unnecessary for these tasks—a complete, actionable result.
+- If **only joint LoRA** (static or adaptive-loss) or **merged shared-LoRA
+  specialists** meets every margin, that identifies a concrete regime where
+  shared adaptation pays for itself beyond frozen connectors.
+- If **none** pass at `32B+` scale, identify the limiting task and pinpoint
+  whether its deficit first appeared at the LLM interface (`direct ->
+  single-task`), within its 2-task modality, or in the full 6-task mixture; that
+  specific failure motivates (without presupposing the outcome of) sequential
+  acquisition and replay in [Part 2](./omnimodal_sequential_replay_plan.md).
 
 ### Scope boundaries and narrow claims
 
@@ -112,7 +141,8 @@ joint-training readiness for every combination.
 
 | Regime | Trainable | Frozen | Role in Part 1 |
 | --- | --- | --- | --- |
-| Maximally frozen | Acquired input projectors; randomly initialized output heads | LLM, pretrained modality encoders | Negative control and implementation sanity check |
+| Direct encoder-to-head (no LLM) | Lightweight task head only (optional encoder ablation) | Pretrained modality encoder (no LLM) | Specialist qualification baseline on the 3 structured/numerical tasks |
+| Maximally frozen (independent connectors) | Acquired input projectors; randomly initialized output heads | LLM, pretrained modality encoders | **Competitive baseline** (assembled 2-task per-modality connectors around frozen LLM) + disjoint-route assembly sanity check |
 | LoRA-adapted LLM | Shared LLM LoRA adapters (base LLM weights, embeddings, and LM head frozen); acquired input projectors; randomly initialized output heads | Base LLM weights, embeddings, LM head, pretrained modality encoders (separately ablatable) | **Primary nontrivial shared-backbone and merging regime** across 1B, 7B, and 32B+ |
 | Fully unfrozen | LLM, acquired encoders, projectors, random heads | None on acquired input paths | Upper-bound plasticity and full-weight interference comparison (at tractable scales) |
 | Optional diagnostic | Encoders + projectors + random heads, or LLM + projectors with frozen encoders | Explicit complement of chosen components | Isolates encoder vs. LLM interference where needed |
@@ -132,19 +162,31 @@ are trained. Text replay has no trainable path in that baseline; do not call
 backward on a detached loss or report zero-gradient text loss as a learning
 benefit.
 
-### Making the merge and adaptive-loss baselines nontrivial and fair
+### Making frozen connectors, merging, and adaptive-loss baselines nontrivial and fair
 
-- **Do not overclaim maximally frozen assembly:** assembling independently
-  trained projectors around an unchanged frozen LLM should reproduce each
-  specialist under identical routing. Treat this as a required implementation
-  check, not evidence that conflicting updates can be merged.
+- **Frozen connectors as both sanity check and competitive baseline:**
+  - *Implementation sanity check:* assembling independently trained disjoint
+    frozen routes around an unchanged frozen LLM must reproduce each specialist
+    under identical routing. Do not claim this as evidence that conflicting
+    updates can be merged.
+  - *Competitive frozen-connector baseline (AIMM-inspired):* separately train
+    **one connector per modality on both of its tasks** (language +
+    structured/numerical) with the LLM frozen, then assemble all three modality
+    connectors around the unchanged frozen LLM and evaluate all 6 tasks plus
+    base language. This borrows AIMM's core frozen-backbone design principle
+    without claiming to reproduce its layer-injection protocol.
+- **Equal task-routing information across methods:** give competing methods the
+  same routing information. If a 6-specialist merge retains **two** projectors
+  per modality and selects by task ID, label it explicitly as **task-routed**
+  rather than comparing it silently against a joint model with only one
+  projector per modality.
 - **Primary merge comparison (shared LoRA):** train single-task specialists
-  (for each of the 6 `(modality, task)` pairs, plus optional single-modality
-  2-task specialists) from the exact same base checkpoint, retain each
-  specialist's modality-specific modules (encoders/projectors) and task-specific
-  lightweight heads, merge their updates to the shared LLM (e.g.,
-  task-arithmetic / TIES / DARE / linear LoRA merging), and compare directly
-  against joint LoRA training.
+  (for each of the 6 `(modality, task)` pairs) and single-modality 2-task
+  specialists (1 projector per modality) from the exact same base checkpoint,
+  retain modality-specific modules and task heads under matched routing, merge
+  their updates to the shared LLM (e.g., task-arithmetic / TIES / DARE / linear
+  LoRA merging), and compare directly against joint LoRA training and assembled
+  frozen connectors.
 - **Fixed source schedule for adaptive loss:** hold the exact source-sampling
   schedule fixed between static joint training and adaptive-loss joint training
   (e.g., M2-Omni-style dynamic loss weighting or AMD-style adaptive mutual
@@ -162,10 +204,11 @@ comparison directly into P3 rather than deferring it:
 
 - Start integration and full mixture sweeps on the sweep's OLMo-1B July 2024
   checkpoint.
-- Repeat a preselected **specialist vs. static-joint vs. adaptive-joint vs.
+- Repeat a preselected **direct no-LLM predictor vs. single-task specialist vs.
+  assembled 2-task frozen connectors vs. static-joint vs. adaptive-joint vs.
   merged-specialist** comparison at **7B** (OLMo-3 7B) and **32B+** (e.g.,
   OLMo-2/OLMo-3 32B or comparable same-family checkpoint) using identical tasks,
-  examples, metrics, and adaptation policy (shared LoRA).
+  examples, metrics, and routing.
 - Compare the **gap to each model's own same-scale specialist**, not raw scores
   (a larger model can have higher absolute accuracy while still suffering more
   interference).
@@ -289,42 +332,53 @@ checkpoints, including zero-training-weight sources.
 frozen text predictions are invariant under unchanged tokenizer/routing; every
 checkpoint produces the full evaluation matrix plus TMA logs.
 
-### P3. Matched-task interference, adaptive balancing, merging, and scale check
+### P3. Matched-task interference, frozen connectors, adaptive balancing, merging, and scale check
 
-1. **Single-task specialists** at `1B` (and selected `7B` / `32B+` checkpoints)
-   for all **6 `(modality, task)` sources** across the declared freeze regimes,
-   establishing the same-scale specialist reference for every scientific task.
-   Also train **within-modality 2-task baselines** (image text+class, TS
-   text+forecast, DNA text+expression) to separate within-modality text-vs.-
-   prediction interference from cross-modality interference.
-2. **Static joint mixture sweeps** (`1B`):
+1. **Specialist qualification & single-task specialists:**
+   - Train **direct encoder-to-task-head baselines (no LLM)** for the 3
+     structured/numerical tasks on identical splits/supervision to anchor the
+     `direct -> single-task PRISM` interface gap.
+   - Train **single-task PRISM specialists** at `1B` (and selected `7B` / `32B+`
+     checkpoints) for all **6 `(modality, task)` sources** across the declared
+     freeze regimes.
+   - Train **within-modality 2-task baselines** (image text+class, TS
+     text+forecast, DNA text+expression; 1 projector per modality) to separate
+     within-modality text-vs.-prediction interference from cross-modality
+     interference.
+2. **Competitive frozen-connector baseline (`1B`, `7B`, `32B+`):** assemble the
+   3 independently trained 2-task per-modality frozen-LLM connectors around the
+   unchanged frozen LLM and evaluate all 6 tasks + base language (keeping
+   disjoint-route assembly separately as the implementation sanity check).
+3. **Static joint mixture sweeps** (`1B`):
    - within-modality language-vs.-prediction sweeps (`0, 0.25, 0.5, 0.75, 1`),
    - cross-modality pairwise sweeps on language-output tasks and on
      structured/numerical tasks,
    - full **6-task joint mixtures** across all three modalities (with and
      without a base-language co-training source).
-3. **Adaptive-loss joint training** (`1B`, then `7B` and `32B+`): dynamic
+4. **Adaptive-loss joint training** (`1B`, then `7B` and `32B+`): dynamic
    per-task loss balancing across all 6 `(modality, task)` sources (e.g.,
    M2-Omni-style adaptive weighting or AMD-style adaptive mutual distillation)
    using the **exact same fixed source schedule** as static joint training.
-4. **Merged specialists** (`1B`, then `7B` and `32B+`): maximally frozen
-   projector/head assembly as a sanity check; **shared-LoRA specialist merging**
-   (combining the 6 single-task specialists — and comparing against merging the
-   3 single-modality 2-task specialists — while retaining modality-specific
-   encoders/projectors and task heads) as the primary merge baseline, with full
-   specialist + merge-tuning cost accounted for.
-5. **Decisive scale check (`7B` and `32B+`):** repeat the preselected 6-task
-   specialist / static-joint / adaptive-joint / merged-specialist comparison at
-   7B and 32B+ (shared LoRA) and compare the **gap to each model's own
-   same-scale single-task specialist** on all 6 scientific tasks plus language.
+5. **Merged specialists** (`1B`, then `7B` and `32B+`): **shared-LoRA specialist
+   merging** combining the 3 single-modality 2-task specialists (1 projector per
+   modality, matched routing) — and separately reporting the **task-routed**
+   6-specialist merge (explicitly labeled as task-routed) — with full specialist
+   + merge-tuning cost accounted for.
+6. **Decisive scale check (`7B` and `32B+`):** repeat the preselected 6-task
+   comparison — **direct no-LLM predictor, single-task PRISM specialist,
+   assembled 2-task frozen connectors, static joint LoRA, adaptive-loss joint
+   LoRA, and merged shared-LoRA** — at `7B` and `32B+`, comparing both
+   `direct -> single-task` and `single-task -> shared` gaps on all 6 scientific
+   tasks plus base language.
 
-**Headline figure and analysis:** extend the plotting/analysis workflow to show,
-for **each of the 6 scientific tasks** (3 language-output, 3 structured/numerical)
-and for **base language**, the gap between each same-scale single-task
-specialist and (a) static joint training, (b) adaptive-loss joint training, and
-(c) merged specialists—at both **matched exposure** and **matched compute**,
-with confidence intervals, TMA diagnostics, and scale curves across `1B`, `7B`,
-and `32B+`.
+**Headline result (decision matrix, not just a scale curve):** at each scale
+(`1B`, `7B`, `32B+`), report which method—if any—meets **all 6 same-scale
+scientific margins and the base-language margin in one checkpoint**, and at what
+training cost (separating **matched exposure** from **matched compute**),
+alongside `direct -> single-task` interface gaps, 3-seed confidence intervals,
+and TMA alignment diagnostics. When a method fails, attribute the deficit to the
+limiting task and stage (LLM interface, within-modality 2-task, or full 6-task
+sharing).
 
 **Gate:** three-seed confirmatory runs at `1B` and decisive multi-scale runs at
 `7B` and `32B+` with sealed test evaluation against the predeclared margins.
