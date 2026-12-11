@@ -3,8 +3,7 @@
 **Last updated**: December 11, 2026
 
 This document records 1-node (4 H100) to 2-node (8 H100) DDP scaling experiments
-and bring-up findings for PRISM on Kestrel HPC (`gpu-h100` partition, `tldrdai`
-allocation).
+and bring-up findings for PRISM on Kestrel HPC (`gpu-h100` partition).
 
 For Kestrel environment setup, Slurm launch templates, and monitoring commands,
 see [running_on_kestrel.md](../platforms/running_on_kestrel.md).
