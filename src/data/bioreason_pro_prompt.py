@@ -12,6 +12,8 @@ pad tokens.
 
 from __future__ import annotations
 
+import random
+
 SYSTEM_PROMPT = (
     "You are a scientific assistant specialized in protein function prediction. Given a protein sequence, "
     "organism information, and additional context (InterPro domain annotations and/or initial GO term "
@@ -60,3 +62,24 @@ def build_prompt(row: dict) -> dict[str, str]:
     else:
         user = _USER_PLAIN.format(organism=organism)
     return {"system": SYSTEM_PROMPT, "user": user, "reasoning": row.get("reasoning") or "", "answer": uniprot_answer(row)}
+
+
+HINT_FIELDS = ("interpro_formatted", "ppi_formatted", "go_pred")
+
+
+def drop_hints(row: dict, rng: random.Random, p_all: float = 0.0, p_gopred: float = 0.0) -> dict:
+    """Hint dropout for training. One draw per example, so the three cases are mutually exclusive.
+
+    With probability ``p_all`` every text hint (InterPro, PPI, GO-GPT terms) is blanked; with probability
+    ``p_gopred`` only the GO-GPT terms are blanked (the answer-copying shortcut); otherwise the row is kept.
+    Only the prompt changes. The reasoning trace and final answer are untouched, so the model must recover
+    the GO terms from the protein and GO-graph inputs when the hints are missing.
+    """
+    if p_all <= 0 and p_gopred <= 0:
+        return row
+    u = rng.random()
+    if u < p_all:
+        return {**row, **{k: "" for k in HINT_FIELDS}}
+    if u < p_all + p_gopred:
+        return {**row, "go_pred": ""}
+    return row

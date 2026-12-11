@@ -2814,6 +2814,12 @@ class StreamingMultimodalDataset(IterableDataset):
 
         if item is None or not item.get("sequence"):
             return None
+        p_all = float(os.environ.get("PRISM_HINT_DROP_ALL", "0"))
+        p_gp = float(os.environ.get("PRISM_HINT_DROP_GOPRED", "0"))
+        if p_all > 0 or p_gp > 0:
+            from src.data.bioreason_pro_prompt import drop_hints
+
+            item = drop_hints(item, random, p_all, p_gp)
         prompt = build_prompt(item)
         return {"prompt": prompt, "sequence": item["sequence"], "answer": prompt["answer"]}
 

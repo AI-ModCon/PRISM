@@ -151,6 +151,9 @@ export GO_EMBEDDINGS_PATH="${GO_EMBEDDINGS_PATH:-/flare/<project>/${USER}/cache/
 # Optional BioReason-Pro GO encoder init (go_encoder.pt from its released models); empty = random init.
 export GO_ENCODER_WEIGHTS="${GO_ENCODER_WEIGHTS:-}"
 export PRISM_MAX_TEXT_TOKENS
+# BioReason-Pro hint dropout (training prompts only; default off). HINT_DROP_ALL: probability of blanking
+# every text hint (InterPro, PPI, GO-GPT); HINT_DROP_GOPRED: probability of blanking only the GO-GPT terms.
+export PRISM_HINT_DROP_ALL="${HINT_DROP_ALL:-0}" PRISM_HINT_DROP_GOPRED="${HINT_DROP_GOPRED:-0}"
 # Sharded optimizer state for no-LoRA 7B (the AdamW state alone is ~87 GB, over one tile).
 # trainer_zone_a.py switches to Accelerate+DeepSpeed when DEEPSPEED_ZERO_STAGE is set (1|2|3).
 # Checkpoints are then written as model.safetensors with the trained tensors only.

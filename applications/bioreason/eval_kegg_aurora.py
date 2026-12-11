@@ -78,6 +78,7 @@ def load_eval_model(
     grpo_adapter: str | None = None,
     overrides: list[str] | None = None,
     device: torch.device | None = None,
+    extra_ckpts: list[str] | None = None,
 ):
     """Build the model the way src/train.py does and load trained weights.
 
@@ -102,6 +103,8 @@ def load_eval_model(
             alpha = _adapter_alpha(sft_adapter, cfg.training.get("resume_lora_alpha") or 64)
             merge_lora_into_base(model.backbone, sft_adapter, alpha=alpha)
             print(f"[eval] merged SFT adapter {sft_adapter} (alpha={alpha})")
+    for extra in extra_ckpts or []:  # later checkpoints overlay earlier ones (stage-chained runs)
+        load_model_weights_only(model, extra, device="cpu")
     if grpo_adapter:
         alpha = _adapter_alpha(grpo_adapter, cfg.training.get("lora_alpha", 32))
         merge_lora_into_base(model.backbone, grpo_adapter, alpha=alpha)

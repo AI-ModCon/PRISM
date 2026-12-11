@@ -21,6 +21,9 @@
 #                 prism_olmo3_7b_bioreason for Olmo-3-7B-Think).
 #   DNA_MODES     optional, e.g. "real shuffled blank": run these modes concurrently on separate tiles
 #                 (one job, results.json + results_<mode>.json); overrides DNA_MODE.
+#   KEGG_NLL      set to 1 to also run teacher-forced KEGG reasoning-trace loss (eval_kegg_nll.py, DNA modes
+#                 real,blank) on one more tile; writes kegg_nll_<mode>.json beside the results. Needs DNA_MODES.
+#   NLL_ONLY      set to 1 with KEGG_NLL=1 to skip answer generation (baseline checkpoints whose accuracy exists).
 #   DNA_MODE      real (default) | shuffled (another item's DNA) | blank (constant N): DNA ablation.
 #   OUTPUT        metrics JSON (default ${PRISM_OUTPUT_ROOT}/BIOREASON-EVAL-KEGG/${RUN_TAG}/results.json,
 #                 or results_<DNA_MODE>.json when DNA_MODE != real).
@@ -105,14 +108,20 @@ if [ -n "${DNA_MODES:-}" ]; then
   # Several DNA modes concurrently, one tile each (generation is ~47 s/example for the 7B on one tile,
   # so serial modes would not fit a walltime). Writes results.json / results_<mode>.json side by side.
   mkdir -p "$(dirname "${OUTPUT}")"
-  tile=0; pids=()
-  for m in ${DNA_MODES}; do
+  tile=0; pids=(); GEN_MODES_LIST="${DNA_MODES}"; [ "${NLL_ONLY:-0}" = "1" ] && GEN_MODES_LIST=""
+  for m in ${GEN_MODES_LIST}; do
     name="results.json"; [ "$m" != "real" ] && name="results_${m}.json"
     ZE_AFFINITY_MASK=$tile run_eval "$m" "$(dirname "${OUTPUT}")/${name}" > "$(dirname "${OUTPUT}")/eval_${m}.log" 2>&1 &
     pids+=($!); tile=$((tile + 1))
   done
+  if [ "${KEGG_NLL:-0}" = "1" ]; then
+    ZE_AFFINITY_MASK=$tile python -u applications/bioreason/eval_kegg_nll.py --ckpt "${CKPT}" --data "${DATA}" \
+      --outdir "$(dirname "${OUTPUT}")" --modes real,blank ${LIMIT:+--limit "${LIMIT}"} \
+      model="${MODEL:-prism_olmo_1b}" > "$(dirname "${OUTPUT}")/kegg_nll.log" 2>&1 &
+    pids+=($!)
+  fi
   rc=0; for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
-  for m in ${DNA_MODES}; do echo "=== ${m}"; tail -n 3 "$(dirname "${OUTPUT}")/eval_${m}.log"; done
+  for m in ${GEN_MODES_LIST}; do echo "=== ${m}"; tail -n 3 "$(dirname "${OUTPUT}")/eval_${m}.log"; done
   exit $rc
 fi
 run_eval "${DNA_MODE}" "${OUTPUT}"

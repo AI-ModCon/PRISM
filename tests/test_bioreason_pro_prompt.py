@@ -71,3 +71,22 @@ def test_matches_reference_implementation():
             add_uniprot_summary=True)["prompt"]
         got = build_prompt(row)
         assert (got["system"], got["user"], got["answer"]) == (ref["system"], ref["user"], ref["assistant_answer"])
+
+
+def test_hint_dropout_blanks_only_the_prompt():
+    import random
+
+    from src.data.bioreason_pro_prompt import drop_hints
+
+    row = {**ROW, "ppi_formatted": "A-B"}
+    assert drop_hints(row, random.Random(0)) is row  # off by default
+    none = drop_hints(row, random.Random(0), p_all=1.0)
+    assert none["go_pred"] == none["interpro_formatted"] == none["ppi_formatted"] == ""
+    assert "GO:1" not in build_prompt(none)["user"]
+    assert build_prompt(none)["answer"] == build_prompt(row)["answer"]  # target untouched
+    gp = drop_hints(row, random.Random(0), p_gopred=1.0)
+    assert gp["go_pred"] == "" and gp["interpro_formatted"] == row["interpro_formatted"]
+    rng = random.Random(1)
+    n = [drop_hints(row, rng, 0.3, 0.2) for _ in range(4000)]
+    assert abs(sum(r["interpro_formatted"] == "" for r in n) / 4000 - 0.3) < 0.03
+    assert abs(sum(r["go_pred"] == "" and r["interpro_formatted"] != "" for r in n) / 4000 - 0.2) < 0.03

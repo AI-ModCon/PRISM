@@ -62,6 +62,8 @@ except Exception as exc:
 
 import logging
 
+_EMPTY_CACHE_EVERY = int(os.environ.get("PRISM_EMPTY_CACHE_EVERY", "25"))
+
 # Configure logging to file
 os.makedirs("log", exist_ok=True)
 logging.basicConfig(
@@ -1135,6 +1137,14 @@ class ZoneATrainer:
                     if (step + 1) == 1 or (step + 1) % 100 == 0:
                         self._snapshot_grad_norms()
                     self.optimizer.zero_grad()
+                    # Variable-length batches fragment the XPU caching allocator: reserved memory crept from
+                    # 40 to 58 GB of 64 GB while allocated stayed flat, then level_zero failed with
+                    # UR_RESULT_ERROR_OUT_OF_RESOURCES. Releasing the cache every N steps bounds it (0 = off).
+                    if _EMPTY_CACHE_EVERY and (step + 1) % _EMPTY_CACHE_EVERY == 0:
+                        if hasattr(torch, "xpu") and torch.xpu.is_available():
+                            torch.xpu.empty_cache()
+                        elif torch.cuda.is_available():
+                            torch.cuda.empty_cache()
                     # Skipped under PRISM_PRODUCTION_MODE
                     if not _production_mode and hasattr(torch, "xpu") and torch.xpu.is_available():
                         torch.xpu.synchronize()
