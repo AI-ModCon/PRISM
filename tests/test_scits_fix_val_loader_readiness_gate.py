@@ -160,13 +160,14 @@ def test_gate_uses_int64_not_fp32_scalar():
     )
 
 
-def test_cross_rank_val_averaging_uses_fp64_pair():
-    """The eval-loss reduction hit the same oneCCL defect (it segfaulted 4/4
-    runs and was disabled entirely). It now reduces a 2-element fp64
-    [loss_sum, batch_count] buffer, which is both >1 element and not fp32.
+def test_val_loss_is_not_cross_rank_reduced():
+    """The eval-loss world all_reduce segfaults inside XCCL right after the
+    eval forward: the scalar-fp32 version crashed 4/4 runs, and the 2-element
+    fp64 [loss_sum, batch_count] workaround still segfaulted rank 0 at the
+    first eval of job 8930402. Rank 0 logs its local validation slice instead;
+    guard against the collective being re-added.
     """
     import pathlib
-    import re
 
     src = (
         pathlib.Path(__file__).resolve().parents[1]
@@ -175,15 +176,7 @@ def test_cross_rank_val_averaging_uses_fp64_pair():
         / "trainer_native.py"
     ).read_text()
 
-    red = re.search(
-        r"_val_stats = torch\.tensor\((.*?)\)\s*\n\s*dist\.all_reduce\(\s*_val_stats",
-        src,
-        re.DOTALL,
+    assert "_val_stats" not in src, (
+        "cross-rank validation-loss all_reduce was re-added; it segfaults in XCCL"
     )
-    assert red is not None, "cross-rank validation reduction not found"
-    body = red.group(1)
-    assert "torch.float64" in body, "val-loss reduction must be fp64:\n" + body
-    assert "val_batch_count" in body, (
-        "loss_sum and batch_count must go in ONE buffer so the reduction is "
-        "numel=2 and the mean stays sample-weighted:\n" + body
-    )
+    assert "rank 0 local slice" in src

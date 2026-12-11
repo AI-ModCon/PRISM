@@ -268,3 +268,47 @@ def test_is_multimodal_projector_diagnostic_flag(
         env_override=None,
     )
     assert mm_proj is expected_mm_proj
+
+
+# --- Multiple output decoders auto-detect ---
+
+
+def test_multi_decoder_auto_enables_for_e2e():
+    """E2E (>1GB) + ["text", "time_series"] decoders → find_unused=True.
+    Regression for the SciTS task-mixture BACKBONE-TEXT25/50/75 crash: text-task
+    micro-batches skip the time-series head, so static_graph=True fails with
+    "Expected to have finished reduction in the prior iteration"."""
+    find_unused, mm_proj, _, _ = _resolve_find_unused(
+        trainable_mb=2_831.0,
+        num_modalities=2,
+        is_composite=False,
+        is_interleaved=False,
+        env_override=None,
+        num_output_decoders=2,
+    )
+    assert find_unused is True
+    assert mm_proj is False
+
+
+def test_single_decoder_keeps_static_graph_default():
+    find_unused, _, _, _ = _resolve_find_unused(
+        trainable_mb=2_831.0,
+        num_modalities=2,
+        is_composite=False,
+        is_interleaved=False,
+        env_override=None,
+        num_output_decoders=1,
+    )
+    assert find_unused is False
+
+
+def test_env_override_wins_over_multi_decoder():
+    find_unused, _, _, _ = _resolve_find_unused(
+        trainable_mb=2_831.0,
+        num_modalities=2,
+        is_composite=False,
+        is_interleaved=False,
+        env_override="0",
+        num_output_decoders=2,
+    )
+    assert find_unused is False

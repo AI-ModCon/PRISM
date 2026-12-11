@@ -624,7 +624,7 @@ def get_env_int(keys, default):
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `DDP_BUCKET_CAP_MB` | `25` | DDP bucket size |
-| `PRISM_DDP_FIND_UNUSED` | auto | Force `find_unused_parameters`. Auto-detects **(a)** COMPOSITE mode and **(b)** multi-modality projector-only (`trainable < 1GB` AND `len(model.modalities) > 1`) — the second auto-detect was added to prevent the empty-bucket DDP crash when ranks see heterogeneous batches (see note below). Set explicitly to override either auto-detect. |
+| `PRISM_DDP_FIND_UNUSED` | auto | Force `find_unused_parameters`. Auto-detects **(a)** COMPOSITE mode, **(b)** multi-modality projector-only (`trainable < 1GB` AND `len(model.modalities) > 1`), **(c)** interleaved QA, and **(d)** more than one `model.output_decoders` (a batch without targets for a decoder leaves its head without grads, which crashes `static_graph=True`) — the (b) auto-detect was added to prevent the empty-bucket DDP crash when ranks see heterogeneous batches (see note below). Set explicitly to override either auto-detect. |
 | `PRISM_DDP_GRAD_BUCKET_VIEW` | `1` | Use `gradient_as_bucket_view` |
 | `DDP_DEBUG` | `0` | Per-microbatch progress logging |
 | `DDP_DEBUG_STEPS` | `3` | Steps to log when DDP_DEBUG=1 |

@@ -2005,33 +2005,18 @@ def train_native_ddp(model, config, train_loader, rank, world_size, local_rank, 
                     if was_training:
                         unwrapped_eval_model.train()
 
-                # Reduce over the WORLD, not the shard group: each rank evaluated a
-                # disjoint slice of the validation set (see _StridedTSValidation),
-                # so the correct figure is a sample-weighted mean over every slice,
-                # not any one rank's slice.
+                # No cross-rank reduction here: rank 0 logs its own local slice of
+                # the validation set (see _StridedTSValidation).
                 #
-                # This collective was previously disabled: it segfaulted 4/4 runs
-                # inside XCCL immediately after the eval forward, and an added
-                # torch.xpu.synchronize() did not help. That was the same oneCCL
-                # numel=1 fp32 defect documented at the readiness gate above (it
-                # reduced a scalar fp32 loss and a scalar fp32 count). Reducing a
-                # 2-element fp64 [loss_sum, batch_count] buffer instead is clean:
-                # verified 2026-09-10 at 2N/24 ranks, no crash, all 24 ranks
-                # agreeing on (1185.3770, 192) at step 2 and (1168.7746, 192) at
-                # step 4. Keep this fp64 and keep both stats in ONE buffer.
+                # A world all_reduce of the val stats segfaults inside XCCL right
+                # after the eval forward. The scalar-fp32 version crashed 4/4 runs;
+                # the 2-element fp64 [loss_sum, batch_count] workaround looked clean
+                # in a short 2N test (2026-09-10, steps 2/4) but still segfaulted on
+                # rank 0 at the first eval (~step 250, 1N/12 ranks, job 8930402).
+                # Do NOT re-enable this collective without a long multi-eval test.
                 val_batch_count = len(val_losses)
                 val_loss_sum = float(sum(val_losses))
                 val_is_global = False
-                if world_size > 1 and dist.is_initialized():
-                    _val_stats = torch.tensor(
-                        [val_loss_sum, float(val_batch_count)],
-                        dtype=torch.float64,
-                        device=device,
-                    )
-                    dist.all_reduce(_val_stats, op=dist.ReduceOp.SUM)
-                    val_loss_sum = float(_val_stats[0].item())
-                    val_batch_count = int(_val_stats[1].item())
-                    val_is_global = True
                 val_loss_mean = (
                     val_loss_sum / val_batch_count if val_batch_count else None
                 )
