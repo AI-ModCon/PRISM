@@ -11,10 +11,11 @@ plan, not an implemented harness or evidence of Aurora readiness.
 **Entry criteria — proceed to Part 2 only when at least one condition holds:**
 
 1. **Empirical trigger from Part 1:** a material gap to any same-scale
-   scientific task specialist (language-output or numerical) or to
-   language-retention margins survives exposure matching, adaptive-loss joint
-   training, and shared-LoRA specialist merging at the `32B+` backbone tier in
-   Part 1 (identifying a concrete interference failure worth investigating under
+   scientific task specialist (language-output or structured/numerical) or to
+   language-retention margins survives **assembled 2-task frozen-LLM
+   connectors**, exposure-matched static/adaptive-loss joint training, and
+   shared-LoRA specialist merging at the `32B+` backbone tier in Part 1
+   (identifying a concrete interference failure worth investigating under
    sequential regimes), **or**
 2. **Operational constraint:** modalities arrive sequentially over time and all
    training corpora cannot be co-trained simultaneously.
@@ -37,11 +38,13 @@ Part 2 reuses the validated infrastructure and baselines from Part 1:
   with offline FSDP checkpoint evaluation, and TMA logging.
 - **Freeze regimes:** maximally frozen (negative control), **LoRA-adapted LLM**
   (primary shared-backbone regime), and fully unfrozen.
-- **Reference comparators from P3:** same-scale single-task specialists across
-  all 6 `(modality, task)` sources (3 language-output, 3 structured/numerical),
-  within-modality 2-task baselines, static joint training, adaptive-loss joint
-  training, and merged specialists. Sequential and replay results in P4/P5 must
-  be reported directly against these P3 references, not in isolation.
+- **Reference comparators from P3:** direct encoder-to-head (no-LLM) baselines
+  for the 3 structured/numerical tasks, same-scale single-task PRISM specialists
+  across all 6 `(modality, task)` sources, within-modality 2-task baselines,
+  **assembled 2-task frozen-LLM connectors**, static joint training,
+  adaptive-loss joint training, and merged shared-LoRA specialists (under
+  matched routing). Sequential and replay results in P4/P5 must be reported
+  directly against these P3 references, not in isolation.
 
 ## P4. Sequential acquisition and stage lineage
 
