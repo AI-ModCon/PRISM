@@ -82,6 +82,11 @@ def main():
 
     # WebDataset-specific args
     parser.add_argument(
+        "--val-shards-dir",
+        default=None,
+        help="Explicit held-out shard directory, independent of training source weights.",
+    )
+    parser.add_argument(
         "--webdataset-dir",
         default=None,
         help="Path to WebDataset directory (contains shards/ and manifest.json). "
@@ -477,6 +482,14 @@ def main():
         shards_dir = ""
         if not use_multi_dataset:
             print("WebDataset: --webdataset-dir not provided; shard staging will be skipped.")
+
+    if args.val_shards_dir is not None:
+        val_shards_dir = os.path.abspath(os.path.expandvars(os.path.expanduser(args.val_shards_dir)))
+        if not os.path.isdir(val_shards_dir) or not any(
+            name.endswith(".tar") for name in os.listdir(val_shards_dir)
+        ):
+            parser.error(f"--val-shards-dir must contain held-out .tar shards: {val_shards_dir}")
+        print(f"Validation: explicit held-out shards at {val_shards_dir}")
 
     # 2. Output Management
     now = datetime.datetime.now()

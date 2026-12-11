@@ -66,6 +66,10 @@ class TrainingConfig:
     # per-family eval loss into perf.jsonl.
     eval_enabled: bool = False
     validation_batches: int = 8  # Number of validation batches per eval event
+    # Also log held-out loss per dataset source (e.g. scits_text vs
+    # scits_numerical), validation_batches batches each, as
+    # loss_source=held_out_validation_task perf records.
+    validation_per_source: bool = False
     viz_every_n_steps: int = 500  # Run batch visualization every 500 steps
     warmup_steps: int = 10
     weight_decay: float = 0.01
