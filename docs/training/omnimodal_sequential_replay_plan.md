@@ -37,10 +37,11 @@ Part 2 reuses the validated infrastructure and baselines from Part 1:
   with offline FSDP checkpoint evaluation, and TMA logging.
 - **Freeze regimes:** maximally frozen (negative control), **LoRA-adapted LLM**
   (primary shared-backbone regime), and fully unfrozen.
-- **Reference comparators from P3:** same-scale single-modality specialists,
-  static joint training, adaptive-loss joint training, and merged specialists.
-  Sequential and replay results in P4/P5 must be reported directly against these
-  P3 references, not in isolation.
+- **Reference comparators from P3:** same-scale single-task specialists across
+  all 6 `(modality, task)` sources (3 language-output, 3 structured/numerical),
+  within-modality 2-task baselines, static joint training, adaptive-loss joint
+  training, and merged specialists. Sequential and replay results in P4/P5 must
+  be reported directly against these P3 references, not in isolation.
 
 ## P4. Sequential acquisition and stage lineage
 
@@ -48,11 +49,27 @@ Part 2 reuses the validated infrastructure and baselines from Part 1:
 
 Implement a thin stage orchestrator over the existing Aurora launcher:
 `base text -> image -> time series -> DNA`, then reverse and selected alternate
-orders once baseline sequential forgetting is confirmed. Start each curriculum
+orders once baseline sequential forgetting is confirmed. Each modality stage
+trains on **both** of that modality's Part 1 tasks (language-output +
+structured/numerical prediction):
+
+- **Stage 0 (Base text):** released base checkpoint (language-retention baseline
+  and stage-0 text replay pool).
+- **Stage 1 (Image):** `BigEarthNet.txt` description + `BigEarthNet v1.0`
+  19-class multi-label classification.
+- **Stage 2 (Time series):** `SCITS` language QA + `SCITS` numerical quantile
+  forecasting.
+- **Stage 3 (DNA):** `BioReason/KEGG` language QA + `DREAM` scalar expression
+  regression.
+
+If Part 1 shows strong within-modality interference between language and
+structured/numerical tasks, also run a targeted **task-sequential** check
+(acquiring a modality's two tasks in separate stages). Start each curriculum
 replicate from the exact same pinned base checkpoint.
 
 - Each stage adds only the new modality's independently initialized modules
-  while preserving every previously acquired component.
+  (encoder, projector, and lightweight task head(s)) while preserving every
+  previously acquired encoder, projector, and task head.
 - Rebuild the model at stage boundaries **before** distributed wrapping; do not
   mutate a wrapped `ModuleDict` in place.
 - Prefer stable tokenizer IDs registered for the complete planned modality set
@@ -70,23 +87,31 @@ replicate from the exact same pinned base checkpoint.
 
 ### Forgetting and backward-transfer protocol
 
-Evaluate all acquired capabilities before and after every stage (using fixed
-stage-end checkpoints as the primary protocol, with validation-selected
+Evaluate **all 6 `(modality, task)` sources** (3 language-output, 3
+structured/numerical) plus **base language** before and after every stage (using
+fixed stage-end checkpoints as the primary protocol, with validation-selected
 checkpoints reported separately):
 
+- Index `t` over individual `(modality, task)` pairs (and base language), not
+  collapsed modality averages, so forgetting on a structured/numerical scientific
+  task (e.g., SCITS forecasting, BigEarthNet mAP/F1, DREAM Pearson *r*/MSE) is
+  never hidden behind text NLL.
 - For higher-is-better task score `R[s,t]`, report:
   - `forgetting[s,t] = max(R[u,t] for acquired stages u < s) - R[s,t]`
   - backward transfer `R[s,t] - R[t,t]` when acquisition stages are indexed by
-    task.
-- For lower-is-better losses, report corresponding loss increases.
+    task or stage.
+- For lower-is-better losses (NLL, quantile/CRPS, BCE, MSE), report
+  corresponding loss increases in native units.
 - Report language retention relative to stage 0 (base checkpoint) and keep
   unacquired-task / forward-transfer scores separate from forgetting.
-- Include TMA logs alongside task metrics as supporting alignment diagnostics.
+- Include TMA logs on the language-output tasks alongside native task metrics
+  as supporting alignment diagnostics.
 
-**Gate:** stage loading preserves all old tensors bit-for-bit; interrupted and
-resumed runs reproduce the declared source schedule and stage lineage;
-evaluation produces a complete stage-by-task retention table compared against
-Part 1's specialist, joint, and merged baselines.
+**Gate:** stage loading preserves all old tensors bit-for-bit (including
+previously acquired lightweight task heads); interrupted and resumed runs
+reproduce the declared `(modality, task)` source schedule and stage lineage;
+evaluation produces a complete stage-by-`(modality, task)` retention table
+compared against Part 1's single-task specialist, joint, and merged baselines.
 
 ## P5. Bounded experience replay
 
@@ -99,8 +124,11 @@ no-replay (P4) and Part 1's joint/merge references:
 2. **Cumulative all-seen-data mixing:** unbounded-memory reference (not a
    bounded buffer).
 3. **Fixed-budget global reservoir** over unique eligible training examples.
-4. **Fixed-budget modality/task-stratified reservoirs** with an explicit text
-   retention floor.
+4. **Fixed-budget `(modality, task)`-stratified reservoirs** with an explicit
+   text retention floor — stratified per `(modality, task)` source (all 6
+   scientific tasks + base text), not only by modality, so a high-volume
+   language source within a modality cannot crowd out its paired
+   structured/numerical prediction task.
 5. **Later:** loss- or forgetting-aware sampling / prioritized admission, only
    after the uniform baselines work.
 
@@ -111,16 +139,16 @@ no-replay (P4) and Part 1's joint/merge references:
   replacement-sampled repeat.
 - Stage 0 contributes the versioned, stratified general + scientific text
   pretraining proxy (matching the OLMo checkpoint's provenance where available);
-  each completed modality stage contributes its eligible training examples.
-  Held-out validation/test examples and future-stage data must never enter the
-  buffer.
+  each completed modality stage contributes its eligible training examples from
+  **both** of its `(modality, task)` sources. Held-out validation/test examples
+  and future-stage data must never enter the buffer.
 - During a stage, draw from current-stage data with probability `1 - rho` and
   prior replay with probability `rho`; initially sweep `rho = 0, 0.1, 0.25, 0.5`.
 - Use a **total byte budget** (with reported example counts) plus a secondary
   example-budget comparison, since multimodal samples differ greatly in size.
-  Define explicitly how text-floor and stratum quotas adjust as new modalities
-  arrive. Report underlying raw-corpus storage dependencies rather than calling
-  manifest size the memory cost.
+  Define explicitly how text-floor and per-`(modality, task)` stratum quotas
+  adjust as new stages arrive. Report underlying raw-corpus storage
+  dependencies rather than calling manifest size the memory cost.
 - Persist buffer membership, unique examples seen, reservoir counters, RNG,
   source schedule/cursors, stage ID, parent checkpoint, data revision, and
   topology. Require the same topology for exact initial replay/resume
@@ -136,8 +164,9 @@ stage-by-task retention evaluation.
 
 ## P6. Optional native generation qualification (follow-on track)
 
-Native scientific generation is decoupled from Part 1 so understanding
-interference, merging, and scale are not gated on unsupported decoders.
+Heavy native scientific generation (diffusion/sequence decoders) is decoupled
+from Part 1 so multi-task understanding/prediction interference, merging, and
+scale are not gated on unsupported generative decoders.
 
 ### Current image and DNA generation status
 
@@ -161,7 +190,7 @@ interference, merging, and scale are not gated on unsupported decoders.
 | Scientific image | [BBBC021](https://bbbc.broadinstitute.org/BBBC021) | Condition -> microscopy image or held-out-channel prediction from the same field of view (13,200 FOVs, 3 channels). Preserve channel identity/intensity; split by plates/experimental groups |
 | Scientific image | [JUMP Cell Painting](https://github.com/jump-cellpainting/datasets) | Perturbation-conditioned image distributions or channel completion on a bounded plate subset. Use distributional evaluation and held-out perturbations/batches (not pixel-aligned before/after pairs) |
 | DNA | [GenBank](https://www.ncbi.nlm.nih.gov/genbank/) | Held-out sequence continuation or infilling on nonpathogenic model-organism records (e.g., yeast). Version accessions; split by homology/locus and keep overlapping windows and reverse complements together |
-| DNA | [Random Promoter DREAM Challenge](https://github.com/de-Boer-Lab/random-promoter-dream-challenge-2022), [processed data](https://zenodo.org/records/10633252) | Derived expression-bin -> promoter sequence inverse-design task (later stage). Measure likelihood, diversity, and an independent held-out expression predictor (noting predictor scores are not wet-lab validation) |
+| DNA | [Random Promoter DREAM Challenge](https://github.com/de-Boer-Lab/random-promoter-dream-challenge-2022), [processed data](https://zenodo.org/records/10633252) | Derived expression-bin -> promoter sequence inverse-design task (later stage; predictive sequence -> expression regression is already in Part 1). Measure likelihood, diversity, and an independent held-out expression predictor (noting predictor scores are not wet-lab validation) |
 
 **Pretrained DNA generator caveat:** [Evo 2](https://github.com/ArcInstitute/evo2)
 specifies a CUDA stack (with FP8 / Transformer Engine / Hopper requirements for
