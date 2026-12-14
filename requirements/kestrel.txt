@@ -1,0 +1,65 @@
+# General PRISM requirements for Kestrel (NVIDIA H100, CUDA 13.2).
+#
+# Load Kestrel's pytorch/2.11.0 module, then create a private venv with
+# --system-site-packages:
+#
+#     module purge
+#     module load pytorch/2.11.0
+#     python -m venv --system-site-packages .venv
+#     source .venv/bin/activate
+#     python -m pip install -c requirements/kestrel.txt -r requirements/kestrel.txt
+#     python -m pip install -e . --no-deps
+#     python -m pip check
+#
+# For the SciTS / Intern-S2 Preview 397B time-series tutorial (which requires
+# transformers==5.2.0), use requirements/kestrel-scits.txt instead.
+#
+# Site-module constraints: prevent pip from replacing Kestrel's CUDA 13.2 /
+# Libfabric builds with generic PyPI wheels.
+# pip metadata reports torch 2.11.0; torch.__version__ reports 2.11.0a0+git70d99e9.
+torch==2.11.0
+torchvision==0.26.0
+torchaudio==2.11
+
+# Core Hugging Face / training stack
+transformers
+accelerate
+peft
+safetensors
+sentencepiece
+protobuf
+einops
+hydra-core>=1.3
+omegaconf
+numpy
+pandas
+scikit-learn
+h5py
+datasets
+webdataset
+wandb
+tqdm
+pydantic
+typer>=0.9.0
+python-dotenv
+pytest
+matplotlib
+
+# Graph modality (pure Python; omit C++ extension wheels such as pyg_lib or
+# torch_scatter which are not built against Kestrel's PyTorch 2.11 ABI).
+torch_geometric>=2.7,<3.0
+
+# Serving / UI (`prism serve api`, `prism serve ui`)
+fastapi
+uvicorn
+gradio
+
+# The inherited spin 0.18 in pytorch/2.11.0 caps click below huggingface-hub's
+# required version. Override it in the private venv so `pip check` stays clean.
+spin==0.19
+
+# Optional modality / RL extras (install separately with --no-deps if needed so
+# they do not replace the site torch build):
+#   - Geometry (Walrus): pip install --no-deps -e src/libs/walrus
+#   - Materials: pip install -r requirements/materials.txt
+#   - GRPO (torchtune-aurora): clone n-getty/torchtune-aurora, pip install -e .

@@ -46,11 +46,15 @@ module load pytorch/2.11.0
 
 python -m venv --system-site-packages .venv
 source .venv/bin/activate
-python -m pip install -c requirements/kestrel-scits.txt \
-    -r requirements/kestrel-scits.txt
+python -m pip install -c requirements/kestrel.txt \
+    -r requirements/kestrel.txt
 python -m pip install -e . --no-deps
 python -m pip check
 ```
+
+For the SciTS / Intern-S2 Preview 397B time-series tutorial (which requires
+`transformers==5.2.0`), substitute `requirements/kestrel-scits.txt` in the
+`pip install` command above.
 
 Load `pytorch/2.11.0` before activating the venv in every shell or job.
 Keep `pip check` clean and do not combine this environment with the Aurora
