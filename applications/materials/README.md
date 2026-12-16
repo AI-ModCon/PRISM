@@ -33,6 +33,10 @@ join, and their indices refer to the joined rows. The per-bucket `manifest.json`
 source files, shards, missing LLM4Mat inputs and whether source inputs are
 complete. `training_ready` is always false.
 
+CAMEL ZIP archives are preferred when present; `source` then identifies an
+archive member as `relative/archive.zip!member.json`. If an archive is absent,
+the corresponding extracted directory is used instead.
+
 The generation buckets preserve the seven published ALM-Bench training
 parquets and their five separate `eval` parquets. The understanding
 `describe` and `property_apps` buckets are two views of the same available

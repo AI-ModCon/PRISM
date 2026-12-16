@@ -1,6 +1,7 @@
 import csv
 import json
 import tarfile
+import zipfile
 from pathlib import Path
 from unittest import SkipTest, TestCase
 from unittest.mock import patch
@@ -128,3 +129,15 @@ class ConversionTest(TestCase):
         self.assertEqual({row["record"]["message_1"] for row in rows},
                          {"chemistry", "physics"})
         self.assertEqual(len({row["source"] for row in rows}), 2)
+
+    def test_camel_reads_archives_without_extracting(self):
+        root = self.root / "camel-ai"
+        root.mkdir(parents=True)
+        for name in ("chemistry", "physics"):
+            with zipfile.ZipFile(root / f"{name}.zip", "w") as archive:
+                archive.writestr("same.json", json.dumps({"message_1": name}))
+        convert.convert_camel(self.root, self.out, 10)
+        _, rows = read_split(self.out / "understanding/camel", "validation")
+        self.assertEqual({row["record"]["message_1"] for row in rows}, {"chemistry", "physics"})
+        self.assertEqual({row["source"] for row in rows},
+                         {"camel-ai/chemistry.zip!same.json", "camel-ai/physics.zip!same.json"})
