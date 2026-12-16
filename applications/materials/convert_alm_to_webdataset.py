@@ -15,7 +15,9 @@ import math
 import random
 import sys
 import tarfile
+import zipfile
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 from pathlib import Path
 
 import ijson
@@ -182,23 +184,38 @@ def val_indices(count: int, size: int = 500) -> set[int]:
 
 
 def convert_camel(root: Path, output: Path, shard_size: int):
-    paths = []
-    for name in ("chemistry", "physics"):
-        directory = root / "camel-ai" / name
-        if not directory.is_dir():
-            raise FileNotFoundError(directory)
-        files = sorted(directory.glob("*.json"))
-        if not files:
-            raise ValueError(f"No CAMEL JSON files in {directory}")
-        paths.extend(files)
-    validation = val_indices(len(paths))
-    bucket = Bucket(output / "understanding" / "camel", shard_size)
-    for index, path in enumerate(paths):
-        with path.open(encoding="utf-8") as f:
-            row = json.load(f)
-        bucket.write("validation" if index in validation else "train",
-                     relative(path, root), 0, row)
-    bucket.finish()
+    with ExitStack() as stack:
+        sources = []
+        for name in ("chemistry", "physics"):
+            directory = root / "camel-ai" / name
+            archive = root / "camel-ai" / f"{name}.zip"
+            if archive.is_file():
+                zipped = stack.enter_context(zipfile.ZipFile(archive))
+                members = sorted(info.filename for info in zipped.infolist()
+                                 if not info.is_dir() and info.filename.endswith(".json"))
+                if len(members) != len(set(members)):
+                    raise ValueError(f"Duplicate CAMEL archive members in {archive}")
+                sources.extend((f"{relative(archive, root)}!{member}", zipped, member)
+                               for member in members)
+            elif directory.is_dir():
+                members = sorted(directory.glob("*.json"))
+                sources.extend((relative(path, root), None, path) for path in members)
+            else:
+                raise FileNotFoundError(f"Neither {archive} nor {directory} exists")
+            if not members:
+                raise ValueError(f"No CAMEL JSON files in {archive} or {directory}")
+        validation = val_indices(len(sources))
+        bucket = Bucket(output / "understanding" / "camel", shard_size)
+        for index, (source, zipped, member) in enumerate(sources):
+            if zipped is None:
+                with member.open(encoding="utf-8") as f:
+                    row = json.load(f)
+            else:
+                with zipped.open(member) as f:
+                    row = json.load(f)
+            bucket.write("validation" if index in validation else "train",
+                         source, 0, row)
+        bucket.finish()
 
 
 def arxiv_rows(path: Path):
