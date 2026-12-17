@@ -446,6 +446,7 @@ def build_training_config(
         freeze_llm=cfg.training.get("freeze_llm", True),
         freeze_vit=cfg.training.get("freeze_vit", True),
         freeze_connector=cfg.training.get("freeze_connector", False),
+        frozen_projectors=_coerce_listconfig(cfg.training.get("frozen_projectors", None) or []),
         task=cfg.training.get("task", "vlm"),
         data_num_workers=cfg.training.get("data_num_workers", 4),
         validation_batches=cfg.training.get("validation_batches", 8),

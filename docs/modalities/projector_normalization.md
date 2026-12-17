@@ -24,6 +24,10 @@ projector_overrides:
 The keys within each modality are `ModalityProjector` constructor arguments.
 Absent or unsupported projectors are rejected. For Hydra CLI overrides on
 presets without this field, use the `+model.projector_overrides...` syntax.
+Zone A can freeze selected instantiated projectors with
+`training.frozen_projectors: [image, time_series]`; `freeze_connector` still
+freezes all projectors. Unknown names fail, and VLA, GRPO and native DDP/FSDP
+currently reject this setting.
 
 ![Projector training phase (encoder alignment) architecture, showing the frozen DNA encoder and LLM embedding table, the trainable ModalityProjector and modality embedding, the normalization step, and the interleaved DNA/text sequence feeding the frozen LLM backbone](../assets/projector_training_arch.png)
 

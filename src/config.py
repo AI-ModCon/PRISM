@@ -119,6 +119,7 @@ class TrainingConfig:
     freeze_llm: bool = True
     freeze_vit: bool = True
     freeze_connector: bool = False  # If True, projector is loaded but not updated (Stage 2)
+    frozen_projectors: list[str] = field(default_factory=list)
     data_num_workers: int = 4
     calvin_root: str | None = os.environ.get(
         "PRISM_CALVIN_ROOT", "/flare/<project>/<user>/vla_training/calvin_dataset"
