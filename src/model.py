@@ -1009,7 +1009,9 @@ class UnifiedTransformer(nn.Module):
             if parent_modality not in self.config.modalities or modality == "text":
                 continue
             if modality not in embeddings_by_modality:
-                raise ValueError(f"Missing embeddings for modality '{modality}'.")
+                if ((input_ids == start_idx) | (input_ids == end_idx)).any():
+                    raise ValueError(f"Missing embeddings for modality '{modality}'.")
+                continue
 
             start_mask = input_ids == start_idx
             end_mask = input_ids == end_idx
