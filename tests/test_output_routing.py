@@ -137,6 +137,30 @@ def test_text_only_interleave_allows_absent_image():
     )
 
 
+def test_frozen_fp32_encoder_features_match_projector_dtype():
+    model = make_model()
+    model.projectors["image"] = nn.Linear(4, 4).to(dtype=torch.bfloat16)
+    model._encoder_frozen_cache = {"image": True}
+    features = dict(model._process_multimodal_embeddings(
+        {"image": torch.ones(1, 3, 2, 2, requires_grad=True)}
+    ))["image"]
+    assert features.dtype == torch.bfloat16
+    features.float().sum().backward()
+    assert model.projectors["image"].weight.grad is not None
+
+
+def test_split_dna_features_match_projector_dtype():
+    model = make_model()
+    model.config.modalities = ["dna"]
+    model.encoders["dna"] = nn.Identity()
+    model.projectors["dna"] = nn.Linear(4, 4).to(dtype=torch.bfloat16)
+    inputs = {"dna": {"dna_reference": torch.ones(1, 2, 4),
+                      "dna_variant": torch.ones(1, 2, 4)}}
+    embeddings = dict(model._process_multimodal_embeddings(inputs))
+    assert set(embeddings) == {"dna_reference", "dna_variant"}
+    assert all(value.dtype == torch.bfloat16 for value in embeddings.values())
+
+
 def test_missing_or_unconsumed_references_fail_before_backbone():
     model = make_model(interleave=True)
     with pytest.raises(ValueError, match="Missing reference"):

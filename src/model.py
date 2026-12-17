@@ -801,6 +801,13 @@ class UnifiedTransformer(nn.Module):
                     return pad_id
         return None
 
+    def _project_modality_features(self, modality, features):
+        projector = self.projectors[modality]
+        parameter = next(projector.parameters(), None)
+        if parameter is not None and features.is_floating_point():
+            features = features.to(dtype=parameter.dtype)
+        return projector(features)
+
     def _process_multimodal_embeddings(self, inputs):
         """Encodes and projects all modalities into a list of (name, tensor).
 
@@ -872,7 +879,7 @@ class UnifiedTransformer(nn.Module):
                                 sub_encoded = sub_encoded.detach()
 
                             try:
-                                projected = self.projectors[modality](sub_encoded)
+                                projected = self._project_modality_features(modality, sub_encoded)
                             except Exception as e:
                                 logger.error(f"Error projecting {sub_modality}: {e}")
                                 logger.error(f"Feature Shape: {sub_encoded.shape}")
@@ -915,7 +922,7 @@ class UnifiedTransformer(nn.Module):
 
                 # 2. Project
                 try:
-                    projected = self.projectors[modality](features)
+                    projected = self._project_modality_features(modality, features)
                 except Exception as e:
                     logger.error(f"Error projecting {modality}: {e}")
                     logger.error(f"Feature Shape: {features.shape}")
