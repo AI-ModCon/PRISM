@@ -8,7 +8,7 @@ import hydra
 import numpy as np
 import torch
 import torch.distributed as dist
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig, ListConfig, OmegaConf
 from torch.utils.data import DataLoader
 
 # Path Safety
@@ -40,6 +40,12 @@ from src.training.trainer_zone_a_vla import ZoneAVLATrainer
 from src.utils.banner import print_prism_banner
 
 logger = logging.getLogger(__name__)
+
+
+def _coerce_listconfig(value):
+    if isinstance(value, ListConfig):
+        return OmegaConf.to_container(value, resolve=True)
+    return value
 
 
 def _coerce_str_or_none(value):
@@ -463,7 +469,7 @@ def build_training_config(
         lora_r=cfg.training.get("lora_r", 32),
         lora_alpha=cfg.training.get("lora_alpha", 64),
         lora_dropout=cfg.training.get("lora_dropout", 0.05),
-        lora_target_modules=cfg.training.get("lora_target_modules", None),
+        lora_target_modules=_coerce_listconfig(cfg.training.get("lora_target_modules", None)),
         resume_lora_alpha=cfg.training.get("resume_lora_alpha", None),
         allow_missing_resume_adapter=cfg.training.get("allow_missing_resume_adapter", False),
         grpo_num_generations=cfg.training.get("grpo_num_generations", 8),

@@ -273,7 +273,7 @@ class ZoneATrainer:
                     param.requires_grad = True
 
             if lora_enabled:
-                # torchtune replaces every nn.Linear (except lm_head) with LoRALinear
+                # torchtune replaces selected nn.Linear layers with LoRALinear
                 # in-place, copies pretrained weights, then freezes base weights via
                 # set_trainable_params — only lora_a.weight / lora_b.weight keep
                 # requires_grad=True afterward. Same mechanism trainer_grpo.py
@@ -285,6 +285,7 @@ class ZoneATrainer:
                     rank=config.lora_r,
                     alpha=config.lora_alpha,
                     dropout=config.lora_dropout,
+                    target_modules=config.lora_target_modules,
                 )
                 self.accelerator.print("torchtune LoRA applied to backbone.")
             elif not freeze_llm:
