@@ -18,6 +18,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import inspect
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -34,7 +35,11 @@ from transformers.cache_utils import Cache, DynamicCache, EncoderDecoderCache
 from transformers.conversion_mapping import register_checkpoint_conversion_mapping
 from transformers.core_model_loading import Concatenate, MergeModulelist, WeightConverter
 from transformers.generation import GenerationMixin
-from transformers.integrations import use_experts_implementation, use_kernelized_func
+from transformers.integrations import (
+    use_experts_implementation,
+    use_kernel_forward_from_hub,
+    use_kernelized_func,
+)
 from transformers.masking_utils import create_bidirectional_mask, create_causal_mask
 from transformers.modeling_flash_attention_utils import FlashAttentionKwargs
 from transformers.modeling_layers import GradientCheckpointingLayer
@@ -558,6 +563,11 @@ def rotate_half(x):
 
 
 # Adapted from transformers.models.glm.modular_glm.apply_rotary_pos_emb
+# Decorated like upstream models (e.g. nemotron_h): when the `kernels` package
+# is installed (a hard dependency from transformers 5.3), use_kernelized_func
+# below requires its target to carry this decorator. Without it, importing this
+# module fails. The decorator is a no-op unless Hub kernels are enabled.
+@use_kernel_forward_from_hub("rotary_pos_emb")
 def apply_rotary_pos_emb(q, k, cos, sin, unsqueeze_dim=1):
     """Applies Rotary Position Embedding to the query and key tensors.
 
@@ -2558,7 +2568,7 @@ class InternS2PreviewBertModel(InternS2PreviewBertPreTrainedModel):
         past_key_values,
     ):
         if self.config.is_decoder:
-            attention_mask = create_causal_mask(
+            attention_mask = _create_causal_mask_compat(
                 config=self.config,
                 inputs_embeds=embedding_output,
                 attention_mask=attention_mask,
@@ -2581,6 +2591,23 @@ class InternS2PreviewBertModel(InternS2PreviewBertPreTrainedModel):
             )
 
         return attention_mask, encoder_attention_mask
+
+
+def _create_causal_mask_compat(**kwargs):
+    """create_causal_mask across transformers versions.
+
+    transformers 5.2 takes `cache_position` and `past_key_values`. Later
+    releases (5.27) dropped `cache_position` and take the cache as `cache`. The
+    Q-Former above is a BERT decoder (is_decoder=True), so it builds a causal
+    mask on every forward. The SciTS stack pins 5.2.0 and the Nemotron image
+    uses 5.27.1, so support both signatures.
+    """
+    params = inspect.signature(create_causal_mask).parameters
+    if "cache_position" not in params:
+        kwargs.pop("cache_position", None)
+    if "past_key_values" not in params and "cache" in params:
+        kwargs["cache"] = kwargs.pop("past_key_values", None)
+    return create_causal_mask(**kwargs)
 
 
 class MRQFormer(nn.Module):

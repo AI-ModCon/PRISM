@@ -17,6 +17,16 @@ import torch.distributed as dist
 from src.decoders import remap_legacy_decoder_keys
 
 
+def _dist_timeout() -> datetime.timedelta:
+    """Collective timeout for init_process_group (default 10 minutes).
+
+    PRISM_DIST_TIMEOUT_MIN raises it. Large frozen backbones are loaded by local
+    rank 0 while the other ranks wait at a barrier (src/model.py). A cold read
+    of a ~60 GB checkpoint from Lustre can take longer than 10 minutes.
+    """
+    return datetime.timedelta(minutes=float(os.environ.get("PRISM_DIST_TIMEOUT_MIN", "10")))
+
+
 def _select_backend() -> str:
     """Pick the distributed backend matching the available accelerator.
 
@@ -184,7 +194,7 @@ def _setup_distributed_env_only():
             init_method=init_method,
             world_size=world_size,
             rank=rank,
-            timeout=datetime.timedelta(minutes=10),
+            timeout=_dist_timeout(),
         )
         if backend == "nccl" and device.startswith("cuda"):
             init_kwargs["device_id"] = torch.device(device)
@@ -273,7 +283,7 @@ def _setup_distributed_mpi4py():
                 init_method=init_method,
                 world_size=world_size,
                 rank=rank,
-                timeout=datetime.timedelta(minutes=10),
+                timeout=_dist_timeout(),
             )
             if backend == "nccl" and device.startswith("cuda"):
                 init_kwargs["device_id"] = torch.device(device)

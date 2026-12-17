@@ -110,6 +110,12 @@ prism_hold_*
 # (frameworks/, wheels/, viz_output/, visualization/, test_images/,
 # context/, models_cache/ all live here now). Anything here is local-only.
 _local/
+# `_local/` only matches a directory. Also ignore _local when it is a
+# symlink to scratch (containers/kestrel/stage_scits_health.sh creates one).
+/_local
+# outputs/ likewise, when it is a symlink to scratch (checkpoints of large
+# frozen backbones are tens of GB each).
+/outputs
 
 # Convenience symlink at repo root pointing into _local/. Exists so the
 # tracked tool docstrings that show example invocations using bare

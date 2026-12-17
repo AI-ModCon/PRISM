@@ -716,7 +716,11 @@ def main(cfg: DictConfig):
             model.backbone.gradient_checkpointing_enable(
                 gradient_checkpointing_kwargs={"use_reentrant": False}
             )
-            inner_model = getattr(model.backbone, "model", model.backbone)
+            # base_model follows each class's base_model_prefix: `.model` for
+            # OLMo/Llama/Qwen, `.backbone` for NemotronH.
+            inner_model = getattr(
+                model.backbone, "base_model", getattr(model.backbone, "model", model.backbone)
+            )
             layers = getattr(inner_model, "layers", None)
             if layers is not None and gc_freq > 1:
                 n_ckpt = 0
@@ -739,6 +743,18 @@ def main(cfg: DictConfig):
                 logger.info(
                     f"Gradient Checkpointing: ALL {n_layers} layers ({mode})",
                 )
+            # from_pretrained() returns HF models in eval mode, and
+            # GradientCheckpointingLayer only checkpoints when `self.training`
+            # is set. Nothing put the backbone back into train mode before the
+            # first optimizer step, so checkpointing was silently off until the
+            # first periodic eval (whose model.train() re-enabled it). OLMo-1B
+            # fits without it; the ~31B Nemotron 3 Omni text LM ran out of
+            # memory in the first forward. Backbones used here have zero dropout,
+            # so train mode changes memory behaviour, not outputs. (NemotronH's
+            # Mamba mixer also takes its fused memory-efficient path only in
+            # train mode.)
+            model.backbone.train()
+            logger.info("Backbone set to train mode so gradient checkpointing is active")
 
     # --- Apply Training-Time Freeze Overrides ---
     # The model config may have freeze_encoders=True, but training config can override

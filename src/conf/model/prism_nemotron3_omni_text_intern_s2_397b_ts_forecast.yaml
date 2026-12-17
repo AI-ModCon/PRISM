@@ -1,0 +1,53 @@
+# Nemotron 3 Nano Omni (30B-A3B) text LM + Intern-S2 397B time-series encoder,
+# forecast head. Same recipe as prism_olmo1b_intern_s2_397b_ts_forecast.yaml,
+# with only the backbone-dependent fields changed (backbone/tokenizer, d_text,
+# bridge width).
+#
+# The backbone is the NemotronH hybrid Mamba-2 / MoE / attention LM extracted
+# from nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16 by
+#   tools/extract_nemotron_omni_text.py --output-dir "$HF_HOME/nemotron-3-nano-omni-30b-a3b-text"
+# It is loaded with trust_remote_code from that directory. It has ~31B
+# parameters (128 routed experts, 6 active per token), about 62 GB in bf16,
+# so DDP replicates it on every 80 GB H100 and leaves ~15 GB for activations.
+# Without the mamba-ssm / causal-conv1d kernels it runs the pure-PyTorch Mamba
+# path.
+backbone_id: "${oc.env:HF_HOME}/nemotron-3-nano-omni-30b-a3b-text"
+tokenizer_id: "${oc.env:HF_HOME}/nemotron-3-nano-omni-30b-a3b-text"
+d_text: 2688
+attn_implementation: "sdpa"
+modalities: [text, time_series]
+freeze_backbone: true
+freeze_encoders: true
+is_timeseries: true
+ts_variates: 10
+ts_projector: "intern_s2_397b"
+ts_encoder_id: "${oc.env:HF_HOME}/intern-s2-preview-397b-timeseries/model.safetensors"
+ts_load_pretrained: true
+d_ts: 4096
+max_ts_length: 512
+normalize_ts_in_encoder: true
+projector_hidden_mult: 1
+projector_num_layers: 2
+projector_norm_mode: "layernorm"
+projector_modality_embed_pos: "after_norm"
+projector_modality_embed_scale: 0.02
+is_interleaved_qa: false
+# Kept false to match the OLMo-1B forecast preset this run is compared with.
+mask_padded_modality_tokens: false
+output_decoders: [text, time_series]
+decoder_loss_weights:
+  time_series: 1.0
+decoder_configs:
+  time_series:
+    readout:
+      type: pool
+      layers: final
+      pool: last
+    bridge:
+      type: identity
+      output_dim: 2688
+    generator:
+      type: linear_quantile
+      horizon: 720
+      num_vars: 10
+      quantiles: [0.1, 0.5, 0.9]
