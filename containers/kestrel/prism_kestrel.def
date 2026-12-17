@@ -1,0 +1,383 @@
+Bootstrap: docker
+From: rockylinux/rockylinux:9
+
+# =============================================================================
+# PRISM on Kestrel: Apptainer image built from the pytorch/<version> module
+# (H100 / sm_90, Slingshot). Default module: pytorch/2.13.0.
+# =============================================================================
+# Containerised equivalent of the venv recipe in
+# docs/platforms/running_on_kestrel.md:
+#
+#     module load Core/26.05 application/26.05 pytorch/2.13.0
+#     python -m venv --system-site-packages .venv
+#     pip install -c requirements/kestrel.txt -r requirements/kestrel.txt
+#
+# Build it with containers/kestrel/build_prism_sif.slurm, not by hand: that
+# script snapshots the module environment, sets the binds and build args, and
+# runs the checks. See docs/platforms/running_on_kestrel_apptainer.md.
+#
+# -----------------------------------------------------------------------------
+# DESIGN: a "hybrid" container. The image owns the Python userspace and the
+# host owns the fabric.
+# -----------------------------------------------------------------------------
+# IN THE IMAGE:
+#   /opt/pytorch  a byte-for-byte copy of the module's install prefix
+#                 ($PYTORCH_HOME): its conda-forge Python, the site PyTorch,
+#                 torchvision, torchaudio, mpi4py and numpy. PRISM's pip
+#                 dependencies are installed into it on top.
+#
+#   NOT rebuilt from source. The module's prefix is already relocatable
+#   (python's RPATH is $ORIGIN/../lib, and torch's own libs use $ORIGIN), so
+#   copying it gives the same torch the module ships in minutes instead of a
+#   2-4 h source build. Only the text files that spell out the old prefix
+#   (script shebangs, *-config, sysconfigdata) are rewritten.
+#
+# BIND-MOUNTED FROM THE HOST, at build time and at run time:
+#   /nopt            CUDA 13.2, GCC 14.2.0, cuDNN 9.17, Cray MPICH 5.0.0, the
+#                    Slingshot NCCL v2.27.7-1 build with aws-ofi-nccl, and
+#                    shs-libfabric. torch's RPATH names these exact /nopt paths.
+#   libcxi.so.1      single file -> /opt/hostlibs/libcxi.so.1. Never bind the
+#                    host's whole /usr/lib64: LD_LIBRARY_PATH is searched before
+#                    /usr/lib64 and ld.so.cache, so the host's libraries would
+#                    shadow the image's own.
+#
+# WHY NOT SHIP NCCL/libfabric IN THE IMAGE: the cxi provider talks to the host's
+# Slingshot driver through /dev/cxi*, and libcxi is version-coupled to that
+# driver. With the host's NCCL, aws-ofi-nccl and libfabric bound in, NCCL keeps
+# using "AWS Libfabric" instead of quietly falling back to NCCL_NET=Socket.
+#
+# CONSEQUENCE: the image only works on Kestrel. It fails if NREL rebuilds or
+# removes the module tree. The build script captures the module's environment
+# into /opt/pytorch/kestrel-module.env. If the module paths change, rebuild.
+# =============================================================================
+
+%arguments
+    PYTORCH_MODULE_VERSION=2.13.0
+    PRISM_REQUIREMENTS=kestrel.txt
+
+%setup
+    # Create the bind mount points here, not in %post. During %post /nopt is
+    # already bind-mounted, so a mkdir there would land on the mount, not on
+    # the rootfs, and would not survive into the SIF.
+    mkdir -p "${APPTAINER_ROOTFS}/nopt" \
+             "${APPTAINER_ROOTFS}/opt/hostlibs" \
+             "${APPTAINER_ROOTFS}/kfs2" \
+             "${APPTAINER_ROOTFS}/kfs3"
+    # Placeholders so the single-file binds always have a target.
+    : > "${APPTAINER_ROOTFS}/opt/hostlibs/libcxi.so.1"
+    : > "${APPTAINER_ROOTFS}/opt/hostlibs/libgdrapi.so"
+    : > "${APPTAINER_ROOTFS}/opt/hostlibs/libgdrapi.so.2"
+
+%files
+    # Written by build_prism_sif.slurm from `module load pytorch/<version>`.
+    _build/kestrel-module.env /opt/prism-build/kestrel-module.env
+    _build/requirements.txt   /opt/prism-build/requirements.txt
+    # Optional add-ons from containers/kestrel/extras/, selected with
+    # PRISM_EXTRAS. Empty unless requested.
+    _build/extras             /opt/prism-build/extras
+
+%post
+    set -euo pipefail
+
+    # -------------------------------------------------------------------------
+    # 0. The module environment, captured on the host by the build script.
+    #    It holds the module's PYTORCH_HOME, LD_LIBRARY_PATH, CUDA/NCCL paths,
+    #    and the FI_CXI_* / NCCL_* settings.
+    # -------------------------------------------------------------------------
+    MODULE_ENV=/opt/prism-build/kestrel-module.env
+    # shellcheck disable=SC1090
+    . "$MODULE_ENV"
+    : "${KESTREL_PYTORCH_HOME:?kestrel-module.env did not set KESTREL_PYTORCH_HOME}"
+    if [ "${PYTORCH_VERSION:-}" != "{{ PYTORCH_MODULE_VERSION }}" ]; then
+        echo "FATAL: kestrel-module.env was captured from pytorch/${PYTORCH_VERSION:-?}"
+        echo "       but this build asked for pytorch/{{ PYTORCH_MODULE_VERSION }}."
+        exit 1
+    fi
+    if [ ! -x "$KESTREL_PYTORCH_HOME/bin/python3" ]; then
+        echo "FATAL: $KESTREL_PYTORCH_HOME is not visible inside the build."
+        echo "       Build with --bind /nopt (use build_prism_sif.slurm)."
+        exit 1
+    fi
+    if [ ! -s /opt/hostlibs/libcxi.so.1 ]; then
+        echo "FATAL: /opt/hostlibs/libcxi.so.1 is empty. Bind it at build time:"
+        echo "       --bind /usr/lib64/libcxi.so.1:/opt/hostlibs/libcxi.so.1"
+        exit 1
+    fi
+
+    # -------------------------------------------------------------------------
+    # 1. Minimal OS layer. Compiler, CUDA and MPI all come from /nopt. dnf only
+    #    supplies the plain-C libraries that Cray MPICH, libfabric and
+    #    aws-ofi-nccl link against, plus `ip` for the hsn0 lookups.
+    #    No git and no curl: in the user-namespace build on Kestrel, git pulls
+    #    in openssh, whose setuid helper fails to unpack. The base image already
+    #    ships curl-minimal. (Both found in the vLLM image build.)
+    # -------------------------------------------------------------------------
+    # glibc-devel: Triton (mamba-kernels extra, torch.compile) compiles a C
+    # launcher at run time with the host's gcc, and needs libc headers
+    # ("fatal error: stdlib.h: No such file or directory" without them).
+    dnf -y install --setopt=install_weak_deps=False \
+        which file findutils tar bzip2 xz gzip ca-certificates binutils glibc-devel \
+        libnl3 hwloc-libs numactl-libs iproute procps-ng \
+        rdma-core libibverbs librdmacm libpciaccess
+    dnf clean all
+    rm -rf /var/cache/dnf
+
+    # Recreate the host's symlinks so /scratch/... and /projects/... resolve
+    # the same way inside the container.
+    ln -sfn /kfs3/scratch  /scratch
+    ln -sfn /kfs2/projects /projects
+
+    # -------------------------------------------------------------------------
+    # 2. Snapshot the module prefix and point its text files at the new path.
+    # -------------------------------------------------------------------------
+    PREFIX=/opt/pytorch
+    # Unreadable files in the module tree: pytorch/2.11.0 ships torchaudio
+    # subdirectories with mode drwxrwxr--, readable only by the installer's
+    # group, plus two unreadable license files. Copy everything readable. Then
+    # drop a package that did not copy completely, if it is one PRISM can do
+    # without (only torchaudio). Fail on anything else, such as torch itself.
+    # Ask the interpreter: a glob is ambiguous because the 2.11 module also has
+    # a stray lib/python3.1 next to lib/python3.12.
+    SITE_REL=$("$KESTREL_PYTORCH_HOME/bin/python3" -I -c \
+        'import sys; print(f"lib/python{sys.version_info[0]}.{sys.version_info[1]}/site-packages")')
+    UNREADABLE=$(find "$KESTREL_PYTORCH_HOME" ! -readable 2>/dev/null \
+                 | sed "s#^$KESTREL_PYTORCH_HOME/##" || true)
+    DROP_PKGS=""
+    if [ -n "$UNREADABLE" ]; then
+        echo ">>> unreadable paths in $KESTREL_PYTORCH_HOME:"
+        echo "$UNREADABLE" | awk -F/ '{print $1"/"$2"/"$3"/"$4"/"$5}' | sort | uniq -c
+        for pkg in $(echo "$UNREADABLE" | grep "^$SITE_REL/" \
+                     | sed "s#^$SITE_REL/##" | cut -d/ -f1 | sort -u); do
+            case "$pkg" in
+                *.dist-info) ;;          # e.g. licenses/LICENSE: harmless
+                torchaudio) DROP_PKGS="$DROP_PKGS $pkg" ;;
+                *) echo "FATAL: package '$pkg' is not fully readable in the module"; exit 1 ;;
+            esac
+        done
+        UNREADABLE_OUTSIDE=$(echo "$UNREADABLE" | grep -v "^$SITE_REL/" || true)
+        if [ -n "$UNREADABLE_OUTSIDE" ]; then
+            echo "FATAL: unreadable files outside site-packages:"; echo "$UNREADABLE_OUTSIDE"; exit 1
+        fi
+    fi
+    # --no-preserve=ownership: the build runs in a root-mapped user namespace,
+    # which cannot chown to the module's owners. Plain `cp -a` fails there
+    # with "failed to preserve ownership ... Invalid argument".
+    if ! cp -a --no-preserve=ownership "$KESTREL_PYTORCH_HOME" "$PREFIX"; then
+        [ -n "$UNREADABLE" ] || { echo "FATAL: copying the module prefix failed"; exit 1; }
+        echo ">>> cp reported errors for the unreadable paths above; continuing"
+    fi
+    chmod -R u+rwX "$PREFIX"
+    for pkg in $DROP_PKGS; do
+        echo ">>> dropping incompletely readable package: $pkg"
+        rm -rf "$PREFIX/$SITE_REL/$pkg" "$PREFIX/$SITE_REL/$pkg"-*.dist-info
+    done
+    # Rewrite only text files that spell out the old prefix: script shebangs,
+    # python3.X-config and _sysconfigdata. Binaries are left alone; they use
+    # $ORIGIN-relative RPATHs.
+    grep -rlI --null -F "$KESTREL_PYTORCH_HOME" "$PREFIX" 2>/dev/null \
+        | xargs -0 -r sed -i "s#${KESTREL_PYTORCH_HOME}#${PREFIX}#g"
+    if grep -rqI -F "$KESTREL_PYTORCH_HOME" "$PREFIX/bin"; then
+        echo "FATAL: old prefix still referenced under $PREFIX/bin"; exit 1
+    fi
+
+    # Build-time library path: what the module sets, with the copied prefix in
+    # front, plus libcxi. The CUDA stub is build-only: Cray MPICH is CUDA-aware,
+    # so `import torch` -> libmpi -> libcuda.so.1, and the build node has no
+    # driver. Never put the stub in %environment, because at run time it would
+    # shadow the real driver that --nv injects.
+    mkdir -p /opt/cudastubs
+    ln -sf "$CUDA_HOME/lib64/stubs/libcuda.so" /opt/cudastubs/libcuda.so.1
+    export PATH="$PREFIX/bin:$KESTREL_MODULE_PATH:$PATH"
+    export LD_LIBRARY_PATH="$KESTREL_LD_LIBRARY_PATH:/opt/hostlibs:/opt/cudastubs"
+    export CC="$NREL_GCC_ROOT/bin/gcc" CXX="$NREL_GCC_ROOT/bin/g++"
+    export PYTHONNOUSERSITE=1 PIP_NO_USER_INSTALL=1 PIP_NO_CACHE_DIR=1
+    # Ignore any pip.conf from the builder's home or site. One with an
+    # unreachable extra index (e.g. pypi.ngc.nvidia.com, added by NVIDIA
+    # PyIndex) makes every resolve stall for minutes on DNS retries.
+    export PIP_CONFIG_FILE=/dev/null
+
+    cd /
+    python3 -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda, 'nccl', torch.cuda.nccl.version())"
+
+    # -------------------------------------------------------------------------
+    # 3. PRISM dependencies, constrained to the site builds already installed.
+    # -------------------------------------------------------------------------
+    # Pin every site package to its exact installed version, including the
+    # source-build local tag (2.13.0a0+gitcf30153). Otherwise any
+    # `torch==2.13.0` style pin would read the pre-release as missing and pull
+    # a PyPI wheel over the Slingshot-linked build.
+    python3 - > /opt/prism-build/site-constraints.txt <<'PY'
+from importlib.metadata import version, PackageNotFoundError
+for name in ("torch", "torchvision", "torchaudio", "numpy", "mpi4py"):
+    try:
+        print(f"{name}=={version(name)}")
+    except PackageNotFoundError:
+        pass
+PY
+    echo ">>> site constraints:"; cat /opt/prism-build/site-constraints.txt
+
+    python3 -m pip install --upgrade pip
+    python3 -m pip install \
+        -c /opt/prism-build/site-constraints.txt \
+        -r /opt/prism-build/requirements.txt
+    python3 -m pip check
+
+    # Hydra 1.3.x on Python 3.14 (the 2.13 module's interpreter). Hydra passes
+    # an object (LazyCompletionHelp) as the --shell-completion help text.
+    # Python 3.14's argparse validates help strings when it adds an argument,
+    # so every @hydra.main entry point, src.train included, dies with
+    # "ValueError: badly formed help string" before it parses anything.
+    # 1.3.8 is the newest stable release and still has the bug. 1.4.0rc3 needs
+    # a pre-release omegaconf. Patch it only when the failure reproduces, so a
+    # fixed release is left alone, and fail the build if the patch stops working.
+    mkdir -p /tmp/hydra-check
+    cat > /tmp/hydra-check/app.py <<'PY'
+import hydra
+@hydra.main(version_base=None, config_path=None)
+def main(cfg):
+    print("hydra ok:", hydra.__version__)
+main()
+PY
+    hydra_check() { ( cd /tmp/hydra-check && python3 app.py hydra.run.dir=/tmp/hydra-check/out "$@" ); }
+    if ! hydra_check > /tmp/hydra-check/log 2>&1; then
+        if grep -q "badly formed help string" /tmp/hydra-check/log; then
+            HYDRA_UTILS=$(python3 -c 'import hydra._internal.utils as m; print(m.__file__)')
+            echo ">>> patching $HYDRA_UTILS for Python 3.14 argparse"
+            sed -i 's/help=LazyCompletionHelp(),/help=str(LazyCompletionHelp()),/' "$HYDRA_UTILS"
+            grep -q 'help=str(LazyCompletionHelp()),' "$HYDRA_UTILS"
+        else
+            cat /tmp/hydra-check/log; exit 1
+        fi
+    fi
+    hydra_check
+    rm -rf /tmp/hydra-check
+
+    # Optional extras (PRISM_EXTRAS), e.g. mamba-kernels. Each runs with this
+    # environment and must leave the site builds alone; the check below proves
+    # that they did.
+    for extra in /opt/prism-build/extras/*.sh; do
+        [ -e "$extra" ] || continue
+        echo ">>> extra: $(basename "$extra")"
+        bash "$extra"
+    done
+
+    # Prove the site builds survived the install.
+    python3 - <<'PY'
+import importlib.metadata as md
+pins = dict(l.strip().split("==") for l in open("/opt/prism-build/site-constraints.txt") if l.strip())
+for name, want in pins.items():
+    got = md.version(name)
+    assert got == want, f"{name} changed: {want} -> {got}"
+print("site builds intact:", pins)
+PY
+
+    # -------------------------------------------------------------------------
+    # 4. Bake in the runtime environment and shrink the image.
+    # -------------------------------------------------------------------------
+    cp "$MODULE_ENV" "$PREFIX/kestrel-module.env"
+    cp /opt/prism-build/site-constraints.txt /opt/prism-build/requirements.txt "$PREFIX/"
+    python3 -m pip freeze > "$PREFIX/prism-freeze.txt"
+    rm -rf /opt/cudastubs /root/.cache
+    find "$PREFIX" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+    chmod -R a+rX "$PREFIX" /opt/prism-build
+
+%environment
+    # The module's environment as captured at build time: library paths, CUDA,
+    # NCCL and MPICH homes, and the Slingshot NCCL_*/FI_CXI_* tuning. Requires
+    # /nopt to be bound; prism_apptainer.sh guarantees that.
+    . /opt/pytorch/kestrel-module.env
+
+    export PATH="/opt/pytorch/bin:$KESTREL_MODULE_PATH:$PATH"
+    # /opt/hostlibs last. It holds only single-file binds (libcxi, libgdrapi),
+    # so it cannot shadow the image's own libraries.
+    export LD_LIBRARY_PATH="$KESTREL_LD_LIBRARY_PATH:/opt/hostlibs"
+    export PYTHONNOUSERSITE=1
+    export PIP_NO_USER_INSTALL=1
+    # transformers >= 5.3 fetches Hub kernels by default; compute nodes are
+    # offline, and local kernel packages (mamba-kernels extra) work without it.
+    export USE_HUB_KERNELS="${USE_HUB_KERNELS:-NO}"
+    # The image has no en_US.UTF-8. An inherited LC_ALL would make every shell
+    # print "setlocale: LC_ALL: cannot change locale".
+    export LC_ALL=C.UTF-8
+    export LANG=C.UTF-8
+
+%runscript
+    if [ $# -eq 0 ]; then
+        python3 -c 'import torch; print("PRISM Kestrel image: torch", torch.__version__)'
+        echo "Usage: apptainer exec <binds> --nv <image>.sif python -m src.train ..."
+        exit 0
+    fi
+    exec "$@"
+
+%test
+    set -e
+    cd /
+    echo "--- versions ---"
+    python3 -c "import sys, torch, torchvision, transformers; print('python', sys.version.split()[0]); print('torch', torch.__version__, 'cuda', torch.version.cuda, 'cudnn', torch.backends.cudnn.version(), 'nccl', torch.cuda.nccl.version()); print('torchvision', torchvision.__version__); print('transformers', transformers.__version__)"
+    echo "--- torch links the host Slingshot NCCL, not a pip wheel ---"
+    ldd /opt/pytorch/lib/python3*/site-packages/torch/lib/libtorch_cuda.so | grep -E 'nccl|mpi|fabric|cxi|cudnn|not found'
+    echo "--- aws-ofi-nccl plugin loads and finds libcxi ---"
+    ldd "$NCCL_HOME/plugin/lib/libnccl-net-ofi.so" | grep -E 'fabric|cxi|not found'
+    echo "--- PRISM imports ---"
+    python3 -c "import hydra, omegaconf, webdataset, datasets, accelerate, einops; print('ok')"
+    echo "--- hydra builds its argparse parser (Python 3.14 help-string check) ---"
+    python3 -c "from hydra._internal.utils import get_args_parser; get_args_parser(); print('ok')"
+    if python3 -c 'import mamba_ssm' 2>/dev/null; then
+        echo "--- mamba-kernels extra: transformers fast-path checks + a GPU op ---"
+        python3 -c "
+import torch
+from transformers.utils.import_utils import is_mamba_2_ssm_available, is_causal_conv1d_available
+print('mamba2 ssm available:', is_mamba_2_ssm_available(), '| causal-conv1d available:', is_causal_conv1d_available())
+assert is_mamba_2_ssm_available() and is_causal_conv1d_available()
+from causal_conv1d import causal_conv1d_fn
+x = torch.randn(2, 64, 128, device='cuda', dtype=torch.bfloat16)
+w = torch.randn(64, 4, device='cuda', dtype=torch.bfloat16)
+y = causal_conv1d_fn(x, w, activation='silu')
+print('causal_conv1d_fn on GPU ok:', tuple(y.shape), bool(torch.isfinite(y).all()))
+# A Triton kernel: compiles its C launcher with the host gcc at run time, so it
+# also proves the image has the headers that needs.
+from mamba_ssm import mamba_chunk_scan_combined
+b, l, h, p, g, n = 1, 128, 4, 16, 1, 16
+x = torch.randn(b, l, h, p, device='cuda', dtype=torch.bfloat16)
+dt = torch.rand(b, l, h, device='cuda', dtype=torch.float32)
+A = -torch.rand(h, device='cuda', dtype=torch.float32)
+B = torch.randn(b, l, g, n, device='cuda', dtype=torch.bfloat16)
+C = torch.randn(b, l, g, n, device='cuda', dtype=torch.bfloat16)
+out = mamba_chunk_scan_combined(x, dt, A, B, C, chunk_size=64)
+print('mamba_chunk_scan_combined (Triton) on GPU ok:', tuple(out.shape), bool(torch.isfinite(out).all()))
+# The fused training path (with the causal_conv1d_cuda compatibility shim)
+# must match mamba-ssm's unfused reference: outputs and input gradients.
+from mamba_ssm.ops.triton.ssd_combined import mamba_split_conv1d_scan_combined, mamba_split_conv1d_scan_ref
+torch.manual_seed(0)
+b, l, h, p, g, n, w = 2, 256, 8, 32, 1, 64, 4
+dim = h * p; conv_dim = dim + 2 * g * n
+zx = torch.randn(b, l, 2 * dim + 2 * g * n + h, device='cuda', dtype=torch.bfloat16, requires_grad=True)
+cw = torch.randn(conv_dim, w, device='cuda', dtype=torch.bfloat16) * 0.3
+cb = torch.randn(conv_dim, device='cuda', dtype=torch.bfloat16) * 0.1
+dtb = torch.rand(h, device='cuda') * 0.5
+A = -torch.rand(h, device='cuda'); D = torch.rand(h, device='cuda')
+kw = dict(headdim=p, ngroups=g, activation='silu')
+y1 = mamba_split_conv1d_scan_combined(zx, cw, cb, dtb, A, D, 64, **kw); g1, = torch.autograd.grad(y1.float().pow(2).mean(), zx)
+y2 = mamba_split_conv1d_scan_ref(zx, cw, cb, dtb, A, D, 64, **kw);      g2, = torch.autograd.grad(y2.float().pow(2).mean(), zx)
+rel = lambda a, b: ((a.float() - b.float()).norm() / b.float().norm()).item()
+print(f'fused vs reference: output rel err {rel(y1, y2):.2e}, input-grad rel err {rel(g1, g2):.2e}')
+assert rel(y1, y2) < 2e-2 and rel(g1, g2) < 5e-2, 'fused Mamba path disagrees with reference'
+"
+    fi
+    echo "OK"
+
+%labels
+    Description PRISM dependencies on the Kestrel pytorch/{{ PYTORCH_MODULE_VERSION }} module, H100 / Slingshot
+    PyTorchModule pytorch/{{ PYTORCH_MODULE_VERSION }}
+    Requirements requirements/{{ PRISM_REQUIREMENTS }}
+
+%help
+    PRISM dependencies on a snapshot of Kestrel's pytorch/{{ PYTORCH_MODULE_VERSION }} module.
+
+    The image is not self-contained. Run it with the host Slingshot stack bound:
+
+        --nv --bind /nopt,/usr/lib64/libcxi.so.1:/opt/hostlibs/libcxi.so.1,/kfs2,/kfs3
+
+    `source containers/kestrel/prism_apptainer.sh` sets that up. Check that the
+    fabric is in use with NCCL_DEBUG=INFO: the log should show
+    "NET/OFI Selected provider is cxi", not "Using network Socket".

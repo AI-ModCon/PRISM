@@ -24,6 +24,13 @@ def _find_design(data: dict, design_id: str) -> tuple[dict, dict]:
                 common = exp.get("common_overrides", {}).copy()
                 common.update(exp.get("overrides", {}))
                 common.update(variant.get("overrides", {}))
+                # A variant inherits its parent's dataset groups. Without this,
+                # selecting e.g. PRISM-OLMO-1B-INTERN-S2-397B-SMOKE dropped the
+                # parent's `default_dataset_groups: scits`, so the job exported
+                # no USE_MULTI_DATASET/DATASET_* and trained on the default
+                # multimodal mix instead.
+                if "default_dataset_groups" in exp and "default_dataset_groups" not in variant:
+                    variant = {**variant, "default_dataset_groups": exp["default_dataset_groups"]}
                 return variant, common
     raise ValueError(f"Experiment ID '{design_id}' not found")
 
@@ -41,6 +48,13 @@ def main() -> int:
         default=os.environ.get("SLURM_ACCOUNT", "tldrdai"),
     )
     parser.add_argument("--time", default="01:00:00")
+    parser.add_argument(
+        "--mem",
+        default="192G",
+        help="Host memory per node (default: 192G). Large frozen backbones are "
+        "loaded on the CPU by every local rank before moving to the GPU, e.g. "
+        "the ~59 GB Nemotron 3 Omni text LM x 4 ranks; gpu-h100 nodes have 360G+.",
+    )
     parser.add_argument(
         "--webdataset-dir",
         default=None,
@@ -92,6 +106,23 @@ def main() -> int:
         help="Node-local directory for staged shards "
         "(default: ${TMPDIR:-/tmp}/webdataset-$SLURM_JOB_ID).",
     )
+    parser.add_argument(
+        "--sif",
+        default=None,
+        help="Run from this Apptainer image (built by "
+        "containers/kestrel/build_prism_sif.slurm) instead of the "
+        "pytorch module + .venv. See docs/platforms/running_on_kestrel_apptainer.md.",
+    )
+    parser.add_argument(
+        "--prefetch",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="Before training, stream PATH (a file or directory) into each node's "
+        "page cache. Repeatable. Large memory-mapped checkpoints, such as the ~59 GB "
+        "Nemotron 3 Omni text LM, otherwise load by small page faults on Lustre, "
+        "which took over 10 minutes per node.",
+    )
     parser.add_argument("--submit", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args, unknown_args = parser.parse_known_args()
@@ -131,6 +162,30 @@ def main() -> int:
     jobs_dir.mkdir(parents=True, exist_ok=True)
 
     script_path = jobs_dir / f"run_kestrel_{args.id}_{date_str}_{time_str}.sh"
+    # The interpreter used by every srun line. The image path strips host
+    # Python/library variables before apptainer starts (see
+    # containers/kestrel/prism_apptainer.sh); it is a plain string so it also
+    # works inside the staging steps' `bash -c '...'` bodies.
+    if args.sif:
+        python_cmd = (
+            "env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV -u LD_LIBRARY_PATH "
+            'apptainer exec "$PRISM_SIF" python3'
+        )
+        env_setup = (
+            f"export PRISM_SIF={shlex.quote(args.sif)}\n"
+            "export PRISM_DIR\n"
+            'source "$PRISM_DIR/containers/kestrel/prism_apptainer.sh"'
+        )
+        # Rendezvous stays on the head HOSTNAME (as in venv mode): torchrun
+        # only hosts the c10d store on a node whose hostname matches the
+        # endpoint, which an hsn0 IP never does. A single-node step needs an
+        # explicit VNI request, or aws-ofi-nccl fails at init.
+        net_args = " --network=single_node_vni" if args.nodes == 1 else ""
+    else:
+        python_cmd = '"$PRISM_DIR/.venv/bin/python"'
+        env_setup = 'module -q load pytorch/2.11.0\nsource "$PRISM_DIR/.venv/bin/activate"'
+        net_args = ""
+
     overrides_str = " ".join(
         shlex.quote(f"{key}={value}") for key, value in overrides.items()
     )
@@ -153,7 +208,7 @@ def main() -> int:
         staging_block = (
             f"srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1 \\\n"
             '    bash -c \'mkdir -p "$LOCAL_SHARDS_DIR" && '
-            'exec "$PRISM_DIR/.venv/bin/python" "$PRISM_DIR/scripts/stage_shards.py" '
+            f'exec {python_cmd} "$PRISM_DIR/scripts/stage_shards.py" '
             '--manifest "$WEBDATASET_DIR/manifest.json" '
             '--shards-dir "$WEBDATASET_DIR/shards" '
             '--local-dir "$LOCAL_SHARDS_DIR" '
@@ -182,7 +237,7 @@ def main() -> int:
             staging_block = (
                 f"srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1 \\\n"
                 '    bash -c \'rm -rf "$LOCAL_SHARDS_DIR" && mkdir -p "$LOCAL_SHARDS_DIR" && '
-                'exec "$PRISM_DIR/.venv/bin/python" "$PRISM_DIR/scripts/stage_dataset_groups.py" '
+                f'exec {python_cmd} "$PRISM_DIR/scripts/stage_dataset_groups.py" '
                 '--config "$DATASET_CONFIG" '
                 '--groups "$DATASET_GROUPS" '
                 '--dataset-root "$DATASET_SOURCE_ROOT" '
@@ -198,12 +253,29 @@ def main() -> int:
 
     dataset_env_block = "\n".join(dataset_env_lines)
 
+    # Page-cache prefetch: one task per node reads each file sequentially (8
+    # parallel streams), so later mmap-based loads hit RAM instead of Lustre.
+    prefetch_block = ""
+    if args.prefetch:
+        # Double quotes: the paths sit inside the single-quoted `bash -c '...'`.
+        def _dq(path: str) -> str:
+            escaped = "".join("\\" + c if c in '"$`\\' else c for c in path)
+            return '"' + escaped.replace("'", "'\\''") + '"'
+
+        paths = " ".join(_dq(p) for p in args.prefetch)
+        prefetch_block = (
+            f"srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1 \\\n"
+            f"    bash -c 'start=$(date +%s); find {paths} -type f -print0 | "
+            "xargs -0 -r -n 1 -P 8 cat > /dev/null && "
+            "echo \"prefetched into page cache on $(hostname -s) in $(( $(date +%s) - start ))s\"'\n"
+        )
+
     script = f"""#!/bin/bash
 #SBATCH --job-name={args.id}
 #SBATCH --nodes={args.nodes}
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=64
-#SBATCH --mem=192G
+#SBATCH --mem={args.mem}
 #SBATCH --gres=gpu:h100:{ngpus}
 #SBATCH --exclusive
 #SBATCH --partition={args.partition}
@@ -215,8 +287,7 @@ set -euo pipefail
 
 cd "$SLURM_SUBMIT_DIR"
 PRISM_DIR=$PWD
-module -q load pytorch/2.11.0
-source "$PRISM_DIR/.venv/bin/activate"
+{env_setup}
 
 export PRISM_DIR
 export HF_HOME="$PRISM_DIR/_local/huggingface"
@@ -237,9 +308,9 @@ export MASTER_ADDR="${{MASTER_ADDR:-$MASTER_NODE}}"
 export MASTER_PORT="${{MASTER_PORT:-29500}}"
 
 nvidia-smi
-{staging_block}
-srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1 \\
-    "$PRISM_DIR/.venv/bin/python" -m torch.distributed.run \\
+{staging_block}{prefetch_block}
+srun --export=ALL --kill-on-bad-exit=1 --ntasks={args.nodes} --ntasks-per-node=1{net_args} \\
+    {python_cmd} -m torch.distributed.run \\
         --nnodes={args.nodes} \\
         --nproc-per-node={ngpus} \\
         --rdzv-backend=c10d \\

@@ -83,6 +83,10 @@ PY
 
 The launch wrapper sets `HF_HUB_OFFLINE=1` inside the batch job.
 
+> **Container alternative:** to run from an Apptainer image built on the
+> newer `pytorch/2.13.0` module instead of a venv, see
+> [running_on_kestrel_apptainer.md](running_on_kestrel_apptainer.md).
+
 ## Slurm launcher
 
 `tools/launch_kestrel.py` generates a Slurm batch script and can submit it
