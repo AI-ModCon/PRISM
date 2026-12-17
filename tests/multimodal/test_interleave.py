@@ -113,6 +113,24 @@ def test_merge_interleave_two_modalities():
     assert ignore_count == (2 * 11)  # 2 x max_len
 
 
+@pytest.mark.parametrize("marker", [None, 32000, 32001])
+def test_missing_modality_embeddings_only_fail_for_present_markers(marker):
+    model = _build_model_with_ts_config()
+    ids = torch.tensor([[101, 9 if marker is None else marker, 10]])
+    embeds = torch.randn(1, 3, 3)
+    if marker is None:
+        merged, mask, _, _ = model._merge_text_input_ids_with_modality_embeds(
+            ids, embeds, [("text", embeds)], ["3 0"]
+        )
+        torch.testing.assert_close(merged, embeds)
+        assert mask.tolist() == [[1, 1, 1]]
+    else:
+        with pytest.raises(ValueError, match="Missing embeddings for modality 'time_series'"):
+            model._merge_text_input_ids_with_modality_embeds(
+                ids, embeds, [("text", embeds)], ["3 0"]
+            )
+
+
 def test_merge_interleave_three_modalities():
     model = _build_model_with_ts_img_config(
         d_model=3, ts_tokens_per_instance=2, img_tokens_per_instance=3
