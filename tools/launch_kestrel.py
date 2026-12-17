@@ -38,9 +38,14 @@ def main() -> int:
     parser.add_argument("--partition", default="gpu-h100")
     parser.add_argument(
         "--account",
-        default=os.environ.get("SLURM_ACCOUNT", "tldrdai"),
+        default=os.environ.get("SLURM_ACCOUNT", ""),
+        help="Slurm allocation to charge (default: $SLURM_ACCOUNT). Required with --submit.",
     )
-    parser.add_argument("--time", default="01:00:00")
+    parser.add_argument(
+        "--time",
+        default=None,
+        help="Walltime (default: the design's resources.walltime, else 01:00:00).",
+    )
     parser.add_argument(
         "--webdataset-dir",
         default=None,
@@ -89,8 +94,9 @@ def main() -> int:
     parser.add_argument(
         "--local-shards-dir",
         default=None,
-        help="Node-local directory for staged shards "
-        "(default: ${TMPDIR:-/tmp}/webdataset-$SLURM_JOB_ID).",
+        help="Node-local parent directory for staged shards. Shards go in a "
+        "job-specific webdataset-$SLURM_JOB_ID subdirectory of it, which is the "
+        "only directory the job deletes (default parent: ${TMPDIR:-/tmp}).",
     )
     parser.add_argument("--submit", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -108,16 +114,22 @@ def main() -> int:
         parser.error("--stage-dataset-groups-local cannot be combined with --webdataset-dir")
     if args.stage_dataset_groups_local and not dataset_groups:
         parser.error("--stage-dataset-groups-local requires --dataset-groups or a design with default_dataset_groups")
+    if args.submit and not args.dry_run and not args.account:
+        parser.error("--submit requires --account or SLURM_ACCOUNT")
+    # Anything argparse does not recognise must be a Hydra key=value override.
+    # Rejecting the rest keeps a mistyped flag (e.g. --num-nodes 2) from being
+    # silently dropped.
+    bad_args = [item for item in unknown_args if item.startswith("-") or "=" not in item]
+    if bad_args:
+        parser.error(f"unrecognized arguments (expected Hydra key=value overrides): {' '.join(bad_args)}")
     overrides.setdefault("exp.id", args.id)
     for item in unknown_args:
-        if "=" in item and not item.startswith("--"):
-            key, value = item.split("=", 1)
-            overrides[key] = value
+        key, value = item.split("=", 1)
+        overrides[key] = value
 
     resources = exp_cfg.get("resources", {})
-    walltime = resources.get("walltime")
-    if walltime and args.time == "01:00:00":
-        args.time = str(walltime)
+    if args.time is None:
+        args.time = str(resources.get("walltime") or "01:00:00")
 
     ngpus = int(args.gpus_per_node)
     world_size = args.nodes * ngpus
@@ -137,8 +149,11 @@ def main() -> int:
 
     dataset_env_lines: list[str] = []
     staging_block = ""
+    # Always stage into a job-specific subdirectory: group staging runs
+    # `rm -rf "$LOCAL_SHARDS_DIR"` on every node, so it must never point at a
+    # directory the user passed in verbatim.
     local_shards_expr = (
-        shlex.quote(args.local_shards_dir)
+        f'{shlex.quote(args.local_shards_dir)}/"webdataset-$SLURM_JOB_ID"'
         if args.local_shards_dir
         else '"${TMPDIR:-/tmp}/webdataset-$SLURM_JOB_ID"'
     )
@@ -198,15 +213,21 @@ def main() -> int:
 
     dataset_env_block = "\n".join(dataset_env_lines)
 
+    # Shared (non-exclusive) jobs for fewer than 4 GPUs get a per-GPU share of
+    # the node's CPUs and memory instead of holding the whole node.
+    cpus_per_task = 16 * ngpus
+    mem_gb = 48 * ngpus
+    exclusive_line = "#SBATCH --exclusive\n" if ngpus == 4 else ""
+    account_line = f"#SBATCH --account={args.account}\n" if args.account else ""
+
     script = f"""#!/bin/bash
 #SBATCH --job-name={args.id}
 #SBATCH --nodes={args.nodes}
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=64
-#SBATCH --mem=192G
+#SBATCH --cpus-per-task={cpus_per_task}
+#SBATCH --mem={mem_gb}G
 #SBATCH --gres=gpu:h100:{ngpus}
-#SBATCH --exclusive
-#SBATCH --partition={args.partition}
+{exclusive_line}{account_line}#SBATCH --partition={args.partition}
 #SBATCH --time={args.time}
 #SBATCH --output={logs_dir}/%x-%j.out
 #SBATCH --error={logs_dir}/%x-%j.err
@@ -219,7 +240,10 @@ module -q load pytorch/2.11.0
 source "$PRISM_DIR/.venv/bin/activate"
 
 export PRISM_DIR
-export HF_HOME="$PRISM_DIR/_local/huggingface"
+# Honour an HF_HOME exported at submit time (e.g. on /scratch; /home has a
+# small quota). The Hub cache is always derived from it so an inherited
+# HF_HUB_CACHE cannot point downloads at a different cache.
+export HF_HOME="${{HF_HOME:-$PRISM_DIR/_local/huggingface}}"
 export HF_HUB_CACHE="$HF_HOME/hub"
 export HUGGINGFACE_HUB_CACHE="$HF_HUB_CACHE"
 export PRISM_DATA_ROOT="${{PRISM_DATA_ROOT:-$PRISM_DIR/_local/data}}"

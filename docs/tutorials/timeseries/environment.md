@@ -94,7 +94,10 @@ The focused SciTS suite passed 163 tests. This establishes single-GPU
 functionality, not multi-node support or full-corpus forecast quality.
 
 The [training launcher](training.md) and notebook launch cells remain
-Aurora/PBS-specific; do not run them unchanged on Kestrel. For a CUDA run,
+Aurora/PBS-specific; do not run them unchanged on Kestrel. For Slurm batch
+jobs on Kestrel, use `tools/launch_kestrel.py` as described in
+[Running PRISM on Kestrel](../../platforms/running_on_kestrel.md). For an
+interactive single-GPU CUDA run,
 invoke `python -m torch.distributed.run --standalone --nproc_per_node=1 -m
 src.train` with `USE_NATIVE_DDP=1`, `training.device=cuda`, and a local
 modality-aware dataset configuration. The notebook's evaluation cell also

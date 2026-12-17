@@ -71,13 +71,21 @@ export HUGGINGFACE_HUB_CACHE="$HF_HUB_CACHE"
 export PRISM_DATA_ROOT="$PRISM_DIR/_local/data"
 ```
 
-Cache a complete OLMo snapshot before offline training:
+`/home` has a small quota on Kestrel. If the checkout lives there, point
+`HF_HOME` (and `PRISM_DATA_ROOT`) at `/scratch` or project storage instead.
+`tools/launch_kestrel.py` keeps an `HF_HOME` exported at submit time and only
+falls back to `$PRISM_DIR/_local/huggingface` when it is unset; the Hub cache
+is always derived as `$HF_HOME/hub`.
+
+Cache complete snapshots of every backbone you plan to train before offline
+training (OLMo-3-7B is only needed for the 7B designs):
 
 ```bash
 source .venv/bin/activate
 python - <<'PY'
 from huggingface_hub import snapshot_download
 snapshot_download("allenai/OLMo-1B-0724-hf")
+snapshot_download("allenai/Olmo-3-1025-7B")
 PY
 ```
 
@@ -90,7 +98,9 @@ with `sbatch`. It uses:
 
 - one Slurm task per node
 - one `torch.distributed.run` coordinator per node
-- four local workers per GPU node
+- one local worker per requested GPU (`--gpus-per-node`, 1 or 4)
+- `--exclusive` with 64 CPUs / 192G for 4-GPU nodes; 1-GPU jobs share the
+  node and request 16 CPUs / 48G
 - NCCL for CUDA process-group initialization
 - native PRISM DDP via `USE_NATIVE_DDP=1`
 - elastic rendezvous at the first allocated node
@@ -149,7 +159,12 @@ python tools/launch_kestrel.py \
 ```
 
 Without `--submit`, the launcher prints the generated script path and does
-not enqueue work. With `--submit`, it calls `sbatch -A <allocation>`.
+not enqueue work. There is no default allocation: pass `--account` or
+export `SLURM_ACCOUNT`. When set, the account is written into the script as
+`#SBATCH --account=...`, and `--submit` refuses to run without one.
+`--time` defaults to the design's `resources.walltime` (else `01:00:00`); an
+explicit `--time` always wins. Arguments that are neither launcher flags nor
+Hydra `key=value` overrides are rejected rather than ignored.
 The `--partition` and `--account` values are site-specific and may differ
 for the allocation being used.
 
@@ -260,8 +275,10 @@ WebDataset shard staging before `torchrun` (mirroring `tools/launch_aurora_web.p
   `--dataset-config`, `--dataset-root`, and optional
   `--stage-shards-per-dataset-per-node`) stages a per-node mirror via
   `scripts/stage_dataset_groups.py` and sets `WEBDATASET_PARTITION_BY=local`.
-- By default, shards stage to `${TMPDIR:-/tmp}/webdataset-$SLURM_JOB_ID`
-  (override with `--local-shards-dir`).
+- By default, shards stage to `${TMPDIR:-/tmp}/webdataset-$SLURM_JOB_ID`.
+  `--local-shards-dir DIR` changes the parent only: shards go to
+  `DIR/webdataset-$SLURM_JOB_ID`, and group staging clears only that
+  job-specific directory, never `DIR` itself.
 
 ## Monitoring
 
