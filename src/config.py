@@ -373,6 +373,7 @@ class ModelConfig:
     # depth = num_layers). Variants documented in ModalityProjector.VARIANT_MAP.
     projector_hidden_mult: int = 1
     projector_num_layers: int = 2
+    projector_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         # Coerce YAML / CLI / preset strings (and OmegaConf ListConfig elements)
