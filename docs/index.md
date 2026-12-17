@@ -125,6 +125,7 @@ machine-independent path configuration every one of them needs.
 | [platforms/running_on_polaris.md](platforms/running_on_polaris.md) | Polaris (NVIDIA A100, CUDA, PBS) |
 | [platforms/running_on_perlmutter.md](platforms/running_on_perlmutter.md) | Perlmutter (NVIDIA A100, Slurm) |
 | [platforms/running_on_kestrel.md](platforms/running_on_kestrel.md) | Kestrel (NVIDIA H100, CUDA, Slurm) |
+| [platforms/running_on_kestrel_apptainer.md](platforms/running_on_kestrel_apptainer.md) | Kestrel from an Apptainer image built on the `pytorch/2.13.0` module |
 | [platforms/running_on_rbdgx3.md](platforms/running_on_rbdgx3.md) | RBDGX3 single-node cluster: topology and launch scripts |
 
 ### Training — `training/`
@@ -177,6 +178,7 @@ Recorded experiment outcomes. These are dated reports, not usage guides.
 |----------|-------------|
 | [results/scaling_study.md](results/scaling_study.md) | Scaling experiments, distributed strategies (DDP, FSDP, HSDP, COMPOSITE), throughput results, production configs |
 | [results/kestrel_scaling_study.md](results/kestrel_scaling_study.md) | Kestrel H100 1N→2N SciTS DDP scaling study (OLMo-1B and OLMo-3-7B), timing breakdowns, bring-up findings |
+| [results/nemotron_omni_scits_kestrel.md](results/nemotron_omni_scits_kestrel.md) | Nemotron 3 Omni text LM vs OLMo-1B as PRISM backbones for SciTS forecasting on Kestrel: integration, speed (native `nemotron_h` + Mamba kernels), held-out results, Aurora handoff |
 | [results/per_modality_sweep.md](results/per_modality_sweep.md) | Per-modality throughput sweep harness (PRISM-MODALITY-SMOKE-1N): how to run it, baseline results, the `WEBDATASET_LOCAL_PATH` leak finding |
 | [results/qwen3_siglip_scaling_experiments.md](results/qwen3_siglip_scaling_experiments.md) | Reproducible Qwen3/SigLIP2 VLM scaling experiments: data build, model choices, LR transfer, launch commands |
 | [results/vlm_ablations.md](results/vlm_ablations.md) | Projector normalization ablation study: architectures, training schedules, evaluation |
