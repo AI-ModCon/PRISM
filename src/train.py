@@ -48,6 +48,16 @@ def _coerce_listconfig(value):
     return value
 
 
+def _projector_overrides(value):
+    if value is None:
+        return {}
+    if isinstance(value, DictConfig):
+        value = OmegaConf.to_container(value, resolve=True)
+    if not isinstance(value, dict):
+        raise TypeError("model.projector_overrides must be a mapping")
+    return value
+
+
 def _coerce_str_or_none(value):
     """Return value as a plain str, or None if the value is None or an empty
     OmegaConf scalar container.
@@ -356,6 +366,7 @@ def build_model_config(cfg: DictConfig, rank: int = 0) -> ModelConfig:
         projector_target_norm=cfg.model.get("projector_target_norm", 0.25),
         projector_modality_embed_pos=cfg.model.get("projector_modality_embed_pos", "after_norm"),
         projector_modality_embed_scale=cfg.model.get("projector_modality_embed_scale", 0.02),
+        projector_overrides=_projector_overrides(cfg.model.get("projector_overrides", None)),
         # === Text Statistics Matching (for match_text_stats and match_text_elemstats modes) ===
         projector_text_norm_mean=cfg.model.get("projector_text_norm_mean", 0.25),
         projector_text_norm_std=cfg.model.get("projector_text_norm_std", 0.05),

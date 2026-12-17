@@ -8,9 +8,22 @@ differently. For the surrounding MLP architecture and config wiring, see
 
 All modes operate on the projector's output `x` with shape `(B, T, D)`, where
 `D = d_model` and `T` is the modality's token count. Configuration is via
-`ModelConfig.projector_norm_mode` (`src/config.py`), which is applied uniformly
-to every configured `ModalityProjector` instance (one per non-text modality —
-DNA, image, table, etc.).
+`ModelConfig.projector_norm_mode` (`src/config.py`) for text, DNA and image
+projectors. The time-series projector retains its own default (`layernorm`)
+unless explicitly overridden; table, graph and geometry use `PerceiverResampler`
+instead. To configure one `ModalityProjector` independently, set
+`model.projector_overrides`, for example:
+
+```yaml
+projector_overrides:
+  time_series:
+    norm_mode: l2_token
+    target_norm: 0.25
+```
+
+The keys within each modality are `ModalityProjector` constructor arguments.
+Absent or unsupported projectors are rejected. For Hydra CLI overrides on
+presets without this field, use the `+model.projector_overrides...` syntax.
 
 ![Projector training phase (encoder alignment) architecture, showing the frozen DNA encoder and LLM embedding table, the trainable ModalityProjector and modality embedding, the normalization step, and the interleaved DNA/text sequence feeding the frozen LLM backbone](../assets/projector_training_arch.png)
 

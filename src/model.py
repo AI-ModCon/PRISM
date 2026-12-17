@@ -487,6 +487,33 @@ class UnifiedTransformer(nn.Module):
         proj_hidden_mult = getattr(config, "projector_hidden_mult", 1)
         proj_num_layers = getattr(config, "projector_num_layers", 2)
 
+        projector_overrides = getattr(config, "projector_overrides", None) or {}
+        supported_overrides = {"text", "time_series", "image", "dna"}
+        invalid_overrides = set(projector_overrides) - supported_overrides
+        if invalid_overrides:
+            raise ValueError(f"Unsupported projector overrides: {sorted(invalid_overrides)}")
+
+        def make_projector(name, input_dim, *, time_series=False):
+            kwargs = {"hidden_mult": proj_hidden_mult, "num_layers": proj_num_layers}
+            if not time_series:
+                kwargs.update(
+                    norm_mode=proj_norm_mode,
+                    target_norm=proj_target_norm,
+                    modality_embed_pos=proj_embed_pos,
+                    modality_embed_scale=proj_embed_scale,
+                    text_norm_mean=proj_text_norm_mean,
+                    text_norm_std=proj_text_norm_std,
+                    text_elem_mean=proj_text_elem_mean,
+                    text_elem_std=proj_text_elem_std,
+                    norm_clip_min=proj_norm_clip_min,
+                    norm_clip_max=proj_norm_clip_max,
+                )
+            overrides = projector_overrides.get(name, {})
+            if not isinstance(overrides, dict):
+                raise TypeError(f"Projector overrides for {name!r} must be a mapping")
+            kwargs.update(overrides)
+            return ModalityProjector(input_dim, target_dim, **kwargs)
+
         logger.info(
             f"Projector config: norm_mode={proj_norm_mode}, target_norm={proj_target_norm}, embed_pos={proj_embed_pos}, embed_scale={proj_embed_scale}, hidden_mult={proj_hidden_mult}, num_layers={proj_num_layers}"
         )
@@ -502,22 +529,7 @@ class UnifiedTransformer(nn.Module):
         if Modality.TEXT in config.modalities and self.backbone is None:
             logger.info("Initializing External Text Encoder...")
             self.encoders["text"] = TextEncoder(d_text=config.d_text)
-            self.projectors["text"] = ModalityProjector(
-                config.d_text,
-                target_dim,
-                norm_mode=proj_norm_mode,
-                target_norm=proj_target_norm,
-                modality_embed_pos=proj_embed_pos,
-                modality_embed_scale=proj_embed_scale,
-                text_norm_mean=proj_text_norm_mean,
-                text_norm_std=proj_text_norm_std,
-                text_elem_mean=proj_text_elem_mean,
-                text_elem_std=proj_text_elem_std,
-                norm_clip_min=proj_norm_clip_min,
-                norm_clip_max=proj_norm_clip_max,
-                hidden_mult=proj_hidden_mult,
-                num_layers=proj_num_layers,
-            )
+            self.projectors["text"] = make_projector("text", config.d_text)
 
         # Table
         if Modality.TABLE in config.modalities:
@@ -553,11 +565,8 @@ class UnifiedTransformer(nn.Module):
             # Use actual encoder output dim if available (Moirai might be 1024, config 512)
             ts_input_dim = getattr(self.encoders["time_series"], "hidden_dim", config.d_ts)
 
-            self.projectors["time_series"] = ModalityProjector(
-                ts_input_dim,
-                target_dim,
-                hidden_mult=proj_hidden_mult,
-                num_layers=proj_num_layers,
+            self.projectors["time_series"] = make_projector(
+                "time_series", ts_input_dim, time_series=True
             )
 
         # Image
@@ -566,22 +575,7 @@ class UnifiedTransformer(nn.Module):
                 d_img=config.d_img,
                 model_name=config.image_encoder_id,
             )
-            self.projectors["image"] = ModalityProjector(
-                config.d_img,
-                target_dim,
-                norm_mode=proj_norm_mode,
-                target_norm=proj_target_norm,
-                modality_embed_pos=proj_embed_pos,
-                modality_embed_scale=proj_embed_scale,
-                text_norm_mean=proj_text_norm_mean,
-                text_norm_std=proj_text_norm_std,
-                text_elem_mean=proj_text_elem_mean,
-                text_elem_std=proj_text_elem_std,
-                norm_clip_min=proj_norm_clip_min,
-                norm_clip_max=proj_norm_clip_max,
-                hidden_mult=proj_hidden_mult,
-                num_layers=proj_num_layers,
-            )
+            self.projectors["image"] = make_projector("image", config.d_img)
 
         # Geometry
         if Modality.GEOMETRY in config.modalities:
@@ -620,22 +614,10 @@ class UnifiedTransformer(nn.Module):
             # Output dimension from the encoder (d_dna after its internal projection)
             dna_input_dim = getattr(self.encoders["dna"], "hidden_dim", config.d_dna)
 
-            self.projectors["dna"] = ModalityProjector(
-                dna_input_dim,
-                target_dim,
-                norm_mode=proj_norm_mode,
-                target_norm=proj_target_norm,
-                modality_embed_pos=proj_embed_pos,
-                modality_embed_scale=proj_embed_scale,
-                text_norm_mean=proj_text_norm_mean,
-                text_norm_std=proj_text_norm_std,
-                text_elem_mean=proj_text_elem_mean,
-                text_elem_std=proj_text_elem_std,
-                norm_clip_min=proj_norm_clip_min,
-                norm_clip_max=proj_norm_clip_max,
-                hidden_mult=proj_hidden_mult,
-                num_layers=proj_num_layers,
-            )
+            self.projectors["dna"] = make_projector("dna", dna_input_dim)
+        unused_overrides = set(projector_overrides) - set(self.projectors)
+        if unused_overrides:
+            raise ValueError(f"Overrides provided for absent projectors: {sorted(unused_overrides)}")
         # === Output decoders (Phase 1) ===
         # self.decoders is the config-driven home for output decoders owned by
         # this module (currently just text; Phase 2+ adds time_series, etc.).
