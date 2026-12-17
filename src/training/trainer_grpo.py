@@ -160,6 +160,8 @@ class ZoneDTrainer:
         tokenizer=None,
         ref_model: UnifiedTransformer | None = None,
     ):
+        if getattr(config, "frozen_projectors", None):
+            raise ValueError("frozen_projectors is not supported by ZoneDTrainer")
         self.model = model
         self.config = config
         self.train_loader = train_loader

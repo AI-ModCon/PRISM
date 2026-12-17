@@ -335,9 +335,18 @@ class ZoneATrainer:
         # keeps it frozen while only LoRA trains — freeze_connector overrides
         # active_mods-based training for every projector, not just inactive ones.
         freeze_connector = getattr(config, "freeze_connector", False)
+        frozen_projectors = getattr(config, "frozen_projectors", None) or []
+        if not isinstance(frozen_projectors, list) or not all(
+            isinstance(name, str) for name in frozen_projectors
+        ):
+            raise TypeError("frozen_projectors must be a list of projector names")
+        unknown = set(frozen_projectors) - set(self.model.projectors)
+        if unknown:
+            raise ValueError(f"Unknown frozen projectors: {sorted(unknown)}")
+        frozen_names = set(frozen_projectors)
 
         for name, submodule in self.model.projectors.items():
-            if freeze_connector or (active_mods and name not in active_mods):
+            if freeze_connector or name in frozen_names or (active_mods and name not in active_mods):
                 for param in submodule.parameters():
                     param.requires_grad = False
                 continue
@@ -345,6 +354,8 @@ class ZoneATrainer:
             for param in submodule.parameters():
                 param.requires_grad = True
                 params_connector.append(param)
+
+        self._projectors_intentionally_frozen = bool(frozen_names) and not params_connector
 
         if lora_enabled:
             params_lora = [
@@ -695,7 +706,11 @@ class ZoneATrainer:
                 )
                 print(msg)
                 raise RuntimeError(msg)
-        elif not projector_active and non_text_modality_present:
+        elif (
+            not projector_active
+            and non_text_modality_present
+            and not getattr(self, "_projectors_intentionally_frozen", False)
+        ):
             msg = (
                 "CRITICAL: Projectors have requires_grad=False! Ghost Training detected. Aborting."
             )
