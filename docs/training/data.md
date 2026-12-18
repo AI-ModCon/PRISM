@@ -285,6 +285,9 @@ It requires ChatML delimiters to be registered as single special tokens and
 rejects literal delimiter strings inside message content. It encodes headers
 and content separately to prevent token merges across the loss-mask boundary.
 The omnimodal OLMo tokenizer includes these delimiters; other tokenizers may not.
+The tokenizer's original EOS is unchanged. For ChatML generation, pass
+`eos_token_id=tokenizer.convert_tokens_to_ids("<|im_end|>")` explicitly so
+generation stops at the supervised assistant end marker.
 
 ### Dataset Classes
 
