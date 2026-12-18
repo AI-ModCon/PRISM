@@ -956,6 +956,7 @@ class UnifiedTransformer(nn.Module):
         metadata,
         pad_id=None,
         modality_pad_masks=None,
+        text_labels=None,
     ):
         """
         Replaces the special modality tokens in input_ids with the corresponding
@@ -963,7 +964,8 @@ class UnifiedTransformer(nn.Module):
 
         Args:
             embeddings_list: List of (modality_name, embedding_tensor) tuples. Includes text modality embeddings.
-            labels: Optional labels aligned with input_ids (text tokens only).
+            text_labels: Optional labels aligned with input_ids. Non-target
+                positions, including padding and modality markers, must be -100.
             pad_id: Optional pad token id used to drop padding from the merge.
         Returns:
             final_embedding: (B, T_total, D_model)
@@ -974,6 +976,8 @@ class UnifiedTransformer(nn.Module):
         embeddings_by_modality = {m: e for m, e in embeddings_list}
         if "text" not in embeddings_by_modality:
             raise ValueError("Interleaving requires text embeddings to be present.")
+        if metadata is None and text_labels is None:
+            raise ValueError("Interleaving requires metadata or text_labels")
 
         batch_size, sequence_length = input_ids.shape
         embed_dim = input_embeds.shape[-1]
@@ -1070,7 +1074,8 @@ class UnifiedTransformer(nn.Module):
                 f"max_merged_seq_length={merged_limit}. Oversized merged sequences "
                 f"drive O(T^2) attention memory; on XPU this surfaces as a silent "
                 f"GPU page-fault (issue #120/#123). Modalities present: {modalities}. "
-                f"Sample metadata (prompt_len target_len): {metadata[worst]!r}."
+                f"Sample metadata (prompt_len target_len): "
+                f"{metadata[worst] if metadata is not None else None!r}."
             )
             if self.config.merged_seq_length_guard == "warn":
                 logger.warning(msg + " Proceeding anyway (guard mode='warn').")
@@ -1119,6 +1124,18 @@ class UnifiedTransformer(nn.Module):
         full_labels = torch.full(
             (batch_size, T_total), -100, dtype=labels.dtype, device=labels.device
         )
+        if text_labels is not None:
+            if (
+                not isinstance(text_labels, torch.Tensor)
+                or text_labels.shape != input_ids.shape
+                or text_labels.dtype != torch.long
+            ):
+                raise ValueError("text_labels must be int64 and match input_ids shape")
+            text_labels = text_labels.to(input_ids.device)
+            supervised = text_labels != -100
+            if (supervised & (~text_mask | (text_labels != input_ids))).any():
+                raise ValueError("text_labels may supervise only matching non-padding text tokens")
+            full_labels[batch_indices, text_positions] = text_labels[batch_indices, text_indices]
 
         # for each element of the batch, copy in the modality features
         for b_idx in range(batch_size):
@@ -1133,26 +1150,26 @@ class UnifiedTransformer(nn.Module):
             # loss over every text token in the merged sequence (question +
             # answer). DNA slot positions stay -100 (no discrete target exists
             # for a continuous embedding).
-            if metadata[b_idx] == "[dna_bioreason]":
-                text_positions_b = new_token_positions[b_idx][text_mask[b_idx]]
-                text_ids_b = input_ids[b_idx][text_mask[b_idx]]
-                full_labels[b_idx, text_positions_b] = text_ids_b
-            else:
-                prompt_len, target_len = metadata[b_idx].split(" ")
-                prompt_len = int(prompt_len)
-                target_len = int(target_len)
-                old_len = prompt_len + target_len
-                # calculate new prompt len
-                prompt_growth = total_len[b_idx] - old_len
-                new_prompt_len = prompt_len + prompt_growth
-                labels[b_idx, new_prompt_len : new_prompt_len + target_len] = (
-                    1  # Mark label positions (after prompt)
-                )
-                # copy in answer tokens where labels == 1
-
-                full_labels[b_idx, labels[b_idx] == 1] = input_ids[
-                    b_idx, prompt_len : prompt_len + target_len
-                ]
+            if text_labels is None:
+                if metadata[b_idx] == "[dna_bioreason]":
+                    text_positions_b = new_token_positions[b_idx][text_mask[b_idx]]
+                    text_ids_b = input_ids[b_idx][text_mask[b_idx]]
+                    full_labels[b_idx, text_positions_b] = text_ids_b
+                else:
+                    prompt_len, target_len = metadata[b_idx].split(" ")
+                    prompt_len = int(prompt_len)
+                    target_len = int(target_len)
+                    old_len = prompt_len + target_len
+                    # calculate new prompt len
+                    prompt_growth = total_len[b_idx] - old_len
+                    new_prompt_len = prompt_len + prompt_growth
+                    labels[b_idx, new_prompt_len : new_prompt_len + target_len] = (
+                        1  # Mark label positions (after prompt)
+                    )
+                    # copy in answer tokens where labels == 1
+                    full_labels[b_idx, labels[b_idx] == 1] = input_ids[
+                        b_idx, prompt_len : prompt_len + target_len
+                    ]
 
             for pos in span_positions:
                 modality_index = int(start_modality_idx[b_idx, pos].item())
@@ -1345,8 +1362,8 @@ class UnifiedTransformer(nn.Module):
     ):
         if "text" not in inputs:
             raise ValueError("Interleaved QA requires 'text' input_ids.")
-        if "_metadata" not in inputs:
-                raise ValueError("Interleaved QA requires '_metadata' input.")
+        if "_metadata" not in inputs and "text_labels" not in inputs:
+            raise ValueError("Interleaved QA requires '_metadata' or 'text_labels' input.")
         
         embeddings_by_modality = {m: e for m, e in embeddings}
         input_ids = inputs["text"]
@@ -1359,9 +1376,10 @@ class UnifiedTransformer(nn.Module):
                 input_ids=input_ids,
                 input_embeds=input_embeds,
                 embeddings_list=embeddings,
-                metadata=inputs["_metadata"],
+                metadata=inputs.get("_metadata"),
                 pad_id=pad_id,
                 modality_pad_masks=modality_pad_masks,
+                text_labels=inputs.get("text_labels"),
             )
         )
         return x, attention_mask, position_ids, full_labels
@@ -1505,6 +1523,8 @@ class UnifiedTransformer(nn.Module):
         position_ids = None
         full_labels = None
         is_interleaved_qa = bool(self.config.is_interleaved_qa)
+        if "text_labels" in inputs and not is_interleaved_qa:
+            raise ValueError("text_labels currently require interleaved QA mode")
 
         if is_interleaved_qa:
             text_embeddings = None

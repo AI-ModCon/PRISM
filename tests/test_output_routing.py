@@ -156,6 +156,28 @@ def test_token_id_readout_uses_post_splice_positions():
     assert model.backbone.embedding.weight.grad[11].abs().sum() > 0
 
 
+def test_interleaved_explicit_text_labels_control_loss_and_gradients():
+    model = make_model(interleave=True)
+    model.eval()
+    model.backbone.dtype = torch.float32
+    model.backbone.config = SimpleNamespace(_attn_implementation="sdpa")
+    ids = torch.tensor([[2, 3, 4, 5, 6]])
+    labels = torch.tensor([[-100, -100, 4, -100, 6]])
+    logits, loss = model({"text": ids, "text_labels": labels}, labels=ids)
+    expected = torch.nn.functional.cross_entropy(logits[:, :-1].reshape(-1, 32), labels[:, 1:].reshape(-1))
+    torch.testing.assert_close(loss, expected)
+    logits.retain_grad()
+    loss.backward()
+    assert logits.grad[0].abs().sum(dim=-1).gt(0).tolist() == [False, True, False, True, False]
+
+
+def test_text_labels_rejected_on_non_interleaved_route():
+    model = make_model()
+    ids = torch.tensor([[2, 3]])
+    with pytest.raises(ValueError, match="text_labels currently require"):
+        model({"text": ids, "text_labels": ids}, labels=ids)
+
+
 def test_text_only_interleave_allows_absent_image():
     model = make_model(interleave=True)
     assert (
