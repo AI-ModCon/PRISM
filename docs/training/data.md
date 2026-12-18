@@ -278,10 +278,13 @@ truncate them alongside text. The model maps them through modality splicing;
 padding and modality markers must not be supervised. When present,
 `text_labels` takes precedence over legacy `_metadata` prompt/answer lengths.
 Sources are responsible for constructing the intended assistant-only mask;
-this interface does not itself format ChatML or build that mask.
-The omnimodal OLMo tokenizer registers ChatML delimiters as special tokens.
-Other tokenizers may merge text across a response/delimiter boundary, so a
-formatter must account for token boundaries rather than use character lengths.
+`src.data.chatml.encode_chatml` builds one unpadded training example from
+role/content messages. It supervises assistant content and the assistant
+`<|im_end|>` token, but not role headers, other turns, or separating newlines.
+It requires ChatML delimiters to be registered as single special tokens and
+rejects literal delimiter strings inside message content. It encodes headers
+and content separately to prevent token merges across the loss-mask boundary.
+The omnimodal OLMo tokenizer includes these delimiters; other tokenizers may not.
 
 ### Dataset Classes
 
