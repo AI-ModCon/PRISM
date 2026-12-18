@@ -27,6 +27,13 @@ def _collate_text_labels(batch, max_seq_length):
     return pad_sequence(labels, batch_first=True, padding_value=-100)
 
 
+def _validate_crystal_batch(batch):
+    if any("crystal" in sample for sample in batch) and not all(
+        "crystal" in sample for sample in batch
+    ):
+        raise ValueError("Every sample in a crystal batch needs a crystal tensor; use an empty tensor for no crystal")
+
+
 class MultimodalCollator:
     """
     Collate function for multimodal batches of dicts.
@@ -81,6 +88,7 @@ class MultimodalCollator:
         # batch[0] = {"image": tensor, "text": tensor, ...}
 
         collated = {}
+        _validate_crystal_batch(batch)
         text_labels = _collate_text_labels(batch, self.max_seq_length)
         if text_labels is not None:
             collated["text_labels"] = text_labels
@@ -209,6 +217,9 @@ class MultimodalCollator:
                     # Keep as list - let downstream code (batch_viz) handle tokenization
                     collated[k] = items
 
+            elif k == "crystal":
+                collated[k] = items
+
             elif (
                 k == "time_series"
                 and self.passthrough_time_series
@@ -330,6 +341,7 @@ class BucketedCollator:
         """
         if not batch:
             return {}
+        _validate_crystal_batch(batch)
 
         # Sort batch by text length if enabled
         if self.sort_within_batch and "text" in batch[0]:
@@ -432,6 +444,9 @@ class BucketedCollator:
                     )
                 else:
                     collated[k] = items
+
+            elif k == "crystal":
+                collated[k] = items
 
             elif isinstance(items[0], torch.Tensor):
                 shapes = [t.shape for t in items]

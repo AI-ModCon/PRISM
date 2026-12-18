@@ -44,8 +44,15 @@ features, truncates each structure to its configured `max_atoms`, and provides
 `_last_pad_mask` for the resulting padding. It is intended for the
 256-dimensional `node_features` from ALM's frozen
 `orb_v3_direct_20_omat` encoder. It does not load Orb, verify feature
-provenance, or generate embeddings from structures, and is not yet connected
-to the model or data pipeline.
+provenance, or generate embeddings from structures. An opt-in `crystal`
+modality connects cached features to an interleaved model and its projector;
+the data pipeline does not yet produce those features. Each sample supplies
+one `(N, 256)` tensor (or `(0, 256)` for no crystal). The collators keep
+these tensors ragged, and each nonempty tensor needs one adjacent
+`<crystal_start><crystal_end>` marker pair in the text. Valid atoms are
+spliced without padding; at most `max_crystal_atoms` (default 1792) are kept.
+Crystal projectors support per-token normalization modes only, so padding
+cannot affect normalization. Non-interleaved crystal input is not supported.
 
 ## Time series has three backends
 

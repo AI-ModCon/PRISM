@@ -38,6 +38,7 @@ from .decoders.conditioning import align_text_targets, compile_inputs
 from .decoders.types import DecoderCondition, DecoderResult
 from .hf_cache import load_cached_tokenizer
 from .modalities import Modality
+from .encoders.orb import CachedOrbV3Encoder, cached_orb_lengths
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +208,8 @@ class UnifiedTransformer(nn.Module):
     def __init__(self, config: ModelConfig):
         super().__init__()
         self.config = config
+        if Modality.CRYSTAL in config.modalities and not config.is_interleaved_qa:
+            raise ValueError("Crystal input currently requires interleaved QA mode")
         self.is_vla = config.is_vla
         self._backbone_load_error = None
 
@@ -488,7 +491,7 @@ class UnifiedTransformer(nn.Module):
         proj_num_layers = getattr(config, "projector_num_layers", 2)
 
         projector_overrides = getattr(config, "projector_overrides", None) or {}
-        supported_overrides = {"text", "time_series", "image", "dna"}
+        supported_overrides = {"text", "time_series", "image", "dna", "crystal"}
         invalid_overrides = set(projector_overrides) - supported_overrides
         if invalid_overrides:
             raise ValueError(f"Unsupported projector overrides: {sorted(invalid_overrides)}")
@@ -595,6 +598,14 @@ class UnifiedTransformer(nn.Module):
             self.projectors["graph"] = PerceiverResampler(
                 input_dim=config.d_graph, d_model=target_dim, num_latents=32, num_layers=2
             )
+
+        if Modality.CRYSTAL in config.modalities:
+            self.encoders["crystal"] = CachedOrbV3Encoder(config.max_crystal_atoms)
+            self.projectors["crystal"] = make_projector("crystal", 256)
+            if self.projectors["crystal"].norm_mode in (
+                "l2_sequence", "match_text_stats", "match_text_elemstats"
+            ):
+                raise ValueError("Crystal projectors require per-token normalization")
 
         # DNA (Nucleotide Transformer / Evo2)
         if Modality.DNA in config.modalities:
@@ -1025,12 +1036,34 @@ class UnifiedTransformer(nn.Module):
         slot_size[end_any] = 0
         slot_size[pad_mask] = 0  # Padding tokens don't occupy output slots
 
+        variable_lengths = {}
+        if "crystal" in embeddings_by_modality and "crystal" not in modalities:
+            crystal_lengths = cached_orb_lengths(
+                embeddings_by_modality["crystal"], (modality_pad_masks or {}).get("crystal")
+            )
+            if crystal_lengths.any():
+                raise ValueError("Crystal features require configured crystal marker tokens")
+        if "crystal" in modalities:
+            crystal_lengths = cached_orb_lengths(
+                embeddings_by_modality["crystal"], (modality_pad_masks or {}).get("crystal")
+            )
+            if crystal_lengths.device != input_ids.device:
+                raise ValueError("Crystal features and input_ids must be on the same device")
+            crystal_index = modalities.index("crystal")
+            crystal_markers = (start_modality_idx == crystal_index).sum(dim=1)
+            if not torch.equal(crystal_markers, (crystal_lengths > 0).long()):
+                raise ValueError("Each nonempty crystal needs exactly one marker pair, and empty rows need none")
+            variable_lengths["crystal"] = crystal_lengths
+
         for i, modality in enumerate(modalities):
             start_mask = start_modality_idx == i
             if start_mask.any():
-                encoder_key = _PARENT_MODALITY.get(modality, modality)
-                tokens_per = int(self.encoders[encoder_key].tokens_per_instance())
-                slot_size[start_mask] = tokens_per
+                if modality == "crystal":
+                    slot_size[start_mask] = variable_lengths[modality][torch.where(start_mask)[0]]
+                else:
+                    encoder_key = _PARENT_MODALITY.get(modality, modality)
+                    tokens_per = int(self.encoders[encoder_key].tokens_per_instance())
+                    slot_size[start_mask] = tokens_per
 
         # sanity checks
         for modality, (start_idx, end_idx) in (
@@ -1101,9 +1134,12 @@ class UnifiedTransformer(nn.Module):
                 self.encoders[_PARENT_MODALITY.get(modality, modality)].tokens_per_instance()
             )
             for modality in modalities
+            if modality != "crystal"
         }
         expected_tokens = {
-            modality: (start_modality_idx == i).sum(dim=-1) * tokens_per_instance[modality]
+            modality: variable_lengths[modality] if modality == "crystal" else (
+                (start_modality_idx == i).sum(dim=-1) * tokens_per_instance[modality]
+            )
             for i, modality in enumerate(modalities)
         }
 
@@ -1176,7 +1212,10 @@ class UnifiedTransformer(nn.Module):
                 if modality_index < 0:
                     continue
                 modality = modalities[modality_index]
-                tokens_per = tokens_per_instance[modality]
+                tokens_per = (
+                    int(variable_lengths[modality][b_idx])
+                    if modality == "crystal" else tokens_per_instance[modality]
+                )
                 # indices in the final_embedding tensor for copying to
                 start_out = int(new_token_positions[b_idx, pos].item())
                 end_out = start_out + tokens_per

@@ -275,7 +275,11 @@ class ModelConfig:
     # strings are coerced to Modality in __post_init__. Because
     # Modality(str, Enum), comparisons like `Modality.IMAGE in modalities`
     # work whether elements are enum members or plain strings.
-    modalities: list[Modality] = field(default_factory=lambda: list(ALL_MODALITIES))
+    modalities: list[Modality] = field(
+        default_factory=lambda: [m for m in ALL_MODALITIES if m is not Modality.CRYSTAL]
+    )
+    # ALM reserves 256 of its 2048 tokens for text.
+    max_crystal_atoms: int = 1792
 
     # Timeseries specific
     is_timeseries: bool = False

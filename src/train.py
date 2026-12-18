@@ -309,6 +309,7 @@ def build_model_config(cfg: DictConfig, rank: int = 0) -> ModelConfig:
         pose_dim=cfg.model.get("pose_dim", 15),
         action_dim=cfg.model.get("action_dim", 7),
         modalities=list(cfg.model.modalities),
+        max_crystal_atoms=cfg.model.get("max_crystal_atoms", 1792),
         is_interleaved_qa=cfg.model.get("is_interleaved_qa", False),
         mask_padded_modality_tokens=cfg.model.get("mask_padded_modality_tokens", False),
         # Merged-length guard (issue #123): bound the interleave-merged sequence
