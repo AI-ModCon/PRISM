@@ -279,9 +279,9 @@ padding and modality markers must not be supervised. When present,
 `text_labels` takes precedence over legacy `_metadata` prompt/answer lengths.
 Sources are responsible for constructing the intended assistant-only mask;
 this interface does not itself format ChatML or build that mask.
-The current OLMo tokenizer can merge text across a response/delimiter boundary
-when an entire ChatML string is tokenized at once; a formatter must account
-for those token boundaries rather than deriving labels from character lengths.
+The omnimodal OLMo tokenizer registers ChatML delimiters as special tokens.
+Other tokenizers may merge text across a response/delimiter boundary, so a
+formatter must account for token boundaries rather than use character lengths.
 
 ### Dataset Classes
 
