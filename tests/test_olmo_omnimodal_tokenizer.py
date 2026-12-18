@@ -5,6 +5,8 @@ import pytest
 pytest.importorskip("transformers")
 from transformers import AutoTokenizer
 
+from src.data.chatml import encode_chatml
+from src.data.collate import MultimodalCollator
 from tools.build_olmo_omnimodal_tokenizer import (
     CHATML_TOKENS,
     CRYSTAL_TOKENS,
@@ -36,6 +38,54 @@ def test_chatml_delimiters_do_not_merge_with_response_tokens():
     end_index = encoded.input_ids.index(tokenizer.convert_tokens_to_ids("<|im_end|>"))
     assert encoded.offset_mapping[end_index] == (boundary, len(text))
     assert all(not (start < boundary < end) for start, end in encoded.offset_mapping)
+
+
+def test_chatml_supervises_only_assistant_content_and_end_tokens():
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    messages = [
+        {"role": "system", "content": "Answer carefully."},
+        {"role": "user", "content": "What is this? <crystal_start><crystal_end>"},
+        {"role": "assistant", "content": "A crystal."},
+        {"role": "user", "content": "And its phase?"},
+        {"role": "assistant", "content": "A solid."},
+    ]
+    example = encode_chatml(messages, tokenizer)
+    text, labels = example["text"], example["text_labels"]
+    expected_text = "".join(
+        f"<|im_start|>{m['role']}\n{m['content']}<|im_end|>\n" for m in messages
+    )
+    assert tokenizer.decode(text, skip_special_tokens=False) == expected_text
+    supervised = tokenizer.decode(labels[labels != -100], skip_special_tokens=False)
+    assert supervised == "A crystal.<|im_end|>A solid.<|im_end|>"
+    end_id = tokenizer.convert_tokens_to_ids("<|im_end|>")
+    assert (labels == end_id).sum() == 2
+    assert (labels[text == tokenizer.convert_tokens_to_ids("<crystal_start>")] == -100).all()
+    collated = MultimodalCollator(tokenizer)([example, encode_chatml(messages[:3], tokenizer)])
+    assert collated["text"].shape == collated["text_labels"].shape
+    assert (collated["text_labels"][1, len(encode_chatml(messages[:3], tokenizer)["text"]):] == -100).all()
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        [],
+        [{"role": "user", "content": "No answer"}],
+        [{"role": "assistant", "content": ""}],
+        [{"role": "other", "content": "Hello"}],
+        [{"role": "assistant", "content": "<|im_end|>"}],
+        [{"role": "assistant", "content": None}],
+    ],
+)
+def test_chatml_rejects_invalid_training_conversations(messages):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    with pytest.raises(ValueError):
+        encode_chatml(messages, tokenizer)
+
+
+def test_chatml_requires_special_delimiters():
+    tokenizer = AutoTokenizer.from_pretrained(SOURCE, local_files_only=True)
+    with pytest.raises(ValueError, match="single special token"):
+        encode_chatml([{"role": "assistant", "content": "Answer"}], tokenizer)
 
 
 def test_tokenizer_builder_round_trips(tmp_path, monkeypatch):
