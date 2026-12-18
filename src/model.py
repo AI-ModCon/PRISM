@@ -1416,6 +1416,8 @@ class UnifiedTransformer(nn.Module):
     def _route_outputs(self, inputs, targets=None, requested_outputs=None,
                        output_specs=None, native_context=None, decoder_kwargs=None,
                        generate=False):
+        if "text_labels" in inputs:
+            raise ValueError("Structured decoding uses explicit targets, not text_labels")
         names = list(self.config.output_decoders if requested_outputs is None else requested_outputs)
         if not names or len(set(names)) != len(names):
             raise ValueError("requested_outputs must contain distinct decoder names")
@@ -1500,6 +1502,10 @@ class UnifiedTransformer(nn.Module):
         Returns:
             logits: (B, T_total, Vocab_Size) OR Loss object if labels provided to backbone
         """
+        if "text_labels" in inputs and (
+            self.is_vla or not self.config.is_interleaved_qa
+        ):
+            raise ValueError("text_labels currently require interleaved QA mode")
         if requested_outputs is not None:
             if labels is not None:
                 raise ValueError("Use explicit targets with requested_outputs, not legacy labels")
@@ -1523,8 +1529,6 @@ class UnifiedTransformer(nn.Module):
         position_ids = None
         full_labels = None
         is_interleaved_qa = bool(self.config.is_interleaved_qa)
-        if "text_labels" in inputs and not is_interleaved_qa:
-            raise ValueError("text_labels currently require interleaved QA mode")
 
         if is_interleaved_qa:
             text_embeddings = None

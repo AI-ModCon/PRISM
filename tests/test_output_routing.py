@@ -178,6 +178,13 @@ def test_text_labels_rejected_on_non_interleaved_route():
         model({"text": ids, "text_labels": ids}, labels=ids)
 
 
+def test_text_labels_rejected_by_structured_decoding():
+    model = make_model(interleave=True)
+    ids = torch.tensor([[2, 3]])
+    with pytest.raises(ValueError, match="explicit targets"):
+        model.forward_outputs({"text": ids, "text_labels": ids}, requested_outputs=["text"])
+
+
 def test_text_only_interleave_allows_absent_image():
     model = make_model(interleave=True)
     assert (
