@@ -126,6 +126,11 @@ order. Each ID must occur exactly once among valid text positions in every
 example. The IDs and returned `source_positions` refer to the merged sequence
 after modality splicing; modality embeddings and padding are not text tokens.
 This shared readout does not itself implement a crystal decoder.
+The optional `context_tokens: N` prepends the last `N` valid merged states
+before the first selected ID, including modality states. Short contexts are
+left-padded by repeating their first state (or the first selected state when
+there is no preceding context). Selected IDs must appear in configured order.
+The returned source positions include the repeated positions.
 
 Both decoders' `prepare_condition(condition)` methods accept the existing
 `DecoderCondition` and return a `DecoderContext`. Readout and bridge are separate
