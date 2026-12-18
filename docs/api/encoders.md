@@ -37,6 +37,16 @@ implements `forward(inputs) -> (B, T, output_dim)`. Two other members matter:
 
 All eight are re-exported from `src.encoders`.
 
+### Cached OrbV3 features (experimental)
+
+`src.encoders.orb.CachedOrbV3Encoder` batches already-computed per-atom
+features, truncates each structure to its configured `max_atoms`, and provides
+`_last_pad_mask` for the resulting padding. It is intended for the
+256-dimensional `node_features` from ALM's frozen
+`orb_v3_direct_20_omat` encoder. It does not load Orb, verify feature
+provenance, or generate embeddings from structures, and is not yet connected
+to the model or data pipeline.
+
 ## Time series has three backends
 
 `TimeSeriesEncoder` is the one encoder with a mode switch, selected by
