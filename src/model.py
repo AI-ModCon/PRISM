@@ -1380,12 +1380,20 @@ class UnifiedTransformer(nn.Module):
             inputs_embeds=x, attention_mask=mask, position_ids=position_ids,
             output_hidden_states=True, return_dict=True, use_cache=False,
         )
+        text_positions = text_positions.to(weight.device)
+        merged_token_ids = torch.full(mask.shape, -1, dtype=torch.long, device=weight.device)
+        valid_text = text_positions >= 0
+        batch_indices = torch.arange(mask.shape[0], device=weight.device)[:, None].expand_as(text_positions)
+        merged_token_ids[batch_indices[valid_text], text_positions[valid_text]] = (
+            inputs["text"].to(weight.device)[valid_text]
+        )
         condition = DecoderCondition(
             hidden_states=outputs.hidden_states[-1], attention_mask=mask,
             modality_spans=spans,
             provenance={"backbone": self.config.llm_backbone_id, "fusion": "interleave" if self.config.is_interleaved_qa else "prefix"},
+            token_ids=merged_token_ids,
         )
-        return condition, outputs.logits, text_positions.to(weight.device), x
+        return condition, outputs.logits, text_positions, x
 
     def _route_outputs(self, inputs, targets=None, requested_outputs=None,
                        output_specs=None, native_context=None, decoder_kwargs=None,
@@ -1431,6 +1439,7 @@ class UnifiedTransformer(nn.Module):
                     native_context=dict((native_context or {}).get(name, {})),
                     output_spec=dict((output_specs or {}).get(name, {})),
                     provenance=condition.provenance,
+                    token_ids=condition.token_ids,
                 )
                 if generate:
                     result.predictions[name] = self.decoders[name].generate_condition(decoder_condition, **kwargs)
