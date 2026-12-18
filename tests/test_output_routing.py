@@ -145,6 +145,13 @@ def test_token_id_readout_uses_post_splice_positions():
         condition.hidden_states, condition.attention_mask, token_ids=condition.token_ids,
     ))
     assert result.source_positions.tolist() == [[3, 4], [0, 2]]
+    with_context = build_readout(
+        {"positions": "token_ids", "token_ids": [11, 12], "context_tokens": 2}, d_model=4,
+    )
+    context_result = with_context(BackboneFeatures(
+        condition.hidden_states, condition.attention_mask, token_ids=condition.token_ids,
+    ))
+    assert context_result.source_positions.tolist() == [[1, 2, 3, 4], [0, 0, 0, 2]]
     result.tokens.sum().backward()
     assert model.backbone.embedding.weight.grad[11].abs().sum() > 0
 
