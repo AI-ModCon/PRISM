@@ -14,6 +14,7 @@ from src.decoders import (
 )
 from src.decoders.base import OutputDecoder
 from src.decoders.types import masked_pool
+from src.connectors import BackboneFeatures, build_readout
 from src.model import UnifiedTransformer
 from torch import nn
 
@@ -127,6 +128,25 @@ def test_prompt_interleaving_without_qa_metadata():
     assert mask.sum() == 7
     assert x[0, 1:3, 0].tolist() == [1, 1]
     assert x[0, 4:6, 0].tolist() == [9, 9]
+
+
+def test_token_id_readout_uses_post_splice_positions():
+    model = make_model(interleave=True)
+    inputs = {
+        "text": torch.tensor([[2, 30, 31, 11, 12, 0], [11, 2, 12, 0, 0, 0]]),
+        "image": torch.ones(2, 1, 3, 2, 2),
+        "image_mask": torch.tensor([[1], [0]]),
+    }
+    model.forward_outputs(inputs, requested_outputs=["image"])
+    condition = model.decoders["image"].conditions[-1]
+    assert condition.token_ids.tolist() == [[2, -1, -1, 11, 12], [11, 2, 12, -1, -1]]
+    readout = build_readout({"positions": "token_ids", "token_ids": [11, 12]}, d_model=4)
+    result = readout(BackboneFeatures(
+        condition.hidden_states, condition.attention_mask, token_ids=condition.token_ids,
+    ))
+    assert result.source_positions.tolist() == [[3, 4], [0, 2]]
+    result.tokens.sum().backward()
+    assert model.backbone.embedding.weight.grad[11].abs().sum() > 0
 
 
 def test_text_only_interleave_allows_absent_image():
