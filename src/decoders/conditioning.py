@@ -3,6 +3,8 @@
 import torch
 from torch.nn.utils.rnn import pad_sequence
 
+from ..encoders.orb import cached_orb_lengths
+
 
 def compile_inputs(model, inputs, embeddings):
     """Return padded embeddings, validity, spans, and original text positions.
@@ -41,7 +43,15 @@ def compile_inputs(model, inputs, embeddings):
         if embedding.ndim != 3 or embedding.shape[0] != batch:
             raise ValueError(f"Invalid {name} embedding batch")
         # Multiple source images remain individually addressable and ordered.
-        if name == "image" and inputs[name].ndim == 5:
+        if name == "crystal":
+            counts = cached_orb_lengths(
+                embedding, getattr(model, "_modality_pad_masks", {}).get(name)
+            )
+            chunks[name] = [
+                [embedding[b, :int(count)]] if count else []
+                for b, count in enumerate(counts)
+            ]
+        elif name == "image" and inputs[name].ndim == 5:
             count = inputs[name].shape[1]
             valid = inputs.get(
                 "image_mask", torch.ones(batch, count, device=text.device, dtype=torch.bool)

@@ -8,6 +8,21 @@ from torch.nn.utils.rnn import pad_sequence
 from .base import ModalityEncoder
 
 
+def cached_orb_lengths(features: torch.Tensor, pad_mask: torch.Tensor | None) -> torch.Tensor:
+    """Validate a right-padded feature batch and return per-row atom counts."""
+    if (
+        features.ndim != 3
+        or pad_mask is None
+        or pad_mask.shape != features.shape[:2]
+        or pad_mask.dtype != torch.bool
+        or pad_mask.device != features.device
+    ):
+        raise ValueError("Crystal features require a matching boolean padding mask")
+    if (pad_mask[:, :-1] & ~pad_mask[:, 1:]).any():
+        raise ValueError("Crystal feature padding must be right-aligned")
+    return (~pad_mask).sum(dim=1)
+
+
 class CachedOrbV3Encoder(ModalityEncoder):
     """Pad cached 256-dimensional OrbV3 node features for one crystal per row."""
 
@@ -42,8 +57,6 @@ class CachedOrbV3Encoder(ModalityEncoder):
                 raise ValueError("Cached OrbV3 input contains non-finite features")
             rows.append(value)
         lengths = torch.tensor([len(row) for row in rows], device=rows[0].device)
-        if not lengths.any():
-            raise ValueError("A crystal batch must contain at least one atom")
         features = pad_sequence(rows, batch_first=True)
         self._last_pad_mask = torch.arange(features.shape[1], device=features.device)[None, :] >= lengths[:, None]
         return features
