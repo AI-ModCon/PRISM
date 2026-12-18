@@ -434,6 +434,22 @@
       "rstrip": false,
       "single_word": false,
       "special": true
+    },
+    "50306": {
+      "content": "<|im_start|>",
+      "lstrip": false,
+      "normalized": false,
+      "rstrip": false,
+      "single_word": false,
+      "special": true
+    },
+    "50307": {
+      "content": "<|im_end|>",
+      "lstrip": false,
+      "normalized": false,
+      "rstrip": false,
+      "single_word": false,
+      "special": true
     }
   },
   "additional_special_tokens": [
@@ -462,7 +478,9 @@
     "[atoms_4]",
     "[atoms_5]",
     "[atoms_6]",
-    "[atoms_7]"
+    "[atoms_7]",
+    "<|im_start|>",
+    "<|im_end|>"
   ],
   "bos_token": null,
   "clean_up_tokenization_spaces": true,
