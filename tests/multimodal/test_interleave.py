@@ -113,6 +113,52 @@ def test_merge_interleave_two_modalities():
     assert ignore_count == (2 * 11)  # 2 x max_len
 
 
+def test_explicit_text_labels_follow_tokens_through_modality_splicing(monkeypatch):
+    model = _build_model_with_ts_config(tokens_per_instance=4)
+    monkeypatch.setattr(model, "_resolve_pad_id", lambda: 0)
+    ids = torch.tensor([[2, 3, 32000, 32001, 4, 5, 6, 0], [7, 8, 9, 0, 0, 0, 0, 0]])
+    text_labels = torch.tensor([[-100, 3, -100, -100, 4, -100, 6, -100], [-100, 8, 9, -100, -100, -100, -100, -100]])
+    text = torch.randn(2, 8, 3)
+    series = torch.randn(2, 4, 3)
+    _, mask, _, labels = model._merge_text_input_ids_with_modality_embeds(
+        ids, text, [("text", text), ("time_series", series)], None,
+        pad_id=0, text_labels=text_labels,
+    )
+    assert labels.tolist() == [
+        [-100, 3, -100, -100, -100, -100, 4, -100, 6],
+        [-100, 8, 9, -100, -100, -100, -100, -100, -100],
+    ]
+    assert mask.sum(dim=1).tolist() == [9, 3]
+    model.config.is_interleaved_qa = True
+    _, _, _, routed = model._forward_interleave_qa(
+        {"text": ids, "text_labels": text_labels, "_metadata": ["8 0", "8 0"]},
+        [("text", text), ("time_series", series)],
+    )
+    assert torch.equal(routed, labels)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        torch.tensor([[-100, 32000, -100, -100]]),
+        torch.tensor([[-100, -100, -100, 0]]),
+        torch.tensor([[8, -100, -100, -100]]),
+        torch.tensor([[-100, -100]], dtype=torch.long),
+        torch.tensor([[-100, -100, -100, -100]], dtype=torch.float),
+        [[-100, -100, -100, -100]],
+    ],
+)
+def test_explicit_text_labels_reject_invalid_targets(labels):
+    model = _build_model_with_ts_config(tokens_per_instance=2)
+    ids = torch.tensor([[7, 32000, 32001, 0]])
+    text, series = torch.randn(1, 4, 3), torch.randn(1, 2, 3)
+    with pytest.raises(ValueError, match="text_labels"):
+        model._merge_text_input_ids_with_modality_embeds(
+            ids, text, [("text", text), ("time_series", series)], None,
+            pad_id=0, text_labels=labels,
+        )
+
+
 @pytest.mark.parametrize("marker", [None, 32000, 32001])
 def test_missing_modality_embeddings_only_fail_for_present_markers(marker):
     model = _build_model_with_ts_config()

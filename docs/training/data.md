@@ -271,6 +271,18 @@ assistant: <points coords="1 1 452 321;1 2 485 350">the red car</points>
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
+For interleaved QA, a data source may supply `text_labels` alongside `text`:
+an int64 vector of the same length containing the input token ID at supervised
+positions and `-100` elsewhere. Both collators pad labels with `-100` and
+truncate them alongside text. The model maps them through modality splicing;
+padding and modality markers must not be supervised. When present,
+`text_labels` takes precedence over legacy `_metadata` prompt/answer lengths.
+Sources are responsible for constructing the intended assistant-only mask;
+this interface does not itself format ChatML or build that mask.
+The current OLMo tokenizer can merge text across a response/delimiter boundary
+when an entire ChatML string is tokenized at once; a formatter must account
+for those token boundaries rather than deriving labels from character lengths.
+
 ### Dataset Classes
 
 | Class | Purpose | Use Case |

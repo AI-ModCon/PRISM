@@ -25,13 +25,38 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.data.collate import MultimodalCollator
+from src.data.collate import BucketedCollator, MultimodalCollator
 
 pytestmark = [pytest.mark.unit, pytest.mark.multimodal]
 
 
 class _FakeTokenizer:
     pad_token_id = 0
+
+
+@pytest.mark.parametrize("collator_class", [MultimodalCollator, BucketedCollator])
+def test_collator_pads_and_truncates_explicit_text_labels(collator_class):
+    collator = collator_class(_FakeTokenizer(), max_seq_length=3)
+    samples = [
+        {"text": torch.tensor([1, 2]), "text_labels": torch.tensor([-100, 2])},
+        {"text": torch.tensor([3, 4, 5, 6]), "text_labels": torch.tensor([-100, 4, -100, 6])},
+    ]
+    out = collator(samples)
+    pairs = sorted(zip(out["text"].tolist(), out["text_labels"].tolist()))
+    assert pairs == [([1, 2, 0], [-100, 2, -100]), ([3, 4, 5], [-100, 4, -100])]
+    assert samples[1]["text"].shape == samples[1]["text_labels"].shape == (4,)
+
+
+@pytest.mark.parametrize("collator_class", [MultimodalCollator, BucketedCollator])
+def test_collator_rejects_missing_or_misaligned_text_labels(collator_class):
+    collator = collator_class(_FakeTokenizer())
+    with pytest.raises(ValueError, match="text_labels"):
+        collator([
+            {"text": torch.tensor([1])},
+            {"text": torch.tensor([1]), "text_labels": torch.tensor([1])},
+        ])
+    with pytest.raises(ValueError, match="text_labels"):
+        collator([{"text": torch.tensor([1, 2]), "text_labels": torch.tensor([1])}])
 
 
 def _text_batch(lengths):
