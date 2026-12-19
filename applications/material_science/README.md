@@ -11,27 +11,26 @@ Install `pyarrow`, `ijson`, and `openpyxl` in the Python environment
 (`python -m pip install pyarrow ijson openpyxl`), then run:
 
 ```bash
-python applications/materials/convert_alm_to_webdataset.py \
+python applications/material_science/convert_alm_to_webdataset.py \
   --data-root /path/to/data --output /path/to/output \
   --family generation --samples-per-shard 10000
-python applications/materials/convert_alm_to_webdataset.py \
+python applications/material_science/convert_alm_to_webdataset.py \
   --data-root /path/to/data --output /path/to/output \
-  --family understanding --samples-per-shard 10000 --allow-incomplete
+  --family understanding --samples-per-shard 10000
 ```
 
-Omit `--allow-incomplete` to require all 30 LLM4Mat CSVs. No other source
-inputs are optional. A bucket is published only after it finishes; an
+All inputs for the selected family are required, including all 30 LLM4Mat
+CSVs for understanding. Missing inputs are reported before conversion starts.
+A bucket is published only after it finishes; an
 interrupted bucket remains at `<bucket>.incomplete`. Existing outputs are
-never overwritten. To incorporate subsequently downloaded files, run into a
-new output directory.
+never overwritten.
 
 Each `<family>/<bucket>/<split>/shard-*.tar` contains `<key>.json` files with
 `source` (relative to the data root), `source_index` (zero-based), and
 `record` (the source row). Non-finite Parquet values become JSON `null`; CSV
 fields remain strings. MaScQA records are the upstream question/scoresheet
-join, and their indices refer to the joined rows. The per-bucket `manifest.json` lists sample counts,
-source files, shards, missing LLM4Mat inputs and whether source inputs are
-complete. `training_ready` is always false.
+join, and their indices refer to the joined rows. The per-bucket `manifest.json`
+lists sample counts, source files, and shards. `training_ready` is always false.
 
 CAMEL ZIP archives are preferred when present; `source` then identifies an
 archive member as `relative/archive.zip!member.json`. If an archive is absent,

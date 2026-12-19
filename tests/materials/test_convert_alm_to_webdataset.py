@@ -14,7 +14,7 @@ try:
 except ModuleNotFoundError as exc:
     raise SkipTest(f"ALM conversion dependency not installed: {exc.name}") from exc
 
-from applications.materials import convert_alm_to_webdataset as convert
+from applications.material_science import convert_alm_to_webdataset as convert
 
 
 def read_split(bucket, split):
@@ -62,7 +62,7 @@ class ConversionTest(TestCase):
             with patch.object(convert, "GENERATION", {"app": "alm_bench/app.parquet"}):
                 convert.convert_generation(self.root, self.out, 1)
 
-    def test_structure_sources_mark_missing_and_leave_narratives_unsplit(self):
+    def test_structure_sources_require_all_splits_and_leave_narratives_unsplit(self):
         path = self.root / "LLM4Mat-Bench/data/mp/train.csv"
         path.parent.mkdir(parents=True)
         with path.open("w", newline="") as f:
@@ -73,16 +73,71 @@ class ConversionTest(TestCase):
             {"atoms": {"elements": ["H"]}, "gpt_text": "text"},
         ])
         with patch.object(convert, "LLM4MAT", ("mp",)), patch.object(convert, "NARRATIVES", ("mp",)):
-            with self.assertRaises(FileNotFoundError):
-                convert.convert_structure_sources(self.root, self.out, 10, False)
-            convert.convert_structure_sources(self.root, self.out, 10, True)
+            with self.assertRaisesRegex(FileNotFoundError, "mp/validation.csv"):
+                convert.convert_structure_sources(self.root, self.out, 10)
+            self.assertFalse(self.out.exists())
+            for split in ("validation", "test"):
+                (path.parent / f"{split}.csv").write_text("description,cif_structure\n")
+            convert.convert_structure_sources(self.root, self.out, 10)
         for name in ("describe", "property_apps"):
             manifest, train = read_split(self.out / "understanding" / name, "train")
             _, unspecified = read_split(self.out / "understanding" / name, "unspecified")
-            self.assertEqual(len(manifest["missing_inputs"]), 2)
-            self.assertFalse(manifest["complete"])
+            self.assertEqual(manifest["missing_inputs"], [])
+            self.assertTrue(manifest["complete"])
             self.assertEqual(train[0]["record"]["cif_structure"], "cell")
             self.assertEqual(unspecified[0]["record"]["atoms"]["elements"], ["H"])
+
+    def test_main_checks_all_family_inputs_before_converting(self):
+        for family in ("generation", "understanding"):
+            with self.subTest(family=family), \
+                    patch("sys.argv", ["convert", "--data-root", str(self.root),
+                                       "--output", str(self.out), "--family", family]), \
+                    patch.object(convert, "convert_generation") as generation, \
+                    patch.object(convert, "convert_structure_sources") as structure:
+                with self.assertRaisesRegex(FileNotFoundError, "Missing required inputs"):
+                    convert.main()
+                generation.assert_not_called()
+                structure.assert_not_called()
+                self.assertFalse(self.out.exists())
+
+    def test_incomplete_option_is_rejected(self):
+        with patch("sys.argv", ["convert", "--data-root", str(self.root),
+                                "--output", str(self.out), "--family", "understanding",
+                                "--allow-incomplete"]):
+            with self.assertRaises(SystemExit) as exc:
+                convert.main()
+        self.assertEqual(exc.exception.code, 2)
+        self.assertFalse(self.out.exists())
+
+    def test_preflight_accepts_complete_inputs_and_camel_alternatives(self):
+        paths = [
+            "ALM-Bench/alm_bench/app.parquet",
+            "ALM-Bench/alm_bench/eval/app.parquet",
+            "LLM4Mat-Bench/data/mp/train.csv",
+            "LLM4Mat-Bench/data/mp/validation.csv",
+            "LLM4Mat-Bench/data/mp/test.csv",
+            "GPT-Narratives-for-Materials/mp_gpt_narratives.parquet",
+            "jarvis/arXivdataset.json",
+            "MaScQA/mascqa-eval.json",
+            "MaScQA/scoresheets/all_questions.xlsx",
+            "camel-ai/chemistry.zip",
+            "camel-ai/physics/example.json",
+        ]
+        for rel in paths:
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        with patch.object(convert, "GENERATION", {"app": "alm_bench/app.parquet"}), \
+                patch.object(convert, "LLM4MAT", ("mp",)), \
+                patch.object(convert, "NARRATIVES", ("mp",)):
+            convert.validate_inputs(self.root, "generation")
+            convert.validate_inputs(self.root, "understanding")
+            (self.root / paths[1]).unlink()
+            with self.assertRaisesRegex(FileNotFoundError, "eval/app.parquet"):
+                convert.validate_inputs(self.root, "generation")
+            (self.root / paths[-1]).unlink()
+            with self.assertRaisesRegex(FileNotFoundError, "camel-ai/physics"):
+                convert.validate_inputs(self.root, "understanding")
 
     def test_mascqa_uses_topic_stratified_split_and_answers(self):
         root = self.root / "MaScQA"

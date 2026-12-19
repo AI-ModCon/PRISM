@@ -1,8 +1,8 @@
 # Generic PRISM deps. For Aurora, the canonical install is
 # `tools/setup_deepspeed_env.sh` + `requirements/deepspeed.txt` — the
-# Aurora frameworks module supplies an XPU-patched torch; optional PyG
-# extensions do not provide XPU kernels. Some builds also fail to load
-# (undefined symbol: __kmpc_fork_call). Use this file
+# Aurora frameworks module supplies an XPU-patched torch and `pyg_lib` /
+# `torch_scatter` / `torch_sparse` / `torch_cluster` C++ wheels do not
+# build against it (undefined symbol: __kmpc_fork_call). Use this file
 # for non-Aurora development (CUDA workstations, Perlmutter, CI).
 torch>=2.0.0
 torchvision
@@ -23,10 +23,8 @@ tqdm
 pytest
 torch_geometric>=2.7,<3.0
 # Optional PyG C++ extensions — uncomment only on platforms with matching wheels.
-# Aurora cannot run these extensions on XPU; GraphEncoder only needs
-# `torch_geometric.nn.GATConv`, which works without them. The experimental
-# MatterGen XPU workaround uses CPU-only scatter/sparse wheels in an isolated
-# environment for graph construction, not XPU kernels.
+# Aurora cannot use these; GraphEncoder only needs `torch_geometric.nn.GATConv`
+# which works without them.
 # pyg_lib
 # torch_scatter
 # torch_sparse
