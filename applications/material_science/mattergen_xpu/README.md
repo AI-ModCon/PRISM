@@ -70,10 +70,10 @@ for gradients.
 The CPU comparison emitted an `aten::layer_norm` autograd registration warning
 from the Aurora stack; the single comparison does not rule out other errors.
 
-The smoke uses random model weights, a deliberately nonzero bridge projection,
-and IPA mode C to test connectivity. It does **not** load a CSP checkpoint,
-run an LLM, validate training convergence, generation, multi-device behavior
-or performance. The upstream default zero producer projection plus IPA mode
+By default the smoke uses random model weights, a deliberately nonzero bridge
+projection, and IPA mode C to test connectivity. It does **not** run an LLM
+or validate training convergence, generation, multi-device behavior or
+performance. The upstream default zero producer projection plus IPA mode
 A produced zero producer, mixin and input gradients in the two-block CSP
 test. Run the smoke with `--upstream-init` to reproduce its deliberate failure.
 With the zero producer projection and IPA mode C (`IPA_C_SCALE=0.001`),
@@ -86,3 +86,36 @@ This does not establish an effective training policy or mixed-precision
 stability.
 With a single interaction block and position/cell loss only, post-block IPA
 does not reach those losses, so the small smoke uses two blocks.
+
+## Released CSP backbone
+
+The published ALM Edit CSP backbone at Hugging Face model revision
+`2400b987372f50c2d61c3cc88a48cadda4e622b7` was also tested on job `9234805`.
+Its `last.ckpt` SHA-256 is
+`cfd81a894a7c0158bfe214d0edc0c82258be70c2642b587920ac525b77d89fe8`.
+The checkpoint contains the CSP backbone, **not** the trained ALM Edit bridge;
+the smoke adds a new randomly initialized bridge with OLMo-sized input.
+All 281 checkpoint tensors loaded; only the 80 new adapter tensors and buffers
+were missing. The config still uses the smoke's 12-neighbor and 3-cell-image
+limits instead of the checkpoint's 50 and 5.
+
+On one staged eight-atom CSP example, float32 CPU and XPU loss differed by
+approximately `3.1e-6`, and the maximum conditioning gradients were both
+approximately `1.37e-5`, with the nonzero smoke bridge and IPA mode C at 0.1.
+The CPU layer-norm autograd warning still occurred. With a zero producer
+projection and IPA mode C at 0.001, the initial conditioning gradient was zero,
+and its maximum after one update was approximately `8.34e-12`. These are
+single-example connectivity checks, not a training initialization decision.
+
+To repeat with the released config and checkpoint in their original directory
+layout:
+
+```bash
+"$PYTHON" "$PRISM/applications/material_science/mattergen_xpu/csp_smoke.py" \
+  --full-size --compare-cpu --checkpoint-dir "$CSP_DIR" \
+  --checkpoint-sha256 cfd81a894a7c0158bfe214d0edc0c82258be70c2642b587920ac525b77d89fe8 \
+  /flare/ModCon/pemami/data/webdataset/alm-complete/generation/csp/train/shard-000000.tar
+```
+
+The trained ALM bridge, OLMo-to-MatterGen path, generation, mixed precision,
+and distributed training remain unvalidated.
