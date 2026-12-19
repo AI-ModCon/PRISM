@@ -5,7 +5,6 @@ import io
 import json
 import mmap
 import tarfile
-from itertools import zip_longest
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +22,8 @@ def iter_cached_shard(source, cache_dir, *, structure_field, checkpoint_sha256):
     The expected input field is mandatory so Edit targets cannot accidentally be
     used as input structures. Source and feature members must have matching
     ordered keys, and both files must match the completed cache manifest.
+    Source records listed in the manifest's ``excluded`` entries have no
+    features and are skipped; every listed key must occur in the source.
     """
     source, cache_dir = Path(source), Path(cache_dir)
     if structure_field not in ("atoms", "cif_structure", "input_atoms_struct"):
@@ -49,6 +50,15 @@ def iter_cached_shard(source, cache_dir, *, structure_field, checkpoint_sha256):
         or manifest["atoms"] < 1
     ):
         raise ValueError("Invalid or incompatible OrbV3 cache manifest")
+    entries = manifest.get("excluded", [])
+    if not isinstance(entries, list) or any(
+        not isinstance(e, dict) or not isinstance(e.get("key"), str) or not e["key"].isdecimal()
+        or not isinstance(e.get("reason"), str) for e in entries
+    ):
+        raise ValueError("Invalid excluded entries in OrbV3 cache manifest")
+    excluded = {e["key"] for e in entries}
+    if len(excluded) != len(entries):
+        raise ValueError("Duplicate excluded keys in OrbV3 cache manifest")
     features_path = cache_dir / "features.tar"
     if _sha256(source) != manifest.get("source_sha256"):
         raise ValueError("ALM source shard hash mismatch")
@@ -57,21 +67,28 @@ def iter_cached_shard(source, cache_dir, *, structure_field, checkpoint_sha256):
 
     count = atoms_count = 0
     seen = set()
+    skipped = set()
     with tarfile.open(source, "r") as source_tar, tarfile.open(features_path, "r") as feature_tar:
-        for source_member, feature_member in zip_longest(source_tar, feature_tar):
-            if source_member is None or feature_member is None:
-                raise ValueError("ALM source and feature shard lengths differ")
-            if (
-                not source_member.isfile()
-                or not feature_member.isfile()
-                or not source_member.name.endswith(".json")
-                or not feature_member.name.endswith(".npy")
-            ):
+        features = iter(feature_tar)
+        for source_member in source_tar:
+            if not source_member.isfile() or not source_member.name.endswith(".json"):
                 raise ValueError("Unexpected ALM source or feature shard member")
             key = source_member.name[:-5]
-            if not key.isdecimal() or key in seen or feature_member.name != key + ".npy":
+            if not key.isdecimal() or key in seen:
                 raise ValueError("ALM source and feature keys differ or are duplicated")
             seen.add(key)
+            if key in excluded:
+                skipped.add(key)
+                continue
+            feature_member = next(features, None)
+            if feature_member is None:
+                raise ValueError("ALM source and feature shard lengths differ")
+            if (
+                not feature_member.isfile()
+                or not feature_member.name.endswith(".npy")
+                or feature_member.name != key + ".npy"
+            ):
+                raise ValueError("ALM source and feature keys differ or are duplicated")
             sample = json.load(source_tar.extractfile(source_member))
             if not isinstance(sample, dict) or not isinstance(sample.get("record"), dict):
                 raise ValueError(f"Invalid ALM source sample {key}")
@@ -97,5 +114,9 @@ def iter_cached_shard(source, cache_dir, *, structure_field, checkpoint_sha256):
             count += 1
             atoms_count += len(array)
             yield key, sample, torch.from_numpy(array)
+        if next(features, None) is not None:
+            raise ValueError("ALM source and feature shard lengths differ")
+    if skipped != excluded:
+        raise ValueError("OrbV3 cache excludes keys absent from the source shard")
     if count != manifest["samples"] or atoms_count != manifest["atoms"]:
         raise ValueError("ALM cache manifest counts do not match shard contents")

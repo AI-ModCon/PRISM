@@ -109,6 +109,32 @@ def test_invalid_encoder_output_never_publishes_cache(tmp_path):
     assert not output.exists()
 
 
+class CarbonFailsEncoder(FixtureEncoder):
+    def encode(self, structures):
+        if any("C" in atoms.get_chemical_symbols() for atoms in structures):
+            raise cache.NonFiniteFeatures("fixture")
+        return super().encode(structures)
+
+
+def test_nonfinite_structures_are_excluded_only_when_requested(tmp_path):
+    source, output = tmp_path / "input.tar", tmp_path / "cache"
+    carbon = {**STRUCTURE, "elements": ["C", "O"]}
+    write_shard(source, [("000", {"atoms": STRUCTURE}), ("001", {"atoms": carbon}), ("002", {"atoms": STRUCTURE})])
+    with pytest.raises(cache.NonFiniteFeatures):
+        cache.cache_shard(source, tmp_path / "strict", "atoms", CarbonFailsEncoder(), 2, "a" * 64)
+    cache.cache_shard(source, output, "atoms", CarbonFailsEncoder(), 2, "a" * 64, exclude_nonfinite=True)
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["excluded"] == [{"key": "001", "reason": "nonfinite_orb_features"}]
+    assert (manifest["samples"], manifest["atoms"]) == (2, 4)
+    rows = iter_cached_shard(source, output, structure_field="atoms", checkpoint_sha256="a" * 64)
+    assert [row[0] for row in rows] == ["000", "002"]
+
+    manifest["excluded"].append({"key": "999", "reason": "absent"})
+    (output / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="absent from the source"):
+        list(iter_cached_shard(source, output, structure_field="atoms", checkpoint_sha256="a" * 64))
+
+
 @pytest.mark.parametrize("device,expected_load", [("cpu", "cpu"), ("xpu:0", "cpu")])
 def test_encoder_initializes_xpu_through_cpu(monkeypatch, tmp_path, device, expected_load):
     pretrained = pytest.importorskip("orb_models.forcefield.pretrained")

@@ -18,6 +18,10 @@ ORB_VERSION = "0.5.5"
 CHECKPOINT_SHA256 = "5b8dcf334f0bd47a9a84b62f07cee1f819e2293cb665fe423213b23b5f9c3c49"
 
 
+class NonFiniteFeatures(ValueError):
+    """Orb produced non-finite features, e.g. for overlapping atoms."""
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with path.open("rb") as f:
@@ -87,13 +91,20 @@ class OrbEncoder:
         if lengths != [len(atoms) for atoms in structures]:
             raise ValueError("Orb graph atom counts differ from the input structures")
         features = self.model.model(graph)["node_features"].detach().to("cpu")
-        if features.shape != (sum(lengths), 256) or not torch.isfinite(features).all():
+        if features.shape != (sum(lengths), 256):
             raise ValueError("Orb returned invalid node features")
+        if not torch.isfinite(features).all():
+            raise NonFiniteFeatures("Orb returned non-finite node features")
         return [part.numpy().astype(np.float32, copy=False) for part in features.split(lengths)]
 
 
-def cache_shard(source, destination, field, encoder, batch_size, checkpoint_hash):
-    """Write keyed .npy features and a manifest, publishing only a complete cache."""
+def cache_shard(source, destination, field, encoder, batch_size, checkpoint_hash, *, exclude_nonfinite=False):
+    """Write keyed .npy features and a manifest, publishing only a complete cache.
+
+    With ``exclude_nonfinite``, structures whose features are non-finite are
+    omitted and listed in the manifest's ``excluded`` entries; otherwise the
+    whole shard fails.
+    """
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
     source = Path(source)
@@ -106,16 +117,30 @@ def cache_shard(source, destination, field, encoder, batch_size, checkpoint_hash
     names = set()
     atoms_count = 0
     pending = []
+    excluded = []
 
     with tarfile.open(source, "r") as input_tar, tarfile.open(incomplete / "features.tar", "w") as output_tar:
         def flush():
             nonlocal atoms_count
             if not pending:
                 return
-            features = encoder.encode([atoms for _, atoms in pending])
+            try:
+                features = encoder.encode([atoms for _, atoms in pending])
+            except NonFiniteFeatures:
+                if not exclude_nonfinite:
+                    raise
+                features = []
+                for key, atoms in pending:
+                    try:
+                        features.extend(encoder.encode([atoms]))
+                    except NonFiniteFeatures:
+                        features.append(None)
+                        excluded.append({"key": key, "reason": "nonfinite_orb_features"})
             if len(features) != len(pending):
                 raise ValueError("Encoder returned the wrong number of structures")
             for (key, atoms), array in zip(pending, features):
+                if array is None:
+                    continue
                 array = np.asarray(array)
                 if array.shape != (len(atoms), 256) or array.dtype != np.float32 or not np.isfinite(array).all():
                     raise ValueError(f"Invalid features for {key}")
@@ -166,7 +191,8 @@ def cache_shard(source, destination, field, encoder, batch_size, checkpoint_hash
         "compiled": False,
         "feature_dtype": "float32",
         "feature_width": 256,
-        "samples": len(names),
+        "samples": len(names) - len(excluded),
+        "excluded": excluded,
         "atoms": atoms_count,
         "features_sha256": sha256(incomplete / "features.tar"),
     }
@@ -184,9 +210,16 @@ def main():
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument(
+        "--exclude-nonfinite", action="store_true",
+        help="Omit structures with non-finite features and list them in the manifest",
+    )
     args = parser.parse_args()
     encoder = OrbEncoder(args.checkpoint, args.device)
-    cache_shard(args.source, args.output, args.field, encoder, args.batch_size, CHECKPOINT_SHA256)
+    cache_shard(
+        args.source, args.output, args.field, encoder, args.batch_size, CHECKPOINT_SHA256,
+        exclude_nonfinite=args.exclude_nonfinite,
+    )
 
 
 if __name__ == "__main__":
