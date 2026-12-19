@@ -73,9 +73,15 @@ python applications/material_science/cache_orbv3_shard.py \
   --checkpoint /path/to/orb-v3-direct-20-omat-20250404.ckpt --device cpu
 ```
 
-CPU inference has been checked against direct OrbV3 inference; XPU inference has
-not yet been validated. Features are generated for the complete structure and
-the model-side atom cap is applied afterward, as in ALM's offline cache path.
+CPU inference has been checked against direct OrbV3 inference. On Aurora XPU,
+the tool loads the checkpoint on CPU and builds neighbor graphs on CPU before
+moving the graphs and model to XPU; this avoids Orb 0.5.5's CUDA-only device
+initialization and preserves the CPU neighbor selection when distances tie.
+For three staged Edit structures, XPU output matched CPU output within
+`rtol=2e-4, atol=2e-4` (largest absolute difference `4.9e-5`); this is not a
+full-dataset or performance validation. The manifest records both model and
+graph devices. Features are generated for the complete structure and the
+model-side atom cap is applied afterward, as in ALM's offline cache path.
 
 ## Time series has three backends
 

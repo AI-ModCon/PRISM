@@ -59,11 +59,15 @@ class OrbEncoder:
             raise ValueError(f"Expected orb-models=={ORB_VERSION}")
         if sha256(checkpoint) != CHECKPOINT_SHA256:
             raise ValueError("OrbV3 checkpoint SHA-256 does not match the pinned checkpoint")
-        self.device = device
+        self.device = str(torch.device(device))
+        is_xpu = torch.device(self.device).type == "xpu"
+        self.graph_device = "cpu" if is_xpu else self.device
         self.model = pretrained.orb_v3_direct_20_omat(
-            weights_path=str(checkpoint), device=device, precision="float32-high",
+            weights_path=str(checkpoint), device=self.graph_device, precision="float32-high",
             compile=False,
         )
+        if is_xpu:
+            self.model = self.model.to(self.device)
         self.model.model.eval()
 
     @torch.no_grad()
@@ -73,10 +77,12 @@ class OrbEncoder:
 
         graph = batch_graphs([
             atomic_system.ase_atoms_to_atom_graphs(
-                atoms, self.model.system_config, device=self.device,
+                atoms, self.model.system_config, device=self.graph_device,
             )
             for atoms in structures
         ])
+        if self.graph_device != self.device:
+            graph = graph.to(self.device)
         lengths = graph.n_node.cpu().tolist()
         if lengths != [len(atoms) for atoms in structures]:
             raise ValueError("Orb graph atom counts differ from the input structures")
@@ -154,6 +160,7 @@ def cache_shard(source, destination, field, encoder, batch_size, checkpoint_hash
         "ase_version": version("ase"),
         "torch_version": str(torch.__version__),
         "device": encoder.device,
+        "graph_device": encoder.graph_device,
         "batch_size": batch_size,
         "precision": "float32-high",
         "compiled": False,
