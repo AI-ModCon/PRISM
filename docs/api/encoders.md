@@ -83,6 +83,12 @@ full-dataset or performance validation. The manifest records both model and
 graph devices. Features are generated for the complete structure and the
 model-side atom cap is applied afterward, as in ALM's offline cache path.
 
+`src.data.alm_cached_shard.iter_cached_shard` pairs these features with their
+source records. It requires the expected input-structure field and checkpoint
+hash, verifies both shard hashes before yielding, and checks keys, feature
+shapes, and manifest counts while iterating. It is a shard-level primitive,
+not yet a task formatter, distributed sampler, or complete training dataset.
+
 ## Time series has three backends
 
 `TimeSeriesEncoder` is the one encoder with a mode switch, selected by
