@@ -96,6 +96,12 @@ than truncating them. Two staged CIF records were formatted and spliced on XPU
 using real OrbV3 features and a tiny text encoder; projector backward passed,
 but the real OLMo backbone was not tested. Source filtering, split policy,
 sampling, and trainer integration remain open.
+`src.data.alm_tasks.format_alm_property` formats an explicitly selected numeric
+LLM4Mat property as an ALM-style JSON answer. The caller must choose properties
+valid for each source and handle missing or invalid values; this formatter does
+not select tasks or establish split hygiene. Two staged property records also
+passed the real-Orb, tiny-text-encoder XPU splice and projector-backward smoke
+test.
 
 ## Time series has three backends
 
