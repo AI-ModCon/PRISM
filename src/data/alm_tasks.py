@@ -4,6 +4,7 @@ import json
 import math
 import re
 
+import numpy as np
 import torch
 
 from .chatml import encode_chatml
@@ -212,3 +213,46 @@ def format_alm_edit_prompt(record, tokenizer, *, max_crystal_atoms, max_merged_l
     if has_input:
         result["crystal"] = crystal
     return result
+
+
+def prepare_alm_edit_target(struct):
+    """Convert an Edit target ``atoms_struct`` into MatterGen-style tensors.
+
+    Applies ALM's Stage 3 geometry filter: more than one atom, a finite lattice
+    with determinant at least 1e-3, at most 100 A^3 per atom, and finite
+    coordinates. Invalid targets raise instead of being silently dropped.
+    """
+    from ase.data import atomic_numbers
+
+    if not isinstance(struct, dict):
+        raise ValueError("ALM Edit target structure must be a mapping")
+    elements = struct.get("elements")
+    if not isinstance(elements, list) or len(elements) <= 1:
+        raise ValueError("ALM Edit target must contain more than one atom")
+    symbols = [e.strip() if isinstance(e, str) else e for e in elements]
+    if any(not isinstance(s, str) or s not in atomic_numbers or s == "X" for s in symbols):
+        raise ValueError("ALM Edit target contains an unknown element")
+    try:
+        cell = np.asarray(struct.get("lattice_mat"), dtype=np.float64)
+        coords = np.asarray(struct.get("coords"), dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("ALM Edit target lattice and coordinates must be numeric") from exc
+    if cell.shape != (3, 3) or not np.isfinite(cell).all():
+        raise ValueError("ALM Edit target lattice must be a finite 3x3 matrix")
+    if coords.shape != (len(symbols), 3) or not np.isfinite(coords).all():
+        raise ValueError("ALM Edit target coordinates must be finite with shape (N, 3)")
+    volume = float(np.linalg.det(cell))
+    if volume < 1e-3 or volume / len(symbols) > 100.0:
+        raise ValueError("ALM Edit target lattice volume is outside the accepted range")
+    cartesian = struct.get("cartesian", False)
+    if not isinstance(cartesian, bool):
+        raise ValueError("ALM Edit target cartesian flag must be a boolean")
+    frac = np.linalg.solve(cell.T, coords.T).T if cartesian else coords
+    frac = np.mod(frac, 1.0).astype(np.float32)
+    # Values just below 1 can round to exactly 1 in float32.
+    frac[frac >= 1.0] = 0.0
+    return {
+        "frac": torch.from_numpy(frac),
+        "cell": torch.from_numpy(cell.astype(np.float32)),
+        "atomic_numbers": torch.tensor([atomic_numbers[s] for s in symbols], dtype=torch.long),
+    }

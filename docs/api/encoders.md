@@ -146,6 +146,15 @@ separate and not implemented by this formatter. The first 100 staged records
 from each of the seven training buckets were formatted with synthetic features;
 this is not full-dataset or decoder validation.
 
+`src.data.alm_tasks.prepare_alm_edit_target` converts a target `atoms_struct`
+into wrapped float32 fractional coordinates, a float32 cell, and atomic numbers,
+applying ALM Stage 3's geometry filter. Invalid targets raise rather than being
+silently dropped, so filtering must happen before training. On the first 500
+staged rows of each Edit bucket, its accept/reject decisions matched upstream
+on all 3,500 rows (40 rejected), with periodic fractional-coordinate
+differences of at most `1.2e-7`. MatterGen lattice symmetrization and batching
+remain the decoder's responsibility.
+
 After producing a verified cache for an LLM4Mat shard, repeat the check on XPU:
 
 ```bash
