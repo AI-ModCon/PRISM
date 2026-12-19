@@ -7,7 +7,7 @@ pytest.importorskip("transformers")
 from transformers import AutoTokenizer
 
 from src.data.chatml import encode_chatml
-from src.data.alm_tasks import format_alm_describe
+from src.data.alm_tasks import format_alm_describe, format_alm_property
 from src.data.collate import MultimodalCollator
 from tools.build_olmo_omnimodal_tokenizer import (
     CHATML_TOKENS,
@@ -137,6 +137,38 @@ def test_alm_describe_requires_actual_crystal_special_tokens(monkeypatch):
     with pytest.raises(ValueError, match="crystal_start"):
         format_alm_describe(
             {"description": "A crystal."}, torch.ones(1, 256), tokenizer,
+            max_crystal_atoms=8, max_merged_length=2048,
+        )
+
+
+def test_alm_property_formats_numeric_target_and_masks_prompt():
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    sample = format_alm_property(
+        {"Ef_per_atom": "0.0977878227"}, "Ef_per_atom", torch.ones(8, 256), tokenizer,
+        max_crystal_atoms=8, max_merged_length=2048,
+    )
+    assert tokenizer.decode(sample["text_labels"][sample["text_labels"] != -100]) == (
+        '{"Ef_per_atom": 0.0977878227}<|im_end|>'
+    )
+    assert "Property name: Ef_per_atom." in tokenizer.decode(sample["text"])
+    assert tokenizer.decode(sample["text"]).count("<crystal_start><crystal_end>") == 1
+
+
+@pytest.mark.parametrize("value", ["", "nan", "inf", "not a number", None, True, 10**400])
+def test_alm_property_rejects_missing_or_invalid_targets(value):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    with pytest.raises(ValueError, match="finite number"):
+        format_alm_property(
+            {"band_gap": value}, "band_gap", torch.ones(1, 256), tokenizer,
+            max_crystal_atoms=8, max_merged_length=2048,
+        )
+
+
+def test_alm_property_rejects_unsafe_names():
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    with pytest.raises(ValueError, match="property name"):
+        format_alm_property(
+            {}, "<crystal_start>", torch.ones(1, 256), tokenizer,
             max_crystal_atoms=8, max_merged_length=2048,
         )
 
