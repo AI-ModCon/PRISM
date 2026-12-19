@@ -109,10 +109,7 @@ def format_alm_property(record, property_name, crystal, tokenizer, *, max_crysta
     )
 
 
-def _format_crystal_chat(system, question, answer, crystal, tokenizer, *, max_crystal_atoms, max_merged_length):
-    markers = ("<crystal_start>", "<crystal_end>")
-    if any(token in answer for token in markers):
-        raise ValueError("ALM answers cannot contain crystal markers")
+def _validate_crystal(crystal):
     if (
         not isinstance(crystal, torch.Tensor)
         or crystal.ndim != 2
@@ -122,10 +119,16 @@ def _format_crystal_chat(system, question, answer, crystal, tokenizer, *, max_cr
         or not torch.isfinite(crystal).all()
     ):
         raise ValueError("ALM requires finite per-atom features of shape (N, 256)")
+
+
+def _validate_limits(max_crystal_atoms, max_merged_length):
     if type(max_crystal_atoms) is not int or max_crystal_atoms < 1:
         raise ValueError("max_crystal_atoms must be a positive integer")
     if type(max_merged_length) is not int or max_merged_length < 1:
         raise ValueError("max_merged_length must be a positive integer")
+
+
+def _validate_special_tokens(tokenizer, markers):
     for marker in markers:
         token_id = tokenizer.convert_tokens_to_ids(marker)
         if (
@@ -134,6 +137,15 @@ def _format_crystal_chat(system, question, answer, crystal, tokenizer, *, max_cr
             or tokenizer.encode(marker, add_special_tokens=False) != [token_id]
         ):
             raise ValueError(f"{marker} must be a single special token")
+
+
+def _format_crystal_chat(system, question, answer, crystal, tokenizer, *, max_crystal_atoms, max_merged_length):
+    markers = ("<crystal_start>", "<crystal_end>")
+    if any(token in answer for token in markers):
+        raise ValueError("ALM answers cannot contain crystal markers")
+    _validate_crystal(crystal)
+    _validate_limits(max_crystal_atoms, max_merged_length)
+    _validate_special_tokens(tokenizer, markers)
     sample = encode_chatml([
         {"role": "system", "content": system},
         {"role": "user", "content": "".join(markers) + "\n" + question},
@@ -146,3 +158,57 @@ def _format_crystal_chat(system, question, answer, crystal, tokenizer, *, max_cr
         )
     sample["crystal"] = crystal
     return sample
+
+
+def format_alm_edit_prompt(record, tokenizer, *, max_crystal_atoms, max_merged_length, crystal=None):
+    """Format a staged Edit prompt for structured decoding, without its target.
+
+    ``crystal`` must be cached features of ``input_atoms_struct``, never the
+    target structure. Diffusion targets and any auxiliary text loss are separate.
+    """
+    if not isinstance(record, dict):
+        raise ValueError("ALM Edit record must be a mapping")
+    user, anchor = record.get("user_prompt"), record.get("assistant_anchor")
+    if not isinstance(user, str) or not user.strip() or not isinstance(anchor, str):
+        raise ValueError("ALM Edit requires a nonempty user prompt and a string assistant anchor")
+    markers = ("<crystal_start>", "<crystal_end>")
+    atom_tokens = tuple(f"[atoms_{i}]" for i in range(8))
+    if any(token in content for token in markers + atom_tokens for content in (user, anchor)):
+        raise ValueError("ALM Edit prompt or anchor contains reserved tokens")
+    has_input = record.get("input_atoms_struct") is not None
+    if user.count("<atoms>") != int(has_input) or "<atoms>" in anchor:
+        raise ValueError("ALM Edit input structure and <atoms> marker must occur together exactly once")
+    if has_input != (crystal is not None):
+        raise ValueError("ALM Edit input structures require cached input crystal features")
+    _validate_limits(max_crystal_atoms, max_merged_length)
+    _validate_special_tokens(tokenizer, atom_tokens)
+    if has_input:
+        _validate_crystal(crystal)
+        struct = record["input_atoms_struct"]
+        if (
+            not isinstance(struct, dict)
+            or not isinstance(struct.get("elements"), list)
+            or len(struct["elements"]) != len(crystal)
+        ):
+            raise ValueError("ALM Edit input structure and feature atom counts must match")
+        _validate_special_tokens(tokenizer, markers)
+        user = user.replace("<atoms>", "".join(markers))
+    sample = encode_chatml([
+        {
+            "role": "system",
+            "content": "You are an expert materials scientist. When asked to generate a crystal "
+                       "structure, provide a detailed description and conclude with the structure "
+                       "generation tokens.",
+        },
+        {"role": "user", "content": user},
+        {"role": "assistant", "content": anchor + "".join(atom_tokens)},
+    ], tokenizer)
+    merged_length = len(sample["text"])
+    if has_input:
+        merged_length += min(len(crystal), max_crystal_atoms) - len(markers)
+    if merged_length > max_merged_length:
+        raise ValueError(f"ALM Edit merged length {merged_length} exceeds max_merged_length={max_merged_length}")
+    result = {"text": sample["text"]}
+    if has_input:
+        result["crystal"] = crystal
+    return result

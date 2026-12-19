@@ -134,6 +134,18 @@ single-record check uses the current embedding resize behavior, not a chosen
 M1 embedding-initialization or trainability policy. It does not validate
 sampling, convergence, multiple devices, or the Edit decoder.
 
+`src.data.alm_tasks.format_alm_edit_prompt` formats a staged Edit record as
+prompt-only ChatML with eight atom readout tokens and, when present, cached
+input-crystal features. It rejects missing or mismatched input markers and
+features, invalid special tokens, and excessive merged lengths. The caller
+must verify feature provenance, for example using `iter_cached_shard` with
+`structure_field="input_atoms_struct"`; matching atom counts alone do not prove
+the features came from the input rather than the target. Diffusion targets,
+geometry validation, dataset integration, and any auxiliary text loss are
+separate and not implemented by this formatter. The first 100 staged records
+from each of the seven training buckets were formatted with synthetic features;
+this is not full-dataset or decoder validation.
+
 After producing a verified cache for an LLM4Mat shard, repeat the check on XPU:
 
 ```bash

@@ -11,6 +11,7 @@ from src.data.alm_tasks import (
     format_alm_arxiv,
     format_alm_camel,
     format_alm_describe,
+    format_alm_edit_prompt,
     format_alm_property,
 )
 from src.data.collate import MultimodalCollator
@@ -175,6 +176,57 @@ def test_alm_property_rejects_unsafe_names():
         format_alm_property(
             {}, "<crystal_start>", torch.ones(1, 256), tokenizer,
             max_crystal_atoms=8, max_merged_length=2048,
+        )
+
+
+@pytest.mark.parametrize("with_input", [False, True])
+def test_alm_edit_prompt_formats_atom_tokens_without_target_leakage(with_input):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    record = {
+        "user_prompt": "<atoms>\nEdit this crystal." if with_input else "Generate a crystal.",
+        "assistant_anchor": "Structure: ",
+        "atoms_struct": {"elements": ["SECRET_TARGET"]},
+    }
+    features = torch.ones(3, 256) if with_input else None
+    if with_input:
+        record["input_atoms_struct"] = {"elements": ["H", "H", "H"]}
+    kwargs = {"crystal": features, "max_crystal_atoms": 1, "max_merged_length": 2048}
+    sample = format_alm_edit_prompt(record, tokenizer, **kwargs)
+    decoded = tokenizer.decode(sample["text"])
+    assert "SECRET_TARGET" not in decoded
+    assert all(decoded.count(f"[atoms_{i}]") == 1 for i in range(8))
+    assert decoded.count("<crystal_start><crystal_end>") == int(with_input)
+    assert set(sample) == ({"text", "crystal"} if with_input else {"text"})
+    merged_length = len(sample["text"]) - int(with_input)
+    format_alm_edit_prompt(record, tokenizer, **(kwargs | {"max_merged_length": merged_length}))
+    with pytest.raises(ValueError, match="merged length"):
+        format_alm_edit_prompt(record, tokenizer, **(kwargs | {"max_merged_length": merged_length - 1}))
+
+
+@pytest.mark.parametrize(("record", "crystal"), [
+    ({"user_prompt": "<atoms> edit", "assistant_anchor": ""}, None),
+    ({"user_prompt": "edit", "assistant_anchor": "", "input_atoms_struct": {}}, torch.ones(1, 256)),
+    ({"user_prompt": "<atoms> edit", "assistant_anchor": "", "input_atoms_struct": {}}, None),
+    ({"user_prompt": "edit [atoms_0]", "assistant_anchor": ""}, None),
+    ({"user_prompt": "edit", "assistant_anchor": "<crystal_start>"}, None),
+    ({"user_prompt": "<atoms> edit", "assistant_anchor": "", "input_atoms_struct": {}}, torch.empty(0, 256)),
+    ({"user_prompt": "<atoms> edit", "assistant_anchor": "",
+      "input_atoms_struct": {"elements": ["H", "H"]}}, torch.ones(1, 256)),
+])
+def test_alm_edit_rejects_bad_prompt_or_mismatched_crystal(record, crystal):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    with pytest.raises(ValueError):
+        format_alm_edit_prompt(
+            record, tokenizer, crystal=crystal, max_crystal_atoms=8, max_merged_length=2048,
+        )
+
+
+def test_alm_edit_requires_special_atom_tokens():
+    tokenizer = AutoTokenizer.from_pretrained(SOURCE, local_files_only=True)
+    with pytest.raises(ValueError, match="single special token"):
+        format_alm_edit_prompt(
+            {"user_prompt": "Generate a crystal.", "assistant_anchor": ""},
+            tokenizer, max_crystal_atoms=8, max_merged_length=2048,
         )
 
 

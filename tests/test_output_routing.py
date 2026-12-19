@@ -156,6 +156,44 @@ def test_token_id_readout_uses_post_splice_positions():
     assert model.backbone.embedding.weight.grad[11].abs().sum() > 0
 
 
+def test_alm_edit_prompt_to_post_splice_atom_readout():
+    pytest.importorskip("transformers")
+    from transformers import AutoTokenizer
+    from src.data.alm_tasks import format_alm_edit_prompt
+    from src.encoders.orb import CachedOrbV3Encoder
+    from tools.build_olmo_omnimodal_tokenizer import DESTINATION
+
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    sample = format_alm_edit_prompt(
+        {"user_prompt": "<atoms>\nEdit the crystal.", "assistant_anchor": "Structure: ",
+         "input_atoms_struct": {"elements": ["H", "H", "H"]}},
+        tokenizer, crystal=torch.ones(3, 256), max_crystal_atoms=8, max_merged_length=2048,
+    )
+    model = make_model(interleave=True)
+    model.config.modalities = ["text", "crystal"]
+    model.config.modality_start_end_token_indices = {
+        "crystal": (tokenizer.convert_tokens_to_ids("<crystal_start>"),
+                    tokenizer.convert_tokens_to_ids("<crystal_end>")),
+    }
+    model.config.max_merged_seq_length = 2048
+    model.backbone.embedding = nn.Embedding(len(tokenizer), 4)
+    model.tokenizer = tokenizer
+    model.encoders["crystal"] = CachedOrbV3Encoder(8)
+    model.projectors["crystal"] = nn.Linear(256, 4)
+    condition, _, _, _ = model._output_condition({
+        "text": sample["text"].unsqueeze(0), "crystal": [sample["crystal"]],
+    })
+    atom_ids = [tokenizer.convert_tokens_to_ids(f"[atoms_{i}]") for i in range(8)]
+    result = build_readout(
+        {"positions": "token_ids", "token_ids": atom_ids, "context_tokens": 2}, d_model=4,
+    )(BackboneFeatures(condition.hidden_states, condition.attention_mask, token_ids=condition.token_ids))
+    assert result.tokens.shape == (1, 10, 4)
+    assert condition.token_ids[0, result.source_positions[0, 2:]].tolist() == atom_ids
+    assert int(condition.attention_mask.sum()) == len(sample["text"]) + 1
+    result.tokens.sum().backward()
+    assert model.projectors["crystal"].weight.grad.abs().sum() > 0
+
+
 def test_interleaved_explicit_text_labels_control_loss_and_gradients():
     model = make_model(interleave=True)
     model.eval()
