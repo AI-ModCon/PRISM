@@ -103,6 +103,20 @@ not select tasks or establish split hygiene. Two staged property records also
 passed the real-Orb, tiny-text-encoder XPU splice and projector-backward smoke
 test.
 
+`src.data.alm_dataset.CachedALMLLM4MatDataset` connects explicitly supplied
+source/cache pairs to either description or one selected numeric-property
+formatter. It assigns whole shards disjointly across ranks and DataLoader
+workers, requiring the same ordered shard list and worker count on every rank
+and at least one shard per rank/worker. Invalid records fail with their shard
+and key; they are not silently filtered. Manifest totals are checked when each
+shard is fully consumed. A one-record subset passed dataset, collation, and
+pretrained OLMo/Orb forward/backward on XPU.
+
+The caller must supply filtered inputs, compatible property choices, clean
+splits and coordinated rank step counts. Shard sizes can differ, and this
+finite dataset does not provide weighted sampling, resume, epoch reshuffling,
+or trainer integration.
+
 The separate text-only `format_alm_camel` and `format_alm_arxiv` helpers encode
 ALM instruction examples with assistant-only ChatML labels and reject
 overlength examples. They do not filter reasoning traces or define Tulu 3
