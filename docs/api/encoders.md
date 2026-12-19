@@ -155,6 +155,25 @@ on all 3,500 rows (40 rejected), with periodic fractional-coordinate
 differences of at most `1.2e-7`. MatterGen lattice symmetrization and batching
 remain the decoder's responsibility.
 
+`src.data.alm_dataset.ALMEditDataset` combines these for whole, rank- and
+worker-partitioned shards. Each pair is a source shard with either a verified
+`input_atoms_struct` cache or `None`; source-only shards yield an empty
+`(0, 256)` crystal so they can be batched with input-structure buckets. Samples
+contain prompt-only `text`, `crystal`, and a `crystal_target` mapping, which
+`MultimodalCollator` passes through as a list. There are no `text_labels`.
+Invalid targets are skipped only when `skip_invalid_targets=True`; other
+invalid records raise with their shard and key. Source-only shards are not
+checked against the bucket manifest's sample counts.
+
+A full scan of the staged Edit buckets found that every `atomtxt`, `polymorph`,
+and `doping` record has an input structure and every `describe`, `csp`, `ood`,
+and `app` record has none. The `<atoms>` marker matched input presence in all
+records. Training targets rejected by the geometry filter were: describe
+9,674/1,352,176; csp 9,674/1,352,176; ood 9,664/1,350,711; app 135/20,000;
+atomtxt 1,263/269,608; polymorph 616/545,145; doping 28,126/1,000,000. The
+identical describe and csp counts suggest shared target structures, which must
+be considered for leakage and weighting.
+
 After producing a verified cache for an LLM4Mat shard, repeat the check on XPU:
 
 ```bash
