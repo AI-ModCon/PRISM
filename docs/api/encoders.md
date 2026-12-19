@@ -103,6 +103,13 @@ not select tasks or establish split hygiene. Two staged property records also
 passed the real-Orb, tiny-text-encoder XPU splice and projector-backward smoke
 test.
 
+The separate text-only `format_alm_camel` and `format_alm_arxiv` helpers encode
+ALM instruction examples with assistant-only ChatML labels and reject
+overlength examples. They do not filter reasoning traces or define Tulu 3
+formatting, and are not yet connected to a trainer. One staged record from each
+passed an XPU text-only splice and projector-backward smoke test with a tiny
+frozen text encoder, not the OLMo backbone.
+
 ## Time series has three backends
 
 `TimeSeriesEncoder` is the one encoder with a mode switch, selected by

@@ -9,6 +9,58 @@ import torch
 from .chatml import encode_chatml
 
 
+def format_alm_camel(record, tokenizer, *, max_length):
+    """Format one staged CAMEL question-answer record."""
+    if not isinstance(record, dict):
+        raise ValueError("ALM CAMEL record must be a mapping")
+    question, answer = record.get("message_1"), record.get("message_2")
+    if not isinstance(question, str) or not question.strip() or not isinstance(answer, str) or not answer.strip():
+        raise ValueError("ALM CAMEL requires a nonempty question and answer")
+    topics = (record.get("topic;"), record.get("topic"), record.get("sub_topic"))
+    if any(value is not None and not isinstance(value, str) for value in topics):
+        raise ValueError("ALM CAMEL topic fields must be strings")
+    topic = topics[0] or topics[1] or ""
+    sub_topic = topics[2] or ""
+    system = "You are a helpful science assistant."
+    if topic or sub_topic:
+        system += f" (Topic: {topic} / {sub_topic})"
+    return _format_text_chat(system, question, answer, tokenizer, max_length=max_length)
+
+
+def format_alm_arxiv(record, tokenizer, *, max_length):
+    """Format one staged JARVIS arXiv title-to-abstract record."""
+    if not isinstance(record, dict):
+        raise ValueError("ALM arXiv record must be a mapping")
+    title, categories, abstract = record.get("title"), record.get("categories"), record.get("abstract")
+    if not isinstance(abstract, str) or not abstract.strip():
+        raise ValueError("ALM arXiv requires a nonempty abstract")
+    if (title is not None and not isinstance(title, str)) or (
+        categories is not None and not isinstance(categories, str)
+    ):
+        raise ValueError("ALM arXiv title and categories must be strings or null")
+    return _format_text_chat(
+        "You are a scientific writing assistant. Given a paper title and arXiv categories, write a plausible abstract.",
+        f"Title: {title or ''}\nCategories: {categories or ''}\n\nAbstract:",
+        abstract, tokenizer, max_length=max_length,
+    )
+
+
+def _format_text_chat(system, question, answer, tokenizer, *, max_length):
+    if type(max_length) is not int or max_length < 1:
+        raise ValueError("max_length must be a positive integer")
+    if any(marker in content for content in (system, question, answer)
+           for marker in ("<crystal_start>", "<crystal_end>")):
+        raise ValueError("ALM text examples cannot contain crystal markers")
+    sample = encode_chatml([
+        {"role": "system", "content": system},
+        {"role": "user", "content": question},
+        {"role": "assistant", "content": answer},
+    ], tokenizer)
+    if len(sample["text"]) > max_length:
+        raise ValueError(f"ALM text length {len(sample['text'])} exceeds max_length={max_length}")
+    return sample
+
+
 def format_alm_describe(record, crystal, tokenizer, *, max_crystal_atoms, max_merged_length):
     """Format one LLM4Mat structure-description example for interleaved SFT.
 
