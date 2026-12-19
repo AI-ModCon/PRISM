@@ -7,7 +7,12 @@ pytest.importorskip("transformers")
 from transformers import AutoTokenizer
 
 from src.data.chatml import encode_chatml
-from src.data.alm_tasks import format_alm_describe, format_alm_property
+from src.data.alm_tasks import (
+    format_alm_arxiv,
+    format_alm_camel,
+    format_alm_describe,
+    format_alm_property,
+)
 from src.data.collate import MultimodalCollator
 from tools.build_olmo_omnimodal_tokenizer import (
     CHATML_TOKENS,
@@ -171,6 +176,39 @@ def test_alm_property_rejects_unsafe_names():
             {}, "<crystal_start>", torch.ones(1, 256), tokenizer,
             max_crystal_atoms=8, max_merged_length=2048,
         )
+
+
+@pytest.mark.parametrize(("formatter", "record", "prompt", "answer"), [
+    (format_alm_camel, {
+        "topic;": "Organic chemistry", "sub_topic": "Naming",
+        "message_1": "What is this?", "message_2": "A compound.",
+    }, "Topic: Organic chemistry / Naming", "A compound."),
+    (format_alm_arxiv, {
+        "title": "Crystal paper", "categories": "cond-mat", "abstract": "A study.",
+    }, "Title: Crystal paper\nCategories: cond-mat\n\nAbstract:", "A study."),
+])
+def test_alm_text_task_prompts_labels_and_length(formatter, record, prompt, answer):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    sample = formatter(record, tokenizer, max_length=2048)
+    assert prompt in tokenizer.decode(sample["text"])
+    assert tokenizer.decode(sample["text_labels"][sample["text_labels"] != -100]) == answer + "<|im_end|>"
+    assert set(sample) == {"text", "text_labels"}
+    formatter(record, tokenizer, max_length=len(sample["text"]))
+    with pytest.raises(ValueError, match="exceeds max_length"):
+        formatter(record, tokenizer, max_length=len(sample["text"]) - 1)
+
+
+@pytest.mark.parametrize(("formatter", "record"), [
+    (format_alm_camel, {"message_1": "Question", "message_2": ""}),
+    (format_alm_camel, {"message_1": "Question", "message_2": "Answer", "topic;": 0}),
+    (format_alm_camel, {"message_1": "<crystal_start>", "message_2": "Answer"}),
+    (format_alm_arxiv, {"title": "Title", "categories": [], "abstract": "Answer"}),
+    (format_alm_arxiv, {"title": "Title", "categories": "", "abstract": ""}),
+])
+def test_alm_text_tasks_reject_invalid_records(formatter, record):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    with pytest.raises(ValueError):
+        formatter(record, tokenizer, max_length=2048)
 
 
 def test_tokenizer_builder_round_trips(tmp_path, monkeypatch):
