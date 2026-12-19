@@ -174,6 +174,18 @@ atomtxt 1,263/269,608; polymorph 616/545,145; doping 28,126/1,000,000. The
 identical describe and csp counts suggest shared target structures, which must
 be considered for leakage and weighting.
 
+On Aurora job `9234857`, OrbV3 input caches were written for every staged
+`atomtxt`, `polymorph`, and `doping` train and eval shard (185 shards) under
+`/flare/ModCon/pemami/data/webdataset/alm-orbv3-cache/generation`. Each took
+roughly one minute per 10,000 structures on one XPU device. Reading every shard
+through `iter_cached_shard` passed hash, key, shape, atom-count, and manifest
+checks for 1,815,752 cached inputs. One `atomtxt` train input
+(`atomtxt/train/shard-000005`, key `000000052936`) has two coincident atoms;
+OrbV3 returns non-finite features for it on both CPU and XPU. That shard was
+rebuilt with `--exclude-nonfinite`, which lists the key and reason in the
+manifest's `excluded` entries, and the reader skips exactly those keys. The
+writer still fails a shard on non-finite features unless exclusion is requested.
+
 After producing a verified cache for an LLM4Mat shard, repeat the check on XPU:
 
 ```bash
