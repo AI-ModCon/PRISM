@@ -20,6 +20,7 @@ STRUCTURE = {
 
 class FixtureEncoder:
     device = "cpu"
+    graph_device = "cpu"
 
     def encode(self, structures):
         return [
@@ -90,6 +91,7 @@ def test_invalid_input_never_publishes_cache(tmp_path, rows):
 def test_invalid_encoder_output_never_publishes_cache(tmp_path):
     class BadEncoder:
         device = "cpu"
+        graph_device = "cpu"
 
         def encode(self, structures):
             return [np.full((len(structures[0]), 256), np.nan, dtype=np.float32)]
@@ -99,3 +101,33 @@ def test_invalid_encoder_output_never_publishes_cache(tmp_path):
     with pytest.raises(ValueError, match="Invalid features"):
         cache.cache_shard(source, output, "atoms", BadEncoder(), 1, "fixture")
     assert not output.exists()
+
+
+@pytest.mark.parametrize("device,expected_load", [("cpu", "cpu"), ("xpu:0", "cpu")])
+def test_encoder_initializes_xpu_through_cpu(monkeypatch, tmp_path, device, expected_load):
+    pretrained = pytest.importorskip("orb_models.forcefield.pretrained")
+    calls = []
+
+    class Model:
+        model = None
+
+        def __init__(self):
+            self.model = self
+
+        def to(self, target):
+            calls.append(("move", target))
+            return self
+
+        def eval(self):
+            return self
+
+    def load(**kwargs):
+        calls.append(("load", kwargs["device"]))
+        return Model()
+
+    monkeypatch.setattr(pretrained, "orb_v3_direct_20_omat", load)
+    monkeypatch.setattr(cache, "version", lambda _: cache.ORB_VERSION)
+    monkeypatch.setattr(cache, "sha256", lambda _: cache.CHECKPOINT_SHA256)
+    encoder = cache.OrbEncoder(tmp_path / "weights", device)
+    assert calls == ([("load", expected_load)] + ([("move", device)] if device.startswith("xpu") else []))
+    assert encoder.graph_device == expected_load
