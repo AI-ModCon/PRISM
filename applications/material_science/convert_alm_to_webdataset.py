@@ -91,7 +91,6 @@ class Bucket:
             raise FileExistsError(f"Output or incomplete output already exists: {path}")
         self.shard_size = shard_size
         self.writers = {}
-        self.missing = []
         self.dependencies = []
 
     def write(self, split: str, source: str, index: int, record: dict):
@@ -105,8 +104,8 @@ class Bucket:
         manifest = {
             "format": "alm-source-records-v1",
             "training_ready": False,
-            "complete": not self.missing,
-            "missing_inputs": self.missing,
+            "complete": True,
+            "missing_inputs": [],
             "additional_inputs": self.dependencies,
             "splits": {
                 split: {"samples": writer.count, "sources": dict(writer.sources),
@@ -143,12 +142,11 @@ def convert_generation(root: Path, output: Path, shard_size: int):
         bucket.finish()
 
 
-def convert_structure_sources(root: Path, output: Path, shard_size: int,
-                              allow_incomplete: bool):
+def convert_structure_sources(root: Path, output: Path, shard_size: int):
     paths = [(dataset, split, root / "LLM4Mat-Bench" / "data" / dataset / f"{split}.csv")
              for dataset in LLM4MAT for split in SPLITS]
     missing = [relative(path, root) for _, _, path in paths if not path.is_file()]
-    if missing and not allow_incomplete:
+    if missing:
         raise FileNotFoundError("Missing LLM4Mat inputs:\n" + "\n".join(missing))
     for name in NARRATIVES:
         path = root / "GPT-Narratives-for-Materials" / f"{name}_gpt_narratives.parquet"
@@ -156,12 +154,8 @@ def convert_structure_sources(root: Path, output: Path, shard_size: int,
             raise FileNotFoundError(path)
     buckets = [Bucket(output / "understanding" / name, shard_size)
                for name in ("describe", "property_apps")]
-    for bucket in buckets:
-        bucket.missing.extend(missing)
     csv.field_size_limit(sys.maxsize)
     for _, split, path in paths:
-        if not path.is_file():
-            continue
         print(f"Converting {path}", flush=True)
         with path.open(newline="", encoding="utf-8") as f:
             for index, row in enumerate(csv.DictReader(f)):
@@ -276,21 +270,44 @@ def convert_mascqa(root: Path, output: Path, shard_size: int):
     bucket.finish()
 
 
+def validate_inputs(root: Path, family: str):
+    if family == "generation":
+        paths = [root / "ALM-Bench" / rel for rel in GENERATION.values()]
+        paths.extend(root / "ALM-Bench" / "alm_bench" / "eval" / f"{name}.parquet"
+                     for name in GENERATION if name in ("ood", "app", "atomtxt", "polymorph", "doping"))
+    else:
+        paths = [root / "LLM4Mat-Bench" / "data" / dataset / f"{split}.csv"
+                 for dataset in LLM4MAT for split in SPLITS]
+        paths.extend(root / "GPT-Narratives-for-Materials" / f"{name}_gpt_narratives.parquet"
+                     for name in NARRATIVES)
+        paths.extend((root / "jarvis" / "arXivdataset.json",
+                      root / "MaScQA" / "mascqa-eval.json",
+                      root / "MaScQA" / "scoresheets" / "all_questions.xlsx"))
+    missing = [relative(path, root) for path in paths if not path.is_file()]
+    if family == "understanding":
+        for name in ("chemistry", "physics"):
+            archive = root / "camel-ai" / f"{name}.zip"
+            directory = root / "camel-ai" / name
+            if not archive.is_file() and not any(directory.glob("*.json")):
+                missing.append(f"camel-ai/{name}.zip or camel-ai/{name}/*.json")
+    if missing:
+        raise FileNotFoundError("Missing required inputs:\n" + "\n".join(missing))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--family", choices=("generation", "understanding"), required=True)
     parser.add_argument("--samples-per-shard", type=int, default=10000)
-    parser.add_argument("--allow-incomplete", action="store_true")
     args = parser.parse_args()
     if args.samples_per_shard <= 0:
         parser.error("--samples-per-shard must be positive")
+    validate_inputs(args.data_root, args.family)
     if args.family == "generation":
         convert_generation(args.data_root, args.output, args.samples_per_shard)
     else:
-        convert_structure_sources(args.data_root, args.output, args.samples_per_shard,
-                                  args.allow_incomplete)
+        convert_structure_sources(args.data_root, args.output, args.samples_per_shard)
         convert_camel(args.data_root, args.output, args.samples_per_shard)
         convert_arxiv(args.data_root, args.output, args.samples_per_shard)
         convert_mascqa(args.data_root, args.output, args.samples_per_shard)
