@@ -4,10 +4,12 @@ import tarfile
 
 import numpy as np
 import pytest
+import torch
 
 pytest.importorskip("ase")
 
 from applications.material_science import cache_orbv3_shard as cache
+from src.data.alm_cached_shard import iter_cached_shard
 
 
 STRUCTURE = {
@@ -42,7 +44,8 @@ def test_cache_preserves_keys_atom_order_and_provenance(tmp_path):
     source, output = tmp_path / "input.tar", tmp_path / "cache"
     other = {**STRUCTURE, "elements": ["C"], "coords": [[0, 0, 0]]}
     write_shard(source, [("000", {"atoms": STRUCTURE}), ("001", {"atoms": other})])
-    cache.cache_shard(source, output, "atoms", FixtureEncoder(), 2, "fixture")
+    checkpoint = "a" * 64
+    cache.cache_shard(source, output, "atoms", FixtureEncoder(), 2, checkpoint)
     manifest = json.loads((output / "manifest.json").read_text())
     assert manifest["source_sha256"] == cache.sha256(source)
     assert manifest["features_sha256"] == cache.sha256(output / "features.tar")
@@ -53,6 +56,9 @@ def test_cache_preserves_keys_atom_order_and_provenance(tmp_path):
         second = np.load(io.BytesIO(tar.extractfile("001.npy").read()), allow_pickle=False)
     assert first.shape == (2, 256) and first[:, 0].tolist() == [14, 8]
     assert second.shape == (1, 256) and second[0, 0] == 6
+    paired = list(iter_cached_shard(source, output, structure_field="atoms", checkpoint_sha256=checkpoint))
+    assert [row[0] for row in paired] == ["000", "001"]
+    torch.testing.assert_close(paired[0][2], torch.from_numpy(first))
     with pytest.raises(FileExistsError):
         cache.cache_shard(source, output, "atoms", FixtureEncoder(), 2, "fixture")
 
