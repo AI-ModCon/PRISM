@@ -94,8 +94,8 @@ structure-description record with assistant-only labels. It requires the
 model's atom cap and merged-length limit and rejects oversized examples rather
 than truncating them. Two staged CIF records were formatted and spliced on XPU
 using real OrbV3 features and a tiny text encoder; projector backward passed,
-but the real OLMo backbone was not tested. Source filtering, split policy,
-sampling, and trainer integration remain open.
+but those smokes did not test the real OLMo backbone. Source filtering, split
+policy, sampling, and trainer integration remain open.
 `src.data.alm_tasks.format_alm_property` formats an explicitly selected numeric
 LLM4Mat property as an ALM-style JSON answer. The caller must choose properties
 valid for each source and handle missing or invalid values; this formatter does
@@ -109,6 +109,28 @@ overlength examples. They do not filter reasoning traces or define Tulu 3
 formatting, and are not yet connected to a trainer. One staged record from each
 passed an XPU text-only splice and projector-backward smoke test with a tiny
 frozen text encoder, not the OLMo backbone.
+
+On Aurora job `9234805`, one staged LLM4Mat record with real OrbV3 features
+also passed description and numeric-property forward/backward checks through
+the frozen pretrained OLMo-1B-0724 backbone (snapshot
+`d7cbab742d80589e714b1a2d7f838dcd21cbe143`). The merged labels matched the
+formatted assistant-only labels, cross-entropy matched an independent
+calculation, and crystal-projector gradients were finite and nonzero. This
+single-record check uses the current embedding resize behavior, not a chosen
+M1 embedding-initialization or trainability policy. It does not validate
+sampling, convergence, multiple devices, or the Edit decoder.
+
+After producing a verified cache for an LLM4Mat shard, repeat the check on XPU:
+
+```bash
+python -m applications.material_science.smoke_alm_olmo \
+  --source /path/to/source.tar --cache /path/to/cache \
+  --orb-sha256 CHECKPOINT_SHA256 --backbone /path/to/olmo-snapshot \
+  --property Ef_per_atom
+```
+
+Choose a property present in the first record; the script exhausts the shard
+reader to verify its final counts before running either task.
 
 ## Time series has three backends
 
