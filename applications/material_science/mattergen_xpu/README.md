@@ -117,5 +117,54 @@ layout:
   /flare/ModCon/pemami/data/webdataset/alm-complete/generation/csp/train/shard-000000.tar
 ```
 
-The trained ALM bridge, OLMo-to-MatterGen path, generation, mixed precision,
-and distributed training remain unvalidated.
+The trained ALM bridge, generation, mixed precision, and distributed training
+remain unvalidated.
+
+## OLMo-to-CSP Edit path
+
+`edit_smoke.py` backpropagates one ALM Edit diffusion loss through the
+complete path, using the first valid record from a staged source shard and, for
+input-structure buckets, its verified OrbV3 cache. The path runs through
+`ALMEditDataset`, the frozen OLMo-1B-0724 backbone with a trainable crystal
+projector, and the post-splice `[atoms_i]` readout with 128 context states
+(`(1, 136, 2048)`). It then calls the released CSP backbone's `calc_loss`, with
+upstream lattice symmetrization and chemical-system strings. It uses the same
+nonzero bridge and IPA mode C at 0.1 as the CSP smoke; this is a connectivity
+check, not a chosen initialization or trainable set. It needs both the PRISM
+and MatterGen import paths; on Aurora that environment was
+`/flare/ModCon/pemami/prism-envs/py3.12` (PyG 2.7, transformers 4.57.6):
+
+```bash
+PYTHONPATH="$PRISM:$DEPS:$MATTERGEN:$ALM/src/alm" "$PYTHON" \
+  "$PRISM/applications/material_science/mattergen_xpu/edit_smoke.py" \
+  --source "$SHARD" [--cache "$ORB_CACHE"] --orb-sha256 "$ORB_SHA256" \
+  --backbone "$OLMO_SNAPSHOT" --csp-dir "$CSP_DIR" --csp-sha256 "$CSP_SHA256"
+```
+
+On Aurora job `9234857`, the first record of each tested bucket produced a
+finite loss, nonzero bridge gradients, and no gradients in the frozen
+backbone. Peak XPU memory was about 3 GB at microbatch 1. The input-structure
+buckets also produced nonzero crystal-projector gradients:
+
+| Bucket (split) | Input / target atoms | Merged length | Loss |
+| --- | --- | --- | --- |
+| doping (eval) | 2 / 28 | 78 | 2.306 |
+| atomtxt (eval) | 3 / 4 | 71 | 1.188 |
+| polymorph (eval) | 24 / 24 | 92 | 2.322 |
+| csp (train) | none / 8 | 73 | 1.185 |
+
+These prompts are shorter than 128 tokens, so the context readout repeats its
+first valid position as padding. This is a single-example connectivity check:
+it does not validate batching, training, generation, mixed precision or
+multiple devices.
+
+CPU/XPU parity is not established in general. With the same released
+checkpoint and identical corruption, the original seed (23) matched within
+`3e-6`, and seed 2 also matched (`1.0408983` vs `1.0408976`). Seed 1 matched the
+loss check, but the conditioning gradients differed in 84% of elements
+(maximum absolute difference `7.8e-6`). Initializing the seed-23 bridge on CPU
+instead of XPU gave losses of `1.293` and `1.421`. Possible but untested causes
+include tie-breaking under the 12-neighbor cap, as observed for native XPU
+Orb graphs. `build_csp_model` reinitializes the bridge after moving to the
+device so the recorded seed-23 smoke is reproducible, but this discrepancy
+must be resolved before relying on XPU training numerics.
