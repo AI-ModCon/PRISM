@@ -132,6 +132,8 @@ machine-independent path configuration every one of them needs.
 |----------|-------------|
 | [training/training.md](training/training.md) | Training entry points and stage selection (Hydra-based) |
 | [training/data.md](training/data.md) | Data pipeline: datasets, WebDataset format, bucketing, straggler analysis, multi-dataset loading |
+| [training/omnimodal_joint_interference_plan.md](training/omnimodal_joint_interference_plan.md) | Part 1 plan (P0–P3): scientific matched-task interference, adaptive-loss joint training, specialist merging, and 1B→7B→32B+ scale comparison |
+| [training/omnimodal_sequential_replay_plan.md](training/omnimodal_sequential_replay_plan.md) | Part 2 plan (P4–P6): sequential modality acquisition, bounded experience replay, and follow-on native scientific generation |
 | [training/cli.md](training/cli.md) | Unified CLI (`prism`) reference |
 | [training/deepspeed.md](training/deepspeed.md) | DeepSpeed integration notes (see `platforms/aurora_operations.md` for current guidance) |
 | [training/training_calvin_vla.md](training/training_calvin_vla.md) | CALVIN vision-language-action (VLA) training path |

@@ -8,7 +8,7 @@ import hydra
 import numpy as np
 import torch
 import torch.distributed as dist
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig, ListConfig, OmegaConf
 from torch.utils.data import DataLoader
 
 # Path Safety
@@ -40,6 +40,22 @@ from src.training.trainer_zone_a_vla import ZoneAVLATrainer
 from src.utils.banner import print_prism_banner
 
 logger = logging.getLogger(__name__)
+
+
+def _coerce_listconfig(value):
+    if isinstance(value, ListConfig):
+        return OmegaConf.to_container(value, resolve=True)
+    return value
+
+
+def _projector_overrides(value):
+    if value is None:
+        return {}
+    if isinstance(value, DictConfig):
+        value = OmegaConf.to_container(value, resolve=True)
+    if not isinstance(value, dict):
+        raise TypeError("model.projector_overrides must be a mapping")
+    return value
 
 
 def _coerce_str_or_none(value):
@@ -293,6 +309,7 @@ def build_model_config(cfg: DictConfig, rank: int = 0) -> ModelConfig:
         pose_dim=cfg.model.get("pose_dim", 15),
         action_dim=cfg.model.get("action_dim", 7),
         modalities=list(cfg.model.modalities),
+        max_crystal_atoms=cfg.model.get("max_crystal_atoms", 1792),
         is_interleaved_qa=cfg.model.get("is_interleaved_qa", False),
         mask_padded_modality_tokens=cfg.model.get("mask_padded_modality_tokens", False),
         # Merged-length guard (issue #123): bound the interleave-merged sequence
@@ -350,6 +367,7 @@ def build_model_config(cfg: DictConfig, rank: int = 0) -> ModelConfig:
         projector_target_norm=cfg.model.get("projector_target_norm", 0.25),
         projector_modality_embed_pos=cfg.model.get("projector_modality_embed_pos", "after_norm"),
         projector_modality_embed_scale=cfg.model.get("projector_modality_embed_scale", 0.02),
+        projector_overrides=_projector_overrides(cfg.model.get("projector_overrides", None)),
         # === Text Statistics Matching (for match_text_stats and match_text_elemstats modes) ===
         projector_text_norm_mean=cfg.model.get("projector_text_norm_mean", 0.25),
         projector_text_norm_std=cfg.model.get("projector_text_norm_std", 0.05),
@@ -429,6 +447,7 @@ def build_training_config(
         freeze_llm=cfg.training.get("freeze_llm", True),
         freeze_vit=cfg.training.get("freeze_vit", True),
         freeze_connector=cfg.training.get("freeze_connector", False),
+        frozen_projectors=_coerce_listconfig(cfg.training.get("frozen_projectors", None) or []),
         task=cfg.training.get("task", "vlm"),
         data_num_workers=cfg.training.get("data_num_workers", 4),
         validation_batches=cfg.training.get("validation_batches", 8),
@@ -463,7 +482,7 @@ def build_training_config(
         lora_r=cfg.training.get("lora_r", 32),
         lora_alpha=cfg.training.get("lora_alpha", 64),
         lora_dropout=cfg.training.get("lora_dropout", 0.05),
-        lora_target_modules=cfg.training.get("lora_target_modules", None),
+        lora_target_modules=_coerce_listconfig(cfg.training.get("lora_target_modules", None)),
         resume_lora_alpha=cfg.training.get("resume_lora_alpha", None),
         allow_missing_resume_adapter=cfg.training.get("allow_missing_resume_adapter", False),
         grpo_num_generations=cfg.training.get("grpo_num_generations", 8),

@@ -14,6 +14,7 @@ from src.decoders import (
 )
 from src.decoders.base import OutputDecoder
 from src.decoders.types import masked_pool
+from src.connectors import BackboneFeatures, build_readout
 from src.model import UnifiedTransformer
 from torch import nn
 
@@ -129,12 +130,129 @@ def test_prompt_interleaving_without_qa_metadata():
     assert x[0, 4:6, 0].tolist() == [9, 9]
 
 
+def test_token_id_readout_uses_post_splice_positions():
+    model = make_model(interleave=True)
+    inputs = {
+        "text": torch.tensor([[2, 30, 31, 11, 12, 0], [11, 2, 12, 0, 0, 0]]),
+        "image": torch.ones(2, 1, 3, 2, 2),
+        "image_mask": torch.tensor([[1], [0]]),
+    }
+    model.forward_outputs(inputs, requested_outputs=["image"])
+    condition = model.decoders["image"].conditions[-1]
+    assert condition.token_ids.tolist() == [[2, -1, -1, 11, 12], [11, 2, 12, -1, -1]]
+    readout = build_readout({"positions": "token_ids", "token_ids": [11, 12]}, d_model=4)
+    result = readout(BackboneFeatures(
+        condition.hidden_states, condition.attention_mask, token_ids=condition.token_ids,
+    ))
+    assert result.source_positions.tolist() == [[3, 4], [0, 2]]
+    with_context = build_readout(
+        {"positions": "token_ids", "token_ids": [11, 12], "context_tokens": 2}, d_model=4,
+    )
+    context_result = with_context(BackboneFeatures(
+        condition.hidden_states, condition.attention_mask, token_ids=condition.token_ids,
+    ))
+    assert context_result.source_positions.tolist() == [[1, 2, 3, 4], [0, 0, 0, 2]]
+    result.tokens.sum().backward()
+    assert model.backbone.embedding.weight.grad[11].abs().sum() > 0
+
+
+def test_alm_edit_prompt_to_post_splice_atom_readout():
+    pytest.importorskip("transformers")
+    from transformers import AutoTokenizer
+    from src.data.alm_tasks import format_alm_edit_prompt
+    from src.encoders.orb import CachedOrbV3Encoder
+    from tools.build_olmo_omnimodal_tokenizer import DESTINATION
+
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    sample = format_alm_edit_prompt(
+        {"user_prompt": "<atoms>\nEdit the crystal.", "assistant_anchor": "Structure: ",
+         "input_atoms_struct": {"elements": ["H", "H", "H"]}},
+        tokenizer, crystal=torch.ones(3, 256), max_crystal_atoms=8, max_merged_length=2048,
+    )
+    model = make_model(interleave=True)
+    model.config.modalities = ["text", "crystal"]
+    model.config.modality_start_end_token_indices = {
+        "crystal": (tokenizer.convert_tokens_to_ids("<crystal_start>"),
+                    tokenizer.convert_tokens_to_ids("<crystal_end>")),
+    }
+    model.config.max_merged_seq_length = 2048
+    model.backbone.embedding = nn.Embedding(len(tokenizer), 4)
+    model.tokenizer = tokenizer
+    model.encoders["crystal"] = CachedOrbV3Encoder(8)
+    model.projectors["crystal"] = nn.Linear(256, 4)
+    condition, _, _, _ = model._output_condition({
+        "text": sample["text"].unsqueeze(0), "crystal": [sample["crystal"]],
+    })
+    atom_ids = [tokenizer.convert_tokens_to_ids(f"[atoms_{i}]") for i in range(8)]
+    result = build_readout(
+        {"positions": "token_ids", "token_ids": atom_ids, "context_tokens": 2}, d_model=4,
+    )(BackboneFeatures(condition.hidden_states, condition.attention_mask, token_ids=condition.token_ids))
+    assert result.tokens.shape == (1, 10, 4)
+    assert condition.token_ids[0, result.source_positions[0, 2:]].tolist() == atom_ids
+    assert int(condition.attention_mask.sum()) == len(sample["text"]) + 1
+    result.tokens.sum().backward()
+    assert model.projectors["crystal"].weight.grad.abs().sum() > 0
+
+
+def test_interleaved_explicit_text_labels_control_loss_and_gradients():
+    model = make_model(interleave=True)
+    model.eval()
+    model.backbone.dtype = torch.float32
+    model.backbone.config = SimpleNamespace(_attn_implementation="sdpa")
+    ids = torch.tensor([[2, 3, 4, 5, 6]])
+    labels = torch.tensor([[-100, -100, 4, -100, 6]])
+    logits, loss = model({"text": ids, "text_labels": labels}, labels=ids)
+    expected = torch.nn.functional.cross_entropy(logits[:, :-1].reshape(-1, 32), labels[:, 1:].reshape(-1))
+    torch.testing.assert_close(loss, expected)
+    logits.retain_grad()
+    loss.backward()
+    assert logits.grad[0].abs().sum(dim=-1).gt(0).tolist() == [False, True, False, True, False]
+
+
+def test_text_labels_rejected_on_non_interleaved_route():
+    model = make_model()
+    ids = torch.tensor([[2, 3]])
+    with pytest.raises(ValueError, match="text_labels currently require"):
+        model({"text": ids, "text_labels": ids}, labels=ids)
+
+
+def test_text_labels_rejected_by_structured_decoding():
+    model = make_model(interleave=True)
+    ids = torch.tensor([[2, 3]])
+    with pytest.raises(ValueError, match="explicit targets"):
+        model.forward_outputs({"text": ids, "text_labels": ids}, requested_outputs=["text"])
+
+
 def test_text_only_interleave_allows_absent_image():
     model = make_model(interleave=True)
     assert (
         model.forward_outputs({"text": torch.tensor([[2, 3]])}, requested_outputs=["image"]).loss
         is None
     )
+
+
+def test_frozen_fp32_encoder_features_match_projector_dtype():
+    model = make_model()
+    model.projectors["image"] = nn.Linear(4, 4).to(dtype=torch.bfloat16)
+    model._encoder_frozen_cache = {"image": True}
+    features = dict(model._process_multimodal_embeddings(
+        {"image": torch.ones(1, 3, 2, 2, requires_grad=True)}
+    ))["image"]
+    assert features.dtype == torch.bfloat16
+    features.float().sum().backward()
+    assert model.projectors["image"].weight.grad is not None
+
+
+def test_split_dna_features_match_projector_dtype():
+    model = make_model()
+    model.config.modalities = ["dna"]
+    model.encoders["dna"] = nn.Identity()
+    model.projectors["dna"] = nn.Linear(4, 4).to(dtype=torch.bfloat16)
+    inputs = {"dna": {"dna_reference": torch.ones(1, 2, 4),
+                      "dna_variant": torch.ones(1, 2, 4)}}
+    embeddings = dict(model._process_multimodal_embeddings(inputs))
+    assert set(embeddings) == {"dna_reference", "dna_variant"}
+    assert all(value.dtype == torch.bfloat16 for value in embeddings.values())
 
 
 def test_missing_or_unconsumed_references_fail_before_backbone():

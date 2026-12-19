@@ -30,9 +30,16 @@ class BackboneFeatures:
     attention_mask: torch.Tensor
     modality_spans: dict = field(default_factory=dict)
     provenance: dict = field(default_factory=dict)
+    token_ids: torch.Tensor | None = None
 
     def __post_init__(self):
         _validate_sequence(self.hidden_states, self.attention_mask)
+        if self.token_ids is not None and (
+            self.token_ids.shape != self.hidden_states.shape[:2]
+            or self.token_ids.dtype != torch.long
+            or self.token_ids.device != self.hidden_states.device
+        ):
+            raise ValueError("token_ids must be an int64 (B, L) tensor on the hidden-state device")
 
 
 @dataclass

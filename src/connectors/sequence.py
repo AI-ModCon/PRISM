@@ -1,6 +1,6 @@
 """Final-state readouts and bridges for decoder conditioning."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import cast
 
 import torch
@@ -43,6 +43,62 @@ class FinalStateReadout(Readout):
             tokens=hidden,
             attention_mask=mask,
             source_positions=positions.masked_fill(~mask.bool(), -1),
+            source_modality_spans=dict(features.modality_spans),
+            provenance=dict(features.provenance),
+        )
+
+
+class TokenIdReadout(Readout):
+    """Select token states, optionally preceded by fixed-length merged context."""
+
+    def __init__(self, d_model: int, token_ids: Sequence[int] | None, context_tokens: int = 0):
+        super().__init__()
+        self.d_model = _dimension(d_model, "d_model")
+        if (
+            not isinstance(token_ids, Sequence)
+            or isinstance(token_ids, (str, bytes))
+            or not token_ids
+            or any(type(token_id) is not int or token_id < 0 for token_id in token_ids)
+            or len(set(token_ids)) != len(token_ids)
+        ):
+            raise ValueError("readout token_ids must be a nonempty list of distinct nonnegative integers")
+        self.token_ids = tuple(token_ids)
+        if type(context_tokens) is not int or context_tokens < 0:
+            raise ValueError("context_tokens must be a nonnegative integer")
+        self.context_tokens = context_tokens
+
+    def forward(self, features: BackboneFeatures) -> ReadoutResult:
+        hidden, mask, ids = features.hidden_states, features.attention_mask, features.token_ids
+        if hidden.shape[-1] != self.d_model:
+            raise ValueError("readout hidden_states must have shape (B, L, d_model)")
+        if ids is None:
+            raise ValueError("token_ids readout requires merged-sequence token IDs")
+        wanted = torch.tensor(self.token_ids, dtype=torch.long, device=ids.device)
+        matches = ids.unsqueeze(-1).eq(wanted) & mask.bool().unsqueeze(-1)
+        if not matches.sum(dim=1).eq(1).all():
+            raise ValueError("Each requested token ID must occur exactly once per example")
+        positions = matches.long().argmax(dim=1)
+        if self.context_tokens:
+            if (positions[:, 1:] <= positions[:, :-1]).any():
+                raise ValueError("Requested token IDs must appear in configured order for context readout")
+            indices = torch.arange(hidden.shape[1], device=hidden.device).expand_as(mask)
+            candidates = indices.masked_fill(~mask.bool() | (indices >= positions[:, :1]), -1)
+            count = min(self.context_tokens, hidden.shape[1])
+            context = candidates.topk(count, dim=1, largest=True, sorted=True).values.flip(1)
+            if count < self.context_tokens:
+                padding = context.new_full((len(context), self.context_tokens - count), -1)
+                context = torch.cat((padding, context), dim=1)
+            first = context.masked_fill(context < 0, hidden.shape[1]).min(dim=1, keepdim=True).values
+            first = torch.where(
+                first < hidden.shape[1], first, positions[:, :1]
+            )
+            context = torch.where(context < 0, first, context)
+            positions = torch.cat((context, positions), dim=1)
+        selected = hidden.gather(1, positions.unsqueeze(-1).expand(-1, -1, self.d_model))
+        return ReadoutResult(
+            tokens=selected,
+            attention_mask=torch.ones_like(positions, dtype=torch.bool),
+            source_positions=positions,
             source_modality_spans=dict(features.modality_spans),
             provenance=dict(features.provenance),
         )
@@ -152,7 +208,7 @@ class LayerNormLinearBridge(nn.Sequential, ConditioningBridge):
 
 
 def build_readout(config: Mapping | None, *, d_model: int) -> Readout:
-    config = _config(config, {"type", "layers", "positions", "pool"}, "readout")
+    config = _config(config, {"type", "layers", "positions", "pool", "token_ids", "context_tokens"}, "readout")
     kind = config.get("type", "select")
     if kind not in ("select", "pool"):
         raise ValueError("Unsupported readout type; expected 'select' or 'pool'")
@@ -161,9 +217,11 @@ def build_readout(config: Mapping | None, *, d_model: int) -> Readout:
     if kind == "pool":
         config = _config(config, {"type", "layers", "pool"}, "pooled readout")
         return PooledStateReadout(d_model, pool=config.get("pool", "last"))
-    config = _config(config, {"type", "layers", "positions"}, "select readout")
-    if config.get("positions", "all_valid") != "all_valid":
-        raise ValueError("Only all_valid positions are implemented")
+    config = _config(config, {"type", "layers", "positions", "token_ids", "context_tokens"}, "select readout")
+    if config.get("positions", "all_valid") == "token_ids":
+        return TokenIdReadout(d_model, config.get("token_ids"), config.get("context_tokens", 0))
+    if config.get("positions", "all_valid") != "all_valid" or "token_ids" in config or "context_tokens" in config:
+        raise ValueError("Select positions must be 'all_valid' or 'token_ids'")
     return FinalStateReadout(d_model)
 
 

@@ -146,6 +146,86 @@ def test_readout_bridge_and_layout_preserve_original_coordinate_metadata():
     assert provenance == {"parent_checkpoint": "fixture", "source": {"layer": "final"}}
 
 
+def test_token_id_readout_selects_valid_states_in_configured_order_and_backpropagates():
+    hidden = torch.randn(2, 6, 8, requires_grad=True)
+    mask = torch.tensor([[1, 1, 1, 1, 1, 0], [1, 1, 1, 1, 0, 0]])
+    ids = torch.tensor([[7, -1, 11, 5, 12, 11], [5, 12, -1, 11, -1, -1]])
+    features = BackboneFeatures(hidden, mask, token_ids=ids)
+    readout = build_readout({"positions": "token_ids", "token_ids": [11, 12]}, d_model=8)
+    selected = readout(features)
+    assert selected.source_positions.tolist() == [[2, 4], [3, 1]]
+    torch.testing.assert_close(selected.tokens, hidden[torch.tensor([[0], [1]]), selected.source_positions])
+    selected.tokens.sum().backward()
+    expected_grad = torch.zeros_like(hidden)
+    expected_grad[torch.tensor([[0], [1]]), selected.source_positions] = 1
+    torch.testing.assert_close(hidden.grad, expected_grad)
+
+
+@pytest.mark.parametrize("ids", [[[11, 12, 11]], [[11, 5, 5]]])
+def test_token_id_readout_rejects_missing_or_duplicate_ids(ids):
+    features = BackboneFeatures(torch.randn(1, 3, 8), torch.ones(1, 3), token_ids=torch.tensor(ids))
+    with pytest.raises(ValueError, match="exactly once"):
+        build_readout({"positions": "token_ids", "token_ids": [11, 12]}, d_model=8)(features)
+
+
+@pytest.mark.parametrize("token_ids", [None, [], [11, 11], [True], [-1], "11"])
+def test_token_id_readout_rejects_invalid_configuration(token_ids):
+    with pytest.raises(ValueError, match="token_ids"):
+        build_readout({"positions": "token_ids", "token_ids": token_ids}, d_model=8)
+
+
+def test_token_id_readout_requires_token_metadata():
+    features = BackboneFeatures(torch.randn(1, 3, 8), torch.ones(1, 3))
+    with pytest.raises(ValueError, match="merged-sequence"):
+        build_readout({"positions": "token_ids", "token_ids": [11]}, d_model=8)(features)
+
+
+def test_token_id_readout_accepts_hydra_list_config():
+    from omegaconf import OmegaConf
+
+    readout = build_readout(OmegaConf.create({"positions": "token_ids", "token_ids": [11, 12]}), d_model=8)
+    features = BackboneFeatures(
+        torch.randn(1, 2, 8), torch.ones(1, 2), token_ids=torch.tensor([[11, 12]]),
+    )
+    assert readout(features).source_positions.tolist() == [[0, 1]]
+
+
+def test_token_id_readout_with_context_pads_short_prompts_and_preserves_gradients():
+    hidden = torch.randn(3, 7, 4, requires_grad=True)
+    mask = torch.tensor([[1, 1, 1, 1, 1, 1, 1], [0, 1, 0, 1, 1, 0, 0], [1, 1, 0, 0, 0, 0, 0]])
+    ids = torch.tensor([[2, -1, -1, 3, 4, 11, 12], [-1, 7, -1, 11, 12, -1, -1], [11, 12, -1, -1, -1, -1, -1]])
+    readout = build_readout(
+        {"positions": "token_ids", "token_ids": [11, 12], "context_tokens": 4}, d_model=4,
+    )
+    result = readout(BackboneFeatures(hidden, mask, token_ids=ids))
+    expected = torch.tensor([[1, 2, 3, 4, 5, 6], [1, 1, 1, 1, 3, 4], [0, 0, 0, 0, 0, 1]])
+    assert torch.equal(result.source_positions, expected)
+    torch.testing.assert_close(result.tokens, hidden.gather(1, expected.unsqueeze(-1).expand(-1, -1, 4)))
+    result.tokens.sum().backward()
+    expected_grad = torch.zeros_like(hidden)
+    expected_grad.scatter_add_(1, expected.unsqueeze(-1).expand(-1, -1, 4), torch.ones_like(result.tokens))
+    torch.testing.assert_close(hidden.grad, expected_grad)
+
+
+def test_token_id_context_exceeding_sequence_length_and_rejects_reordered_tokens():
+    readout = build_readout(
+        {"positions": "token_ids", "token_ids": [11, 12], "context_tokens": 5}, d_model=4,
+    )
+    hidden = torch.randn(1, 3, 4)
+    result = readout(BackboneFeatures(hidden, torch.ones(1, 3), token_ids=torch.tensor([[7, 11, 12]])))
+    assert result.source_positions.tolist() == [[0, 0, 0, 0, 0, 1, 2]]
+    with pytest.raises(ValueError, match="configured order"):
+        readout(BackboneFeatures(hidden, torch.ones(1, 3), token_ids=torch.tensor([[7, 12, 11]])))
+
+
+@pytest.mark.parametrize("context_tokens", [-1, True, 1.5, None])
+def test_token_id_readout_rejects_invalid_context_length(context_tokens):
+    with pytest.raises(ValueError, match="context_tokens"):
+        build_readout(
+            {"positions": "token_ids", "token_ids": [11], "context_tokens": context_tokens}, d_model=4,
+        )
+
+
 def test_prepare_condition_exposes_normalized_contract_without_targets_or_native_payload():
     decoder = ImageDecoder(8, backend=FixtureBackend(), **explicit_route())
     cond = condition(

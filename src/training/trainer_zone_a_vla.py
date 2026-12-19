@@ -15,6 +15,8 @@ class ZoneAVLATrainer:
     """Zone A trainer for CALVIN-style VLA regression."""
 
     def __init__(self, model, config, train_loader):
+        if getattr(config, "frozen_projectors", None):
+            raise ValueError("frozen_projectors is not supported by ZoneAVLATrainer")
         self.model = model
         self.config = config
         self.train_loader = train_loader
