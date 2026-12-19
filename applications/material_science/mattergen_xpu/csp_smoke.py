@@ -20,6 +20,100 @@ from mattergen.common.data.collate import collate
 from mattergen.common.utils.globals import MODELS_PROJECT_ROOT
 
 
+def build_csp_model(checkpoint_dir, checkpoint_sha256, *, full, ipa_mode, ipa_scale, random_bridge, device):
+    """Build the ALM Edit-style CSP diffusion module in training mode on ``device``.
+
+    Returns the module, its producer-consumer bridge, the conditioning length and
+    the LLM width. With a checkpoint, only the CSP backbone is loaded; the bridge
+    and conditioning adapters are newly initialized.
+    """
+    os.environ["IPA_INIT_MODE"] = ipa_mode
+    os.environ["IPA_C_SCALE"] = str(ipa_scale)
+    hidden = 512 if full else 32
+    llm_hidden = 2048 if full else 32
+    queries = 16 if full else 4
+    context = 128 if full else 2
+    source_len = context + 8 if full else 6
+
+    config_dir = Path(checkpoint_dir).resolve() if checkpoint_dir else MODELS_PROJECT_ROOT / "conf"
+    with hydra.initialize_config_dir(config_dir=str(config_dir), version_base="1.1"):
+        cfg = hydra.compose(config_name="config" if checkpoint_dir else "default")
+    dm = cfg.lightning_module.diffusion_module
+    with open_dict(cfg):
+        dm.model._target_ = "mattergen.adapter.GemNetTAdapter"
+        dm.model.hidden_dim = hidden
+        if not checkpoint_dir:
+            dm.model.denoise_atom_types = False
+        dm.model.gemnet._target_ = "mattergen.common.gemnet.gemnet_ctrl.GemNetTCtrl"
+        dm.model.gemnet.num_blocks = 4 if full else 2
+        dm.model.gemnet.max_neighbors = 12
+        dm.model.gemnet.max_cell_images_per_dim = 3
+        dm.model.gemnet.condition_on_adapt = ["alm_embedding"]
+        dm.model.gemnet.cond_adapt_use_ipa = ["alm_embedding"]
+        dm.model.gemnet.cond_adapt_n_heads = 4
+        dm.model.gemnet.bridge_tenc_fuse = True
+        dm.model.property_embeddings_adapt = {
+            "alm_embedding": {
+                "_target_": "mattergen.property_embeddings.PropertyEmbedding",
+                "name": "alm_embedding",
+                "unconditional_embedding_module": {
+                    "_target_": "mattergen.property_embeddings.EmbeddingSequence",
+                    "hidden_dim": hidden, "K": queries,
+                },
+                "conditional_embedding_module": {
+                    "_target_": "bridge.AtomsMapperProducerConsumer",
+                    "hidden_dim": llm_hidden, "out_dim": hidden, "num_queries": queries,
+                    "depth": 2 if full else 1, "n_heads": 8 if full else 4,
+                    "source_len": source_len, "n_context": context,
+                },
+                "scaler": {"_target_": "torch.nn.Identity"},
+            }
+        }
+        dm.pre_corruption_fn.p_unconditional = 0.0
+        if not checkpoint_dir:
+            dm.loss_fn.include_atomic_numbers = False
+            del dm.loss_fn.weights.atomic_numbers
+            dm.corruption.discrete_corruptions = {}
+
+    model = instantiate(dm)
+    if checkpoint_dir:
+        ckpt_path = config_dir / "lightning_logs/version_0/checkpoints/last.ckpt"
+        digest = hashlib.sha256()
+        with ckpt_path.open("rb") as f:
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != checkpoint_sha256:
+            raise ValueError(f"CSP checkpoint SHA-256 mismatch: {digest.hexdigest()}")
+        checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+        prefix = "diffusion_module."
+        state = {
+            key[len(prefix):]: value for key, value in checkpoint["state_dict"].items()
+            if key.startswith(prefix)
+        }
+        if len(state) != len(checkpoint["state_dict"]):
+            raise ValueError("Unexpected checkpoint keys outside the diffusion module")
+        result = model.load_state_dict(state, strict=False)
+        allowed = (
+            "model.property_embeddings_adapt.", "model.gemnet.cond_adapt_layers.",
+            "model.gemnet.cond_mixin_layers.", "model.gemnet.bridge_gate",
+            "model.gemnet.tenc_fuse_mlp.", "model.gemnet.tenc_fuse_ln.",
+            "model.gemnet.tenc_encoding.",
+        )
+        if result.unexpected_keys or any(not key.startswith(allowed) for key in result.missing_keys):
+            raise ValueError(
+                f"Incompatible CSP checkpoint: missing={result.missing_keys}, "
+                f"unexpected={result.unexpected_keys}"
+            )
+        print("loaded_csp_tensors", len(state), "new_adapter_tensors", len(result.missing_keys), flush=True)
+        del checkpoint, state
+    # Move before the bridge reinitialization so it draws from the device RNG.
+    model = model.to(device).train()
+    bridge = model.model.property_embeddings_adapt["alm_embedding"].conditional_embedding_module
+    if random_bridge:
+        torch.nn.init.normal_(bridge.out_proj.weight, std=0.02)
+    return model, bridge, source_len, llm_hidden
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("shard", help="Staged ALM CSP training tar shard")
@@ -54,92 +148,14 @@ def main():
         raise RuntimeError("The CSP smoke requires an available XPU")
     # Force nonzero adapter and bridge weights for a gradient-connectivity test.
     # These are not the upstream training initialization.
-    os.environ["IPA_INIT_MODE"] = "A" if args.upstream_init else "C"
     scale = args.ipa_scale if args.ipa_scale is not None else (0.001 if args.train_init else 0.1)
-    os.environ["IPA_C_SCALE"] = str(scale)
     torch.manual_seed(23)
     full = args.full_size
-    hidden = 512 if full else 32
-    llm_hidden = 2048 if full else 32
-    queries = 16 if full else 4
-    context = 128 if full else 2
-    source_len = context + 8 if full else 6
-
-    config_dir = Path(args.checkpoint_dir).resolve() if args.checkpoint_dir else MODELS_PROJECT_ROOT / "conf"
-    with hydra.initialize_config_dir(config_dir=str(config_dir), version_base="1.1"):
-        cfg = hydra.compose(config_name="config" if args.checkpoint_dir else "default")
-    dm = cfg.lightning_module.diffusion_module
-    with open_dict(cfg):
-        dm.model._target_ = "mattergen.adapter.GemNetTAdapter"
-        dm.model.hidden_dim = hidden
-        if not args.checkpoint_dir:
-            dm.model.denoise_atom_types = False
-        dm.model.gemnet._target_ = "mattergen.common.gemnet.gemnet_ctrl.GemNetTCtrl"
-        dm.model.gemnet.num_blocks = 4 if full else 2
-        dm.model.gemnet.max_neighbors = 12
-        dm.model.gemnet.max_cell_images_per_dim = 3
-        dm.model.gemnet.condition_on_adapt = ["alm_embedding"]
-        dm.model.gemnet.cond_adapt_use_ipa = ["alm_embedding"]
-        dm.model.gemnet.cond_adapt_n_heads = 4
-        dm.model.gemnet.bridge_tenc_fuse = True
-        dm.model.property_embeddings_adapt = {
-            "alm_embedding": {
-                "_target_": "mattergen.property_embeddings.PropertyEmbedding",
-                "name": "alm_embedding",
-                "unconditional_embedding_module": {
-                    "_target_": "mattergen.property_embeddings.EmbeddingSequence",
-                    "hidden_dim": hidden, "K": queries,
-                },
-                "conditional_embedding_module": {
-                    "_target_": "bridge.AtomsMapperProducerConsumer",
-                    "hidden_dim": llm_hidden, "out_dim": hidden, "num_queries": queries,
-                    "depth": 2 if full else 1, "n_heads": 8 if full else 4,
-                    "source_len": source_len, "n_context": context,
-                },
-                "scaler": {"_target_": "torch.nn.Identity"},
-            }
-        }
-        dm.pre_corruption_fn.p_unconditional = 0.0
-        if not args.checkpoint_dir:
-            dm.loss_fn.include_atomic_numbers = False
-            del dm.loss_fn.weights.atomic_numbers
-            dm.corruption.discrete_corruptions = {}
-
-    model = instantiate(dm)
-    if args.checkpoint_dir:
-        ckpt_path = config_dir / "lightning_logs/version_0/checkpoints/last.ckpt"
-        digest = hashlib.sha256()
-        with ckpt_path.open("rb") as f:
-            for block in iter(lambda: f.read(1024 * 1024), b""):
-                digest.update(block)
-        if digest.hexdigest() != args.checkpoint_sha256:
-            raise ValueError(f"CSP checkpoint SHA-256 mismatch: {digest.hexdigest()}")
-        checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=True)
-        prefix = "diffusion_module."
-        state = {
-            key[len(prefix):]: value for key, value in checkpoint["state_dict"].items()
-            if key.startswith(prefix)
-        }
-        if len(state) != len(checkpoint["state_dict"]):
-            raise ValueError("Unexpected checkpoint keys outside the diffusion module")
-        result = model.load_state_dict(state, strict=False)
-        allowed = (
-            "model.property_embeddings_adapt.", "model.gemnet.cond_adapt_layers.",
-            "model.gemnet.cond_mixin_layers.", "model.gemnet.bridge_gate",
-            "model.gemnet.tenc_fuse_mlp.", "model.gemnet.tenc_fuse_ln.",
-            "model.gemnet.tenc_encoding.",
-        )
-        if result.unexpected_keys or any(not key.startswith(allowed) for key in result.missing_keys):
-            raise ValueError(
-                f"Incompatible CSP checkpoint: missing={result.missing_keys}, "
-                f"unexpected={result.unexpected_keys}"
-            )
-        print("loaded_csp_tensors", len(state), "new_adapter_tensors", len(result.missing_keys), flush=True)
-        del checkpoint, state
-    model = model.to("xpu").train()
-    bridge = model.model.property_embeddings_adapt["alm_embedding"].conditional_embedding_module
-    if not args.upstream_init and not args.train_init:
-        torch.nn.init.normal_(bridge.out_proj.weight, std=0.02)
+    model, bridge, source_len, llm_hidden = build_csp_model(
+        args.checkpoint_dir, args.checkpoint_sha256, full=full,
+        ipa_mode="A" if args.upstream_init else "C", ipa_scale=scale,
+        random_bridge=not args.upstream_init and not args.train_init, device="xpu",
+    )
 
     with tarfile.open(args.shard) as archive:
         entry = next(m for m in archive if m.isfile() and m.name.endswith(".json"))
