@@ -96,15 +96,32 @@ Its `last.ckpt` SHA-256 is
 The checkpoint contains the CSP backbone, **not** the trained ALM Edit bridge;
 the smoke adds a new randomly initialized bridge with OLMo-sized input.
 All 281 checkpoint tensors loaded; only the 80 new adapter tensors and buffers
-were missing. The config still uses the smoke's 12-neighbor and 3-cell-image
-limits instead of the checkpoint's 50 and 5.
+were missing. With a checkpoint, the smoke keeps the checkpoint's 50-neighbor
+and 5-cell-image graph limits; the 12/3 limits apply only to random-weight
+models.
 
-On one staged eight-atom CSP example, float32 CPU and XPU loss differed by
-approximately `3.1e-6`, and the maximum conditioning gradients were both
-approximately `1.37e-5`, with the nonzero smoke bridge and IPA mode C at 0.1.
-The CPU layer-norm autograd warning still occurred. With a zero producer
+On job `9234917`, with those limits, one staged eight-atom CSP example matched
+between float32 CPU and XPU for seeds 1, 2, 3, and 23. The CPU and XPU graphs had
+identical 400-edge sets, and losses differed by at most `1.9e-6`. The seed-23
+loss was `0.0010287` and its maximum conditioning gradient `4.94e-8`, with the
+nonzero smoke bridge and IPA mode C at 0.1. The CPU layer-norm autograd warning
+still occurred.
+
+An earlier run on job `9234805` used the 12/3 limits with this checkpoint.
+It gave a much larger seed-23 loss (`3.119`), and seed 1 failed CPU/XPU
+gradient parity. Recording the interaction graphs showed that the 12-neighbor
+cap selected one different edge on CPU and XPU: coordinates differed by only
+`2.4e-7`, so near-tied distances at the cutoff were truncated differently.
+With the cap raised to 1000, seed 1 produced identical graphs and matched.
+The divergence is therefore a discontinuity of capped neighbor selection, not an
+XPU arithmetic error. The 50-neighbor cap still truncates these graphs, so
+near-ties remain possible. Computing the graph once on a single device is
+an option if bitwise-consistent graphs are required.
+
+With a zero producer
 projection and IPA mode C at 0.001, the initial conditioning gradient was zero,
-and its maximum after one update was approximately `8.34e-12`. These are
+and its maximum after one update was approximately `8.34e-12` (measured with
+the earlier 12/3 limits). These are
 single-example connectivity checks, not a training initialization decision.
 
 To repeat with the released config and checkpoint in their original directory
@@ -141,30 +158,20 @@ PYTHONPATH="$PRISM:$DEPS:$MATTERGEN:$ALM/src/alm" "$PYTHON" \
   --backbone "$OLMO_SNAPSHOT" --csp-dir "$CSP_DIR" --csp-sha256 "$CSP_SHA256"
 ```
 
-On Aurora job `9234857`, the first record of each tested bucket produced a
-finite loss, nonzero bridge gradients, and no gradients in the frozen
-backbone. Peak XPU memory was about 3 GB at microbatch 1. The input-structure
-buckets also produced nonzero crystal-projector gradients:
+On Aurora job `9234917`, with the checkpoint's graph limits, the first record
+of each tested bucket produced a finite loss, nonzero bridge gradients, and no
+gradients in the frozen backbone. Peak XPU memory was at most 3.5 GB at
+microbatch 1. The input-structure buckets also produced nonzero
+crystal-projector gradients:
 
-| Bucket (split) | Input / target atoms | Merged length | Loss |
-| --- | --- | --- | --- |
-| doping (eval) | 2 / 28 | 78 | 2.306 |
-| atomtxt (eval) | 3 / 4 | 71 | 1.188 |
-| polymorph (eval) | 24 / 24 | 92 | 2.322 |
-| csp (train) | none / 8 | 73 | 1.185 |
+| Bucket (split) | Input / target atoms | Merged length | Loss | Projector / bridge grad max |
+| --- | --- | --- | --- | --- |
+| doping (eval) | 2 / 28 | 78 | 0.552 | `2.5e-4` / `3.6e-3` |
+| atomtxt (eval) | 3 / 4 | 71 | 0.0936 | `7.8e-6` / `6.3e-5` |
+| polymorph (eval) | 24 / 24 | 92 | 0.604 | `2.6e-3` / `3.2e-3` |
+| csp (train) | none / 8 | 73 | 0.00300 | none / `2.3e-5` |
 
 These prompts are shorter than 128 tokens, so the context readout repeats its
 first valid position as padding. This is a single-example connectivity check:
 it does not validate batching, training, generation, mixed precision or
 multiple devices.
-
-CPU/XPU parity is not established in general. With the same released
-checkpoint and identical corruption, the original seed (23) matched within
-`3e-6`, and seed 2 also matched (`1.0408983` vs `1.0408976`). Seed 1 matched the
-loss check, but the conditioning gradients differed in 84% of elements
-(maximum absolute difference `7.8e-6`). Initializing the seed-23 bridge on CPU
-instead of XPU gave losses of `1.293` and `1.421`. Possible but untested causes
-include tie-breaking under the 12-neighbor cap, as observed for native XPU
-Orb graphs. `build_csp_model` reinitializes the bridge after moving to the
-device so the recorded seed-23 smoke is reproducible, but this discrepancy
-must be resolved before relying on XPU training numerics.
