@@ -217,7 +217,7 @@ class MultimodalCollator:
                     # Keep as list - let downstream code (batch_viz) handle tokenization
                     collated[k] = items
 
-            elif k == "crystal":
+            elif k in ("crystal", "crystal_target"):
                 collated[k] = items
 
             elif (
