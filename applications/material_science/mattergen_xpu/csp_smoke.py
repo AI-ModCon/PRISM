@@ -46,8 +46,13 @@ def build_csp_model(checkpoint_dir, checkpoint_sha256, *, full, ipa_mode, ipa_sc
             dm.model.denoise_atom_types = False
         dm.model.gemnet._target_ = "mattergen.common.gemnet.gemnet_ctrl.GemNetTCtrl"
         dm.model.gemnet.num_blocks = 4 if full else 2
-        dm.model.gemnet.max_neighbors = 12
-        dm.model.gemnet.max_cell_images_per_dim = 3
+        if not checkpoint_dir:
+            # Smaller graphs keep the random-weight feasibility smoke fast. A
+            # checkpoint keeps its trained limits: truncation near-ties can
+            # select different edges on CPU and XPU, and a changed cap differs
+            # from pretraining.
+            dm.model.gemnet.max_neighbors = 12
+            dm.model.gemnet.max_cell_images_per_dim = 3
         dm.model.gemnet.condition_on_adapt = ["alm_embedding"]
         dm.model.gemnet.cond_adapt_use_ipa = ["alm_embedding"]
         dm.model.gemnet.cond_adapt_n_heads = 4
