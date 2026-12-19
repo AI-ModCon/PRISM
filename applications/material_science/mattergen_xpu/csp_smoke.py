@@ -2,10 +2,12 @@
 
 import argparse
 import copy
+import hashlib
 import json
 import math
 import os
 import tarfile
+from pathlib import Path
 
 import hydra
 import torch
@@ -22,6 +24,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("shard", help="Staged ALM CSP training tar shard")
     parser.add_argument("--full-size", action="store_true", help="Use 2048/512 widths and four blocks")
+    parser.add_argument("--checkpoint-dir", help="Local released CSP backbone directory")
+    parser.add_argument("--checkpoint-sha256", help="Expected SHA-256 of the CSP checkpoint")
     init_group = parser.add_mutually_exclusive_group()
     init_group.add_argument(
         "--upstream-init", action="store_true",
@@ -42,6 +46,10 @@ def main():
         parser.error("--compare-cpu cannot be combined with --train-init")
     if args.ipa_scale is not None and (not math.isfinite(args.ipa_scale) or args.ipa_scale <= 0):
         parser.error("--ipa-scale must be finite and positive")
+    if bool(args.checkpoint_dir) != bool(args.checkpoint_sha256):
+        parser.error("--checkpoint-dir and --checkpoint-sha256 must be provided together")
+    if args.checkpoint_dir and not args.full_size:
+        parser.error("--checkpoint-dir requires --full-size")
     if not torch.xpu.is_available():
         raise RuntimeError("The CSP smoke requires an available XPU")
     # Force nonzero adapter and bridge weights for a gradient-connectivity test.
@@ -57,13 +65,15 @@ def main():
     context = 128 if full else 2
     source_len = context + 8 if full else 6
 
-    with hydra.initialize_config_dir(config_dir=str(MODELS_PROJECT_ROOT / "conf"), version_base="1.1"):
-        cfg = hydra.compose(config_name="default")
+    config_dir = Path(args.checkpoint_dir).resolve() if args.checkpoint_dir else MODELS_PROJECT_ROOT / "conf"
+    with hydra.initialize_config_dir(config_dir=str(config_dir), version_base="1.1"):
+        cfg = hydra.compose(config_name="config" if args.checkpoint_dir else "default")
     dm = cfg.lightning_module.diffusion_module
     with open_dict(cfg):
         dm.model._target_ = "mattergen.adapter.GemNetTAdapter"
         dm.model.hidden_dim = hidden
-        dm.model.denoise_atom_types = False
+        if not args.checkpoint_dir:
+            dm.model.denoise_atom_types = False
         dm.model.gemnet._target_ = "mattergen.common.gemnet.gemnet_ctrl.GemNetTCtrl"
         dm.model.gemnet.num_blocks = 4 if full else 2
         dm.model.gemnet.max_neighbors = 12
@@ -90,11 +100,43 @@ def main():
             }
         }
         dm.pre_corruption_fn.p_unconditional = 0.0
-        dm.loss_fn.include_atomic_numbers = False
-        del dm.loss_fn.weights.atomic_numbers
-        dm.corruption.discrete_corruptions = {}
+        if not args.checkpoint_dir:
+            dm.loss_fn.include_atomic_numbers = False
+            del dm.loss_fn.weights.atomic_numbers
+            dm.corruption.discrete_corruptions = {}
 
-    model = instantiate(dm).to("xpu").train()
+    model = instantiate(dm)
+    if args.checkpoint_dir:
+        ckpt_path = config_dir / "lightning_logs/version_0/checkpoints/last.ckpt"
+        digest = hashlib.sha256()
+        with ckpt_path.open("rb") as f:
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != args.checkpoint_sha256:
+            raise ValueError(f"CSP checkpoint SHA-256 mismatch: {digest.hexdigest()}")
+        checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+        prefix = "diffusion_module."
+        state = {
+            key[len(prefix):]: value for key, value in checkpoint["state_dict"].items()
+            if key.startswith(prefix)
+        }
+        if len(state) != len(checkpoint["state_dict"]):
+            raise ValueError("Unexpected checkpoint keys outside the diffusion module")
+        result = model.load_state_dict(state, strict=False)
+        allowed = (
+            "model.property_embeddings_adapt.", "model.gemnet.cond_adapt_layers.",
+            "model.gemnet.cond_mixin_layers.", "model.gemnet.bridge_gate",
+            "model.gemnet.tenc_fuse_mlp.", "model.gemnet.tenc_fuse_ln.",
+            "model.gemnet.tenc_encoding.",
+        )
+        if result.unexpected_keys or any(not key.startswith(allowed) for key in result.missing_keys):
+            raise ValueError(
+                f"Incompatible CSP checkpoint: missing={result.missing_keys}, "
+                f"unexpected={result.unexpected_keys}"
+            )
+        print("loaded_csp_tensors", len(state), "new_adapter_tensors", len(result.missing_keys), flush=True)
+        del checkpoint, state
+    model = model.to("xpu").train()
     bridge = model.model.property_embeddings_adapt["alm_embedding"].conditional_embedding_module
     if not args.upstream_init and not args.train_init:
         torch.nn.init.normal_(bridge.out_proj.weight, std=0.02)
