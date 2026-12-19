@@ -54,6 +54,29 @@ spliced without padding; at most `max_crystal_atoms` (default 1792) are kept.
 Crystal projectors support per-token normalization modes only, so padding
 cannot affect normalization. Non-interleaved crystal input is not supported.
 
+For offline caching, `applications/material_science/cache_orbv3_shard.py` takes
+one staged source-record tar, an explicit input-structure field
+(`cif_structure`, `atoms`, or `input_atoms_struct`), and the Orb checkpoint.
+It writes a keyed `.npy` feature tar and a manifest with source, output and
+checkpoint hashes. The tool requires `orb-models==0.5.5` and the public
+[`orb-v3-direct-20-omat-20250404.ckpt`](https://orbitalmaterials-public-models.s3.us-west-1.amazonaws.com/forcefields/orb-v3/orb-v3-direct-20-omat-20250404.ckpt)
+checkpoint whose SHA-256 is
+`5b8dcf334f0bd47a9a84b62f07cee1f819e2293cb665fe423213b23b5f9c3c49`.
+For Edit examples, select `input_atoms_struct`, not the target `atoms_struct`.
+The output is not yet connected to a training dataset; a failed run leaves an
+`.incomplete` directory and does not publish a completed cache.
+
+```bash
+python applications/material_science/cache_orbv3_shard.py \
+  --source /path/to/atomtxt/train/shard-000000.tar \
+  --output /path/to/new-cache-directory --field input_atoms_struct \
+  --checkpoint /path/to/orb-v3-direct-20-omat-20250404.ckpt --device cpu
+```
+
+CPU inference has been checked against direct OrbV3 inference; XPU inference has
+not yet been validated. Features are generated for the complete structure and
+the model-side atom cap is applied afterward, as in ALM's offline cache path.
+
 ## Time series has three backends
 
 `TimeSeriesEncoder` is the one encoder with a mode switch, selected by

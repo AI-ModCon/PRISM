@@ -1,0 +1,101 @@
+import io
+import json
+import tarfile
+
+import numpy as np
+import pytest
+
+pytest.importorskip("ase")
+
+from applications.material_science import cache_orbv3_shard as cache
+
+
+STRUCTURE = {
+    "elements": ["Si", "O"],
+    "coords": [[0, 0, 0], [0.25, 0.25, 0.25]],
+    "lattice_mat": [[4, 0, 0], [0, 4, 0], [0, 0, 4]],
+    "cartesian": False,
+}
+
+
+class FixtureEncoder:
+    device = "cpu"
+
+    def encode(self, structures):
+        return [
+            np.repeat(np.asarray(atoms.numbers, dtype=np.float32)[:, None], 256, axis=1)
+            for atoms in structures
+        ]
+
+
+def write_shard(path, rows):
+    with tarfile.open(path, "w") as tar:
+        for key, record in rows:
+            data = json.dumps({"source": "fixture", "record": record}).encode()
+            member = tarfile.TarInfo(key + ".json")
+            member.size = len(data)
+            tar.addfile(member, io.BytesIO(data))
+
+
+def test_cache_preserves_keys_atom_order_and_provenance(tmp_path):
+    source, output = tmp_path / "input.tar", tmp_path / "cache"
+    other = {**STRUCTURE, "elements": ["C"], "coords": [[0, 0, 0]]}
+    write_shard(source, [("000", {"atoms": STRUCTURE}), ("001", {"atoms": other})])
+    cache.cache_shard(source, output, "atoms", FixtureEncoder(), 2, "fixture")
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["source_sha256"] == cache.sha256(source)
+    assert manifest["features_sha256"] == cache.sha256(output / "features.tar")
+    assert (manifest["samples"], manifest["atoms"], manifest["structure_field"]) == (2, 3, "atoms")
+    with tarfile.open(output / "features.tar") as tar:
+        assert tar.getnames() == ["000.npy", "001.npy"]
+        first = np.load(io.BytesIO(tar.extractfile("000.npy").read()), allow_pickle=False)
+        second = np.load(io.BytesIO(tar.extractfile("001.npy").read()), allow_pickle=False)
+    assert first.shape == (2, 256) and first[:, 0].tolist() == [14, 8]
+    assert second.shape == (1, 256) and second[0, 0] == 6
+    with pytest.raises(FileExistsError):
+        cache.cache_shard(source, output, "atoms", FixtureEncoder(), 2, "fixture")
+
+
+def test_struct_and_cif_follow_ase_coordinate_conventions():
+    from ase.io import write
+
+    atoms = cache.structure_from_record({"atoms": STRUCTURE}, "atoms")
+    np.testing.assert_allclose(atoms.positions[1], [1, 1, 1])
+    cart = {**STRUCTURE, "cartesian": True}
+    np.testing.assert_allclose(
+        cache.structure_from_record({"input_atoms_struct": cart}, "input_atoms_struct").positions[1],
+        [0.25, 0.25, 0.25],
+    )
+    text = io.BytesIO()
+    write(text, atoms, format="cif")
+    from_cif = cache.structure_from_record({"cif_structure": text.getvalue().decode()}, "cif_structure")
+    assert from_cif.get_chemical_symbols() == atoms.get_chemical_symbols()
+    np.testing.assert_allclose(from_cif.positions, atoms.positions)
+
+
+@pytest.mark.parametrize("rows", [
+    [("000", {"atoms_struct": STRUCTURE})],
+    [("000", {"atoms": STRUCTURE}), ("000", {"atoms": STRUCTURE})],
+    [("000", {"atoms": {**STRUCTURE, "cartesian": None}})],
+])
+def test_invalid_input_never_publishes_cache(tmp_path, rows):
+    source, output = tmp_path / "input.tar", tmp_path / "cache"
+    write_shard(source, rows)
+    with pytest.raises(ValueError):
+        cache.cache_shard(source, output, "atoms", FixtureEncoder(), 2, "fixture")
+    assert not output.exists()
+    assert (tmp_path / "cache.incomplete").exists()
+
+
+def test_invalid_encoder_output_never_publishes_cache(tmp_path):
+    class BadEncoder:
+        device = "cpu"
+
+        def encode(self, structures):
+            return [np.full((len(structures[0]), 256), np.nan, dtype=np.float32)]
+
+    source, output = tmp_path / "input.tar", tmp_path / "cache"
+    write_shard(source, [("000", {"atoms": STRUCTURE})])
+    with pytest.raises(ValueError, match="Invalid features"):
+        cache.cache_shard(source, output, "atoms", BadEncoder(), 1, "fixture")
+    assert not output.exists()
