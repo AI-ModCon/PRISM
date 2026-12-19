@@ -1,11 +1,13 @@
 """Offline compatibility checks for the omnimodal OLMo tokenizer."""
 
 import pytest
+import torch
 
 pytest.importorskip("transformers")
 from transformers import AutoTokenizer
 
 from src.data.chatml import encode_chatml
+from src.data.alm_tasks import format_alm_describe
 from src.data.collate import MultimodalCollator
 from tools.build_olmo_omnimodal_tokenizer import (
     CHATML_TOKENS,
@@ -86,6 +88,57 @@ def test_chatml_requires_special_delimiters():
     tokenizer = AutoTokenizer.from_pretrained(SOURCE, local_files_only=True)
     with pytest.raises(ValueError, match="single special token"):
         encode_chatml([{"role": "assistant", "content": "Answer"}], tokenizer)
+
+
+def test_alm_describe_formats_answer_and_accounts_for_spliced_atom_cap():
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    features = torch.randn(4, 256)
+    sample = format_alm_describe(
+        {"description": "A layered crystal."}, features, tokenizer,
+        max_crystal_atoms=2, max_merged_length=2048,
+    )
+    assert tokenizer.decode(sample["text_labels"][sample["text_labels"] != -100]) == (
+        "A layered crystal.<|im_end|>"
+    )
+    assert sample["crystal"] is features
+    assert tokenizer.decode(sample["text"]).count("<crystal_start><crystal_end>") == 1
+    exact_limit = len(sample["text"]) - 2 + 2
+    format_alm_describe(
+        {"description": "A layered crystal."}, features, tokenizer,
+        max_crystal_atoms=2, max_merged_length=exact_limit,
+    )
+    with pytest.raises(ValueError, match="merged length"):
+        format_alm_describe(
+            {"description": "A layered crystal."}, features, tokenizer,
+            max_crystal_atoms=2, max_merged_length=exact_limit - 1,
+        )
+
+
+@pytest.mark.parametrize("record,features", [
+    ({"description": ""}, torch.ones(1, 256)),
+    ({"description": "<crystal_start>"}, torch.ones(1, 256)),
+    ({"description": "Valid"}, torch.empty(0, 256)),
+    ({"description": "Valid"}, torch.full((1, 256), float("nan"))),
+])
+def test_alm_describe_rejects_bad_records_or_features(record, features):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    with pytest.raises(ValueError):
+        format_alm_describe(record, features, tokenizer, max_crystal_atoms=8, max_merged_length=2048)
+
+
+def test_alm_describe_requires_actual_crystal_special_tokens(monkeypatch):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    crystal_id = tokenizer.convert_tokens_to_ids("<crystal_start>")
+    convert = tokenizer.convert_ids_to_tokens
+    monkeypatch.setattr(
+        tokenizer, "convert_ids_to_tokens",
+        lambda token_id: "<unk>" if token_id == crystal_id else convert(token_id),
+    )
+    with pytest.raises(ValueError, match="crystal_start"):
+        format_alm_describe(
+            {"description": "A crystal."}, torch.ones(1, 256), tokenizer,
+            max_crystal_atoms=8, max_merged_length=2048,
+        )
 
 
 def test_tokenizer_builder_round_trips(tmp_path, monkeypatch):

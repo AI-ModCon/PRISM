@@ -77,17 +77,25 @@ CPU inference has been checked against direct OrbV3 inference. On Aurora XPU,
 the tool loads the checkpoint on CPU and builds neighbor graphs on CPU before
 moving the graphs and model to XPU; this avoids Orb 0.5.5's CUDA-only device
 initialization and preserves the CPU neighbor selection when distances tie.
-For three staged Edit structures, XPU output matched CPU output within
-`rtol=2e-4, atol=2e-4` (largest absolute difference `4.9e-5`); this is not a
-full-dataset or performance validation. The manifest records both model and
-graph devices. Features are generated for the complete structure and the
-model-side atom cap is applied afterward, as in ALM's offline cache path.
+For 24 staged structures (eight each from Edit, CIF, and narrative sources),
+XPU output matched CPU output within `rtol=2e-4, atol=2e-4` (largest absolute
+difference `1.12e-4`); this is not a full-dataset or performance validation.
+The manifest records both model and graph devices. Features are generated for
+the complete structure and the model-side atom cap is applied afterward, as in
+ALM's offline cache path.
 
 `src.data.alm_cached_shard.iter_cached_shard` pairs these features with their
 source records. It requires the expected input-structure field and checkpoint
 hash, verifies both shard hashes before yielding, and checks keys, feature
 shapes, and manifest counts while iterating. It is a shard-level primitive,
 not yet a task formatter, distributed sampler, or complete training dataset.
+`src.data.alm_tasks.format_alm_describe` separately formats a single LLM4Mat
+structure-description record with assistant-only labels. It requires the
+model's atom cap and merged-length limit and rejects oversized examples rather
+than truncating them. Two staged CIF records were formatted and spliced on XPU
+using real OrbV3 features and a tiny text encoder; projector backward passed,
+but the real OLMo backbone was not tested. Source filtering, split policy,
+sampling, and trainer integration remain open.
 
 ## Time series has three backends
 
