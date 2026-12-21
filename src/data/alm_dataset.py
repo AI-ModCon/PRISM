@@ -8,7 +8,10 @@ import torch
 from torch.utils.data import IterableDataset, get_worker_info
 
 from .alm_cached_shard import iter_cached_shard
+from .alm_splits import EditSplitFilter, TextDedupFilter
 from .alm_tasks import (
+    format_alm_arxiv,
+    format_alm_camel,
     format_alm_describe,
     format_alm_edit_prompt,
     format_alm_property,
@@ -133,6 +136,7 @@ class ALMEditDataset(IterableDataset):
     def __init__(
         self, shard_pairs, tokenizer, *, checkpoint_sha256, max_crystal_atoms,
         max_merged_length, rank, world_size, skip_invalid_targets,
+        split_filter: EditSplitFilter | None = None,
     ):
         super().__init__()
         pairs = _resolve_pairs(shard_pairs, cache_optional=True)
@@ -147,6 +151,7 @@ class ALMEditDataset(IterableDataset):
         self.rank = rank
         self.world_size = world_size
         self.skip_invalid_targets = skip_invalid_targets
+        self.split_filter = split_filter
 
     def __iter__(self):
         for source, cache in _partition(self.shard_pairs, self.rank, self.world_size):
@@ -156,6 +161,8 @@ class ALMEditDataset(IterableDataset):
             )
             for key, sample, crystal in records:
                 record = sample["record"]
+                if self.split_filter is not None and not self.split_filter.keep_train(record):
+                    continue
                 try:
                     try:
                         target = prepare_alm_edit_target(record.get("atoms_struct"))
@@ -172,4 +179,56 @@ class ALMEditDataset(IterableDataset):
                     raise ValueError(f"{source} sample {key}: {exc}") from exc
                 formatted.setdefault("crystal", torch.empty(0, 256))
                 formatted["crystal_target"] = target
+                yield formatted
+
+
+class ALMTextDataset(IterableDataset):
+    """Finite, rank/worker-partitioned ALM text instruction dataset (CAMEL/arXiv)."""
+
+    def __init__(
+        self,
+        shards,
+        tokenizer,
+        *,
+        kind: str,
+        max_length: int,
+        rank: int,
+        world_size: int,
+        dedup: bool = True,
+        skip_overlength: bool = False,
+    ):
+        super().__init__()
+        if not isinstance(shards, (list, tuple)) or not shards:
+            raise ValueError("shards must be a nonempty ordered list of source tar paths")
+        resolved = [Path(s).resolve() for s in shards]
+        if len(set(resolved)) != len(resolved):
+            raise ValueError("Source shards must be unique")
+        _validate_rank(rank, world_size)
+        if kind not in ("camel", "arxiv"):
+            raise ValueError("kind must be 'camel' or 'arxiv'")
+        if not isinstance(dedup, bool) or not isinstance(skip_overlength, bool):
+            raise ValueError("dedup and skip_overlength must be bool")
+        self.shards = resolved
+        self.tokenizer = tokenizer
+        self.kind = kind
+        self.max_length = max_length
+        self.rank = rank
+        self.world_size = world_size
+        self.dedup = dedup
+        self.skip_overlength = skip_overlength
+
+    def __iter__(self):
+        deduper = TextDedupFilter(self.kind) if self.dedup else None
+        formatter = format_alm_camel if self.kind == "camel" else format_alm_arxiv
+        for source in _partition(self.shards, self.rank, self.world_size):
+            for key, sample, _ in _iter_source_shard(source):
+                record = sample["record"]
+                if deduper is not None and not deduper.keep(record):
+                    continue
+                try:
+                    formatted = formatter(record, self.tokenizer, max_length=self.max_length)
+                except ValueError as exc:
+                    if self.skip_overlength and "exceeds max_length" in str(exc):
+                        continue
+                    raise ValueError(f"{source} sample {key}: {exc}") from exc
                 yield formatted
