@@ -1356,24 +1356,65 @@ class UnifiedTransformer(nn.Module):
         return final_embedding, final_attention_mask, position_ids, full_labels
 
     # ------------------------------------------------------------------
-    # Auxiliary (non-text) output decoders
+    # Auxiliary (non-text) output decoders and task-routed loss dispatch
     # ------------------------------------------------------------------
     # Targets are passed in `inputs` under "<decoder_name>_target", e.g.
     # inputs["time_series_target"] of shape (B, H, V). text/action are handled
     # by their own paths and never treated as auxiliary here.
-    _AUX_DECODER_NAMES = ("time_series", "geometry", "graph")
+    _AUX_DECODER_NAMES = ("time_series", "geometry", "graph", "dna_expression", "crystal")
+    TASK_DECODER_ROUTES: dict[str, tuple[str, ...]] = {
+        "text_lm": ("text",),
+        "alm_core": ("text",),
+        "scits_qa": ("text",),
+        "kegg_qa": ("text",),
+        "scits_forecast": ("time_series",),
+        "dream_expr": ("dna_expression",),
+        "alm_edit": ("crystal",),
+    }
+
+    def _resolve_task_decoders(
+        self, inputs: dict[str, torch.Tensor], task_id: str | None
+    ) -> set[str] | None:
+        batch_task = inputs.get("_task_id")
+        if task_id is not None and batch_task is not None and task_id != batch_task:
+            raise ValueError(f"Conflicting task_id={task_id!r} and inputs['_task_id']={batch_task!r}")
+        resolved = batch_task if task_id is None else task_id
+        if resolved is None:
+            return None
+        if resolved not in self.TASK_DECODER_ROUTES:
+            raise ValueError(
+                f"Unknown task_id {resolved!r}; expected one of {sorted(self.TASK_DECODER_ROUTES)}"
+            )
+        decoders = set(self.TASK_DECODER_ROUTES[resolved])
+        missing = decoders - set(self.decoders)
+        if missing:
+            raise ValueError(
+                f"Task {resolved!r} requires unconfigured decoder(s): {sorted(missing)}"
+            )
+        return decoders
 
     def _collect_aux_decoder_targets(
-        self, inputs: dict[str, torch.Tensor]
+        self, inputs: dict[str, torch.Tensor], allowed: set[str] | None = None
     ) -> dict[str, torch.Tensor]:
         """Return {decoder_name: target} for built aux decoders with a target."""
         found: dict[str, torch.Tensor] = {}
         for name in self._AUX_DECODER_NAMES:
             if name not in self.decoders:
                 continue
+            if allowed is not None and name not in allowed:
+                continue
             target = inputs.get(f"{name}_target")
             if target is not None:
                 found[name] = target
+        if allowed is not None:
+            missing_targets = [
+                name for name in sorted(allowed)
+                if name != "text" and name not in found
+            ]
+            if missing_targets:
+                raise ValueError(
+                    f"Task route requires target key(s): {[f'{n}_target' for n in missing_targets]}"
+                )
         return found
 
     def _aux_decoder_loss(
@@ -1406,7 +1447,7 @@ class UnifiedTransformer(nn.Module):
                 count = (
                     mask.flatten(1).any(dim=1).sum()
                     if mask is not None
-                    else torch.tensor(target.shape[0], device=dec_loss.device)
+                    else torch.tensor(len(target), device=dec_loss.device)
                 )
                 components[name] = (dec_loss.detach(), count)
             total = dec_loss if total is None else total + dec_loss
@@ -1640,7 +1681,7 @@ class UnifiedTransformer(nn.Module):
     def forward(
         self, inputs: dict[str, torch.Tensor], labels: torch.Tensor | None = None,
         *, requested_outputs=None, targets=None, output_specs=None,
-        native_context=None, decoder_kwargs=None,
+        native_context=None, decoder_kwargs=None, task_id: str | None = None,
     ):
         """
         Args:
@@ -1885,10 +1926,11 @@ class UnifiedTransformer(nn.Module):
                     if mask_padded
                     else torch.ones(B_fwd, T_fwd, device=x.device, dtype=torch.long)
                 )
+            active_decoders = self._resolve_task_decoders(inputs, task_id)
             # Only request hidden states when an auxiliary (non-text) decoder
             # actually has a target in this batch — keeps the default text
             # path allocation-identical to before.
-            aux_targets = self._collect_aux_decoder_targets(inputs)
+            aux_targets = self._collect_aux_decoder_targets(inputs, allowed=active_decoders)
             aux_target_masks = {
                 name: inputs[f"{name}_target_mask"]
                 for name in aux_targets
@@ -1913,11 +1955,24 @@ class UnifiedTransformer(nn.Module):
                 full_labels[:, 1:] = full_labels[:, 1:].masked_fill(
                     ~attention_mask[:, :-1].to(device=full_labels.device, dtype=torch.bool), -100
                 )
-            ts_target_mask = inputs.get("time_series_target_mask")
-            if full_labels is not None and ts_target_mask is not None and "time_series" in self.decoders:
-                # Forecast captions are pure prompts; the forecast decoder is their only loss.
-                forecast_rows = ts_target_mask.flatten(1).any(dim=1).to(full_labels.device)
-                full_labels = full_labels.masked_fill(forecast_rows[:, None], -100)
+            if full_labels is not None:
+                if active_decoders is not None and "text" not in active_decoders:
+                    full_labels = full_labels.new_full(full_labels.shape, -100)
+                else:
+                    ts_target_mask = inputs.get("time_series_target_mask")
+                    if ts_target_mask is not None and "time_series" in self.decoders:
+                        # Forecast captions are pure prompts; the forecast decoder is their only loss.
+                        forecast_rows = ts_target_mask.flatten(1).any(dim=1).to(full_labels.device)
+                        full_labels = full_labels.masked_fill(forecast_rows[:, None], -100)
+                    for non_text_name in ("dna_expression", "crystal"):
+                        if non_text_name not in self.decoders or inputs.get(f"{non_text_name}_target") is None:
+                            continue
+                        row_mask = inputs.get(f"{non_text_name}_target_mask")
+                        if row_mask is not None:
+                            rows = row_mask.flatten(1).any(dim=1).to(full_labels.device)
+                            full_labels = full_labels.masked_fill(rows[:, None], -100)
+                        else:
+                            full_labels = full_labels.new_full(full_labels.shape, -100)
             # Guard against empty text loss NaN
             if full_labels is not None and not (full_labels[:, 1:] != -100).any():
                 loss = logits[:, 0, 0].sum() * 0.0
