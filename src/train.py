@@ -930,6 +930,10 @@ def main(cfg: DictConfig):
     use_bucketed_collator = (
         os.environ.get("USE_BUCKETED_COLLATOR", "1") == "1" and not is_vla_task
     )
+    webdataset_resampled = os.environ.get("WEBDATASET_RESAMPLED", "1") == "1"
+    webdataset_partition_by = os.environ.get(
+        "WEBDATASET_PARTITION_BY", "global"
+    )
 
     if is_vla_task:
         # Select map-style (legacy CalvinVLADataset) vs webdataset
@@ -998,6 +1002,8 @@ def main(cfg: DictConfig):
                 world_size=world_size,
                 rank=rank,
                 max_length=train_config.calvin_text_max_length,
+                partition_by=webdataset_partition_by,
+                resampled=webdataset_resampled,
                 model_config=model_config,
             )
             # analyze_vla_dataset peeks into the dataset, which an
@@ -1086,10 +1092,6 @@ def main(cfg: DictConfig):
             webdataset_shuffle_buffer = int(
                 os.environ.get("WEBDATASET_SHUFFLE_BUFFER", "32768")
             )
-            webdataset_resampled = os.environ.get("WEBDATASET_RESAMPLED", "1") == "1"
-            webdataset_partition_by = os.environ.get(
-                "WEBDATASET_PARTITION_BY", "global"
-            )
             logger.info(f"  WebDataset shuffle_buffer={webdataset_shuffle_buffer}")
             if not webdataset_resampled:
                 logger.info("  WebDataset finite mode: resampled=False")
@@ -1129,6 +1131,8 @@ def main(cfg: DictConfig):
                     max_length=2048,
                     batch_size=train_config.batch_size,
                     max_steps=train_config.max_steps,
+                    partition_by=webdataset_partition_by,
+                    resampled=webdataset_resampled,
                     model_config=model_config,
                 )
 
@@ -1263,6 +1267,7 @@ def main(cfg: DictConfig):
                             max_length=int(os.environ.get("MAX_SEQ_LENGTH", "2048")),
                             model_config=model_config,
                             resampled=resampled,
+                            partition_by="local",
                         )
                 else:
                     _rprint(
