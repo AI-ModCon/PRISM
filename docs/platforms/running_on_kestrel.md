@@ -119,7 +119,7 @@ Generate and inspect a dry run:
 python tools/launch_kestrel.py \
     --file experiments/LLM_timeseries_scaling.yaml \
     --id KESTREL-SCITS-1N4G \
-    --design PRISM-OLMO-1B-INTERN-S2-397B-SMOKE \
+    --design PRISM-OLMO-1B-SCITS-SCALE \
     --nodes 1 \
     --gpus-per-node 4 \
     --partition gpu-h100 \
