@@ -6,7 +6,7 @@ readout positions and states are also checked against the same example run
 alone.
 
 This is a connectivity check, not a training recipe: the CSP bridge uses the
-smoke test's nonzero initialization, and the M1 trainable set is undecided.
+smoke test's nonzero initialization, and the trainable set is a smoke default.
 """
 
 import argparse

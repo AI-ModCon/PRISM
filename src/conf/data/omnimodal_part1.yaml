@@ -1,4 +1,4 @@
-# Milestone 1 hierarchical source-step mixture presets.
+# Omnimodal hierarchical source-step mixture presets.
 #
 # Weights are hierarchical source-step probabilities for homogeneous-microbatch
 # sampling:
@@ -95,7 +95,7 @@ presets:
       time_series: {scits_qa: 0.5, scits_forecast: 0.5}
       dna: {kegg_qa: 0.5, dream_expr: 0.5}
 
-  # M1 default: 6 scientific tasks + 10% Tulu 3 text_lm co-training
+  # Default joint mixture: 6 scientific tasks + 10% Tulu 3 text_lm co-training
   joint_6task_tulu3:
     modality_weights:
       text: 0.10
@@ -108,7 +108,7 @@ presets:
       time_series: {scits_qa: 0.5, scits_forecast: 0.5}
       dna: {kegg_qa: 0.5, dream_expr: 0.5}
 
-  # M1 lower text-share option: 6 scientific tasks + 5% Tulu 3 text_lm
+  # Lower text-share joint mixture: 6 scientific tasks + 5% Tulu 3 text_lm
   joint_6task_tulu3_5pct:
     modality_weights:
       text: 0.05

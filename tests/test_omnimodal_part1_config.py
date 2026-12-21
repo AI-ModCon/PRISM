@@ -18,8 +18,8 @@ def _load_mixture():
 
 def test_part1_catalog_lookup_resolves_frozen_and_lora_variants():
     catalog = Path("experiments/omnimodal_part1.yaml")
-    _, _, frozen = lookup_experiment(catalog, "PRISM-OMNIMODAL-1B-M1-FROZEN")
-    _, _, lora = lookup_experiment(catalog, "PRISM-OMNIMODAL-1B-M1-LORA")
+    _, _, frozen = lookup_experiment(catalog, "PRISM-OMNIMODAL-1B-FROZEN")
+    _, _, lora = lookup_experiment(catalog, "PRISM-OMNIMODAL-1B-LORA")
     assert frozen["model"] == "prism_olmo_1b_omnimodal"
     assert frozen["training.lora_enabled"] is False
     assert lora["training.lora_enabled"] is True

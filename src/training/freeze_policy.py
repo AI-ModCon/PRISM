@@ -1,4 +1,4 @@
-"""Centralized Milestone 1 freeze-policy resolution and re-assertion."""
+"""Centralized omnimodal freeze-policy resolution and re-assertion."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ import torch.nn as nn
 
 logger = logging.getLogger(__name__)
 
-M1_REGIMES = ("maximal_frozen", "lora")
+OMNIMODAL_REGIMES = ("maximal_frozen", "lora")
 
 # BioReason SFT LoRA convention (src/conf/training/bioreason_sft.yaml).
-M1_LORA_DEFAULTS: dict[str, object] = {
+OMNIMODAL_LORA_DEFAULTS: dict[str, object] = {
     "rank": 32,
     "alpha": 64.0,
     "dropout": 0.05,
@@ -20,7 +20,7 @@ M1_LORA_DEFAULTS: dict[str, object] = {
 }
 
 
-def resolve_m1_freeze_policy(
+def resolve_omnimodal_freeze_policy(
     model: nn.Module,
     *,
     regime: str,
@@ -28,7 +28,7 @@ def resolve_m1_freeze_policy(
     apply_lora: bool = False,
     lora_kwargs: Mapping[str, object] | None = None,
 ) -> dict[str, list[nn.Parameter]]:
-    """Enforce the locked M1 trainable groups and return disjoint parameter groups.
+    """Enforce omnimodal trainable groups and return disjoint parameter groups.
 
     Pretrained encoders, the base LLM backbone, and any pretrained decoder
     backbone (e.g. CSP MatterGen) stay frozen. Projectors (excluding
@@ -39,8 +39,10 @@ def resolve_m1_freeze_policy(
     Safe to call again after tokenizer resize, LoRA wrapping, or checkpoint
     resume (with ``apply_lora=False`` once LoRA modules are already installed).
     """
-    if regime not in M1_REGIMES:
-        raise ValueError(f"Unknown M1 regime {regime!r}; expected one of {M1_REGIMES}")
+    if regime not in OMNIMODAL_REGIMES:
+        raise ValueError(
+            f"Unknown omnimodal freeze regime {regime!r}; expected one of {OMNIMODAL_REGIMES}"
+        )
 
     # 1. Freeze all pretrained modality encoders.
     encoders = getattr(model, "encoders", None)
@@ -62,7 +64,7 @@ def resolve_m1_freeze_policy(
             if apply_lora:
                 from src.utils.lora_utils import apply_lora_torchtune
 
-                opts = {**M1_LORA_DEFAULTS, **(lora_kwargs or {})}
+                opts = {**OMNIMODAL_LORA_DEFAULTS, **(lora_kwargs or {})}
                 model.backbone = apply_lora_torchtune(backbone, **opts)
                 backbone = model.backbone
             else:
@@ -135,7 +137,7 @@ def _assert_disjoint_and_complete(
     ]
     if unaccounted:
         raise RuntimeError(
-            f"Unexpected trainable parameters outside M1 freeze policy: {unaccounted}"
+            f"Unexpected trainable parameters outside freeze policy: {unaccounted}"
         )
 
 
@@ -146,5 +148,5 @@ def summarize_freeze_policy(
     summary = {name: sum(p.numel() for p in params) for name, params in groups.items()}
     summary["total_trainable"] = sum(summary.values())
     summary["total_params"] = sum(p.numel() for p in model.parameters())
-    logger.info("M1 freeze policy parameter counts: %s", summary)
+    logger.info("Omnimodal freeze policy parameter counts: %s", summary)
     return summary

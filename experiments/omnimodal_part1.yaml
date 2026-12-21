@@ -1,9 +1,9 @@
-# Experiment catalog for Part 1 omnimodal joint training (Milestone 1: OLMo-1B).
+# Experiment catalog for Part 1 omnimodal joint training (OLMo-1B).
 # Leaves experiments/LLM_timeseries_scaling.yaml untouched.
 
 experiments:
-  - id: PRISM-OMNIMODAL-1B-M1
-    name: "OLMo-1B Milestone 1 Omnimodal Joint Training"
+  - id: PRISM-OMNIMODAL-1B
+    name: "OLMo-1B Omnimodal Joint Training"
     default_dataset_groups: omnimodal_part1
     resources:
       ngpus: 6
@@ -45,16 +45,16 @@ experiments:
       training.verbosity: "INFO"
 
     variants:
-      - id: PRISM-OMNIMODAL-1B-M1-FROZEN
-        name: "M1 maximal-frozen (projectors + unpretrained decoders + new-token embeddings)"
+      - id: PRISM-OMNIMODAL-1B-FROZEN
+        name: "Maximal-frozen (projectors + unpretrained decoders + new-token embeddings)"
         overrides:
           training.freeze_llm: true
           training.freeze_vit: true
           training.freeze_connector: false
           training.lora_enabled: false
 
-      - id: PRISM-OMNIMODAL-1B-M1-LORA
-        name: "M1 LoRA (BioReason SFT convention: r=32, alpha=64, dropout=0.05, all eligible linears)"
+      - id: PRISM-OMNIMODAL-1B-LORA
+        name: "LoRA (BioReason SFT convention: r=32, alpha=64, dropout=0.05, all eligible linears)"
         overrides:
           training.freeze_llm: true
           training.freeze_vit: true
@@ -65,8 +65,8 @@ experiments:
           training.lora_dropout: 0.05
           training.lora_target_modules: null
 
-      - id: PRISM-OMNIMODAL-1B-M1-SMOKE
-        name: "M1 1-node smoke (20 steps)"
+      - id: PRISM-OMNIMODAL-1B-SMOKE
+        name: "1-node smoke (20 steps)"
         overrides:
           training.max_steps: 20
           training.eval_every_n_steps: 10

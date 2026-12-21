@@ -1,4 +1,4 @@
-"""Unit tests for M1 freeze-policy resolution and frozen-LLM negative control."""
+"""Unit tests for omnimodal freeze-policy resolution and frozen-LLM negative control."""
 
 from unittest.mock import MagicMock, patch
 
@@ -9,7 +9,7 @@ import torch.nn as nn
 from src.config import ModelConfig
 from src.decoders import RegressionDecoder, TimeSeriesDecoder
 from src.model import UnifiedTransformer
-from src.training.freeze_policy import resolve_m1_freeze_policy, summarize_freeze_policy
+from src.training.freeze_policy import resolve_omnimodal_freeze_policy, summarize_freeze_policy
 
 pytestmark = pytest.mark.unit
 
@@ -83,7 +83,7 @@ def _build_model(trainable_token_ids=None):
 def test_maximal_frozen_and_lora_regimes_enforce_disjoint_groups(offline_hf):
     model = _build_model(trainable_token_ids=["<crystal_start>", "<|im_end|>"])
 
-    groups_frozen = resolve_m1_freeze_policy(model, regime="maximal_frozen")
+    groups_frozen = resolve_omnimodal_freeze_policy(model, regime="maximal_frozen")
     assert groups_frozen["lora"] == []
     assert len(groups_frozen["projectors"]) > 0
     assert len(groups_frozen["new_token_embeddings"]) == 2
@@ -93,7 +93,7 @@ def test_maximal_frozen_and_lora_regimes_enforce_disjoint_groups(offline_hf):
     assert all(p.requires_grad for p in model.decoders["crystal"].bridge.parameters())
     assert all(p.requires_grad for p in model.decoders["dna_expression"].parameters())
 
-    groups_lora = resolve_m1_freeze_policy(model, regime="lora", apply_lora=False)
+    groups_lora = resolve_omnimodal_freeze_policy(model, regime="lora", apply_lora=False)
     assert len(groups_lora["lora"]) == 2
     assert len(groups_lora["new_token_embeddings"]) == 2
     assert not any(p.requires_grad for p in model.backbone.q_proj.parameters())
@@ -103,13 +103,13 @@ def test_maximal_frozen_and_lora_regimes_enforce_disjoint_groups(offline_hf):
         p.numel() for p in model.parameters() if p.requires_grad
     )
     # Re-asserting after resume is idempotent.
-    groups_again = resolve_m1_freeze_policy(model, regime="lora", apply_lora=False)
+    groups_again = resolve_omnimodal_freeze_policy(model, regime="lora", apply_lora=False)
     assert [len(v) for v in groups_again.values()] == [len(v) for v in groups_lora.values()]
 
 
 def test_frozen_llm_negative_control_preserves_text_logits(offline_hf):
     model = _build_model(trainable_token_ids=None)
-    groups = resolve_m1_freeze_policy(model, regime="maximal_frozen")
+    groups = resolve_omnimodal_freeze_policy(model, regime="maximal_frozen")
     opt = torch.optim.AdamW(groups["projectors"], lr=0.1)
 
     text_only = {"text": torch.tensor([[1, 2, 3, 4]]), "text_labels": torch.tensor([[-100, -100, 3, 4]])}

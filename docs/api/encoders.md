@@ -130,8 +130,8 @@ the frozen pretrained OLMo-1B-0724 backbone (snapshot
 `d7cbab742d80589e714b1a2d7f838dcd21cbe143`). The merged labels matched the
 formatted assistant-only labels, cross-entropy matched an independent
 calculation, and crystal-projector gradients were finite and nonzero. This
-single-record check uses the current embedding resize behavior, not a chosen
-M1 embedding-initialization or trainability policy. It does not validate
+single-record check uses the default embedding resize behavior, not a chosen
+embedding-initialization or trainability policy. It does not validate
 sampling, convergence, multiple devices, or the Edit decoder.
 
 `src.data.alm_tasks.format_alm_edit_prompt` formats a staged Edit record as
@@ -189,7 +189,7 @@ writer still fails a shard on non-finite features unless exclusion is requested.
 ### Staged ALM dedup and split audit
 
 A light dedup and train/eval overlap sweep across all 12 staged buckets under
-`/flare/ModCon/pemami/data/webdataset/alm-complete` established the M1 split
+`/flare/ModCon/pemami/data/webdataset/alm-complete` established the split
 and dedup rules (reasoning traces are retained):
 
 - **`understanding/describe` vs `understanding/property_apps`:** all four

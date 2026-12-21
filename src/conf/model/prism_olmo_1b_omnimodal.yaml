@@ -1,5 +1,5 @@
-# Milestone 1 common 1B omnimodal preset (OLMo-1B July 2024).
-# Covers ALM Core, ALM Edit (input path; crystal decoder added in E5),
+# Common 1B omnimodal preset (OLMo-1B July 2024).
+# Covers ALM Core, ALM Edit (input path; crystal decoder added separately),
 # SCITS QA + quantile forecasting, KEGG DNA QA, DREAM expression regression,
 # and Tulu 3 text-only SFT co-training.
 
@@ -14,7 +14,7 @@ pose_dim: 15
 action_dim: 7
 
 # Keep newly added omnimodal + DNA splice token rows trainable (row-masked,
-# zero weight decay) in all M1 regimes, including LoRA.
+# zero weight decay) across both maximal-frozen and LoRA regimes.
 trainable_token_ids:
   - "<crystal_start>"
   - "<crystal_end>"
