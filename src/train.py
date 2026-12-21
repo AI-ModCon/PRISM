@@ -305,6 +305,7 @@ def build_model_config(cfg: DictConfig, rank: int = 0) -> ModelConfig:
         llm_tokenizer_id=cfg.model.get("tokenizer_id", cfg.model.backbone_id),
         freeze_backbone=cfg.model.freeze_backbone,
         freeze_encoders=cfg.model.freeze_encoders,
+        trainable_token_ids=_coerce_listconfig(cfg.model.get("trainable_token_ids", None)),
         is_vla=cfg.model.get("is_vla", False),
         pose_dim=cfg.model.get("pose_dim", 15),
         action_dim=cfg.model.get("action_dim", 7),

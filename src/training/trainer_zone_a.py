@@ -244,6 +244,7 @@ class ZoneATrainer:
         params_vit = []
         params_llm = []
         params_lora = []
+        params_new_tokens = []
 
         # A. Backbone (LLM)
         lora_enabled = getattr(config, "lora_enabled", False)
@@ -291,6 +292,15 @@ class ZoneATrainer:
             elif not freeze_llm:
                 params_llm.extend(
                     [p for p in self.model.backbone.parameters() if p.requires_grad]
+                )
+
+            if (freeze_llm or lora_enabled) and getattr(
+                self.model.config, "trainable_token_ids", None
+            ):
+                params_new_tokens = self.model.configure_trainable_token_embeddings()
+                self.accelerator.print(
+                    f"Enabled row-masked trainable embeddings for "
+                    f"{len(self.model._trainable_token_id_list)} new token(s)."
                 )
 
         # B. Encoders (ViT / Others)
@@ -390,6 +400,16 @@ class ZoneATrainer:
         # Group 3: LoRA
         if params_lora:
             param_groups.append({"params": params_lora, "lr": lr_lora, "name": "lora"})
+
+        # Group 4: Row-masked new-token embeddings (zero weight decay so
+        # masked base-vocabulary rows remain bit-identical across AdamW steps).
+        if params_new_tokens:
+            param_groups.append({
+                "params": params_new_tokens,
+                "lr": lr_conn,
+                "weight_decay": 0.0,
+                "name": "new_token_embeddings",
+            })
 
         self.accelerator.print(
             f"Optimizer Groups: Connector LR={lr_conn}, ViT LR={lr_vit}, "

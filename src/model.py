@@ -455,6 +455,11 @@ class UnifiedTransformer(nn.Module):
                             )
                         config.modality_start_end_token_indices = resolved
 
+                self._embedding_grad_hook_handles = []
+                self._trainable_token_id_list = ()
+                if config.freeze_backbone and config.trainable_token_ids:
+                    self.configure_trainable_token_embeddings()
+
             except Exception as e:
                 logger.error(f"Error loading Backbone {config.llm_backbone_id}: {e}")
                 self._backbone_load_error = e
@@ -816,6 +821,85 @@ class UnifiedTransformer(nn.Module):
         if parameter is not None and features.is_floating_point():
             features = features.to(dtype=parameter.dtype)
         return projector(features)
+
+    def configure_trainable_token_embeddings(
+        self, token_ids: list[int | str] | tuple[int | str, ...] | None = None
+    ) -> list[nn.Parameter]:
+        """Keep selected token-embedding rows trainable while masking all other rows.
+
+        Idempotent: removes any prior row-mask hooks before installing new ones,
+        so callers can safely re-invoke after ``apply_lora_torchtune`` or resume.
+        Callers building AdamW parameter groups should pass ``weight_decay=0.0``
+        for the returned weights so masked base-vocabulary rows stay unchanged.
+        """
+        for handle in getattr(self, "_embedding_grad_hook_handles", []):
+            handle.remove()
+        self._embedding_grad_hook_handles = []
+        self._trainable_token_id_list = ()
+
+        specs = self.config.trainable_token_ids if token_ids is None else token_ids
+        if not specs:
+            return []
+        if self.backbone is None or not hasattr(self.backbone, "get_input_embeddings"):
+            raise RuntimeError("trainable_token_ids requires a backbone with get_input_embeddings()")
+        input_emb = self.backbone.get_input_embeddings()
+        if input_emb is None or not hasattr(input_emb, "weight"):
+            raise RuntimeError("Backbone input embeddings have no weight parameter")
+        embed_weight = input_emb.weight
+        vocab_size = embed_weight.shape[0]
+        tokenizer = getattr(self, "backbone_tokenizer", None) or getattr(self, "tokenizer", None)
+        vocab = tokenizer.get_vocab() if tokenizer is not None and hasattr(tokenizer, "get_vocab") else None
+
+        resolved: list[int] = []
+        seen: set[int] = set()
+        for entry in specs:
+            if isinstance(entry, bool):
+                raise TypeError("trainable_token_ids entries must be int IDs or token strings")
+            if isinstance(entry, int):
+                tid = entry
+            elif isinstance(entry, str):
+                if vocab is None or entry not in vocab:
+                    raise ValueError(f"Unknown trainable token {entry!r} not in tokenizer vocabulary")
+                tid = int(vocab[entry])
+            else:
+                raise TypeError(
+                    f"trainable_token_ids entries must be int or str, got {type(entry).__name__}"
+                )
+            if not (0 <= tid < vocab_size):
+                raise ValueError(
+                    f"trainable token ID {tid} out of range for embedding table size {vocab_size}"
+                )
+            if tid not in seen:
+                seen.add(tid)
+                resolved.append(tid)
+
+        row_mask = torch.zeros(vocab_size, dtype=torch.bool)
+        row_mask[resolved] = True
+        self._trainable_token_id_list = tuple(resolved)
+
+        targets = [embed_weight]
+        if hasattr(self.backbone, "get_output_embeddings"):
+            output_emb = self.backbone.get_output_embeddings()
+            if (
+                output_emb is not None
+                and hasattr(output_emb, "weight")
+                and output_emb.weight is not embed_weight
+                and output_emb.weight.shape[0] == vocab_size
+            ):
+                targets.append(output_emb.weight)
+
+        def _make_hook(mask_cpu: torch.Tensor):
+            def _hook(grad: torch.Tensor) -> torch.Tensor:
+                mask = mask_cpu.to(device=grad.device)
+                return grad * mask.unsqueeze(1).to(dtype=grad.dtype)
+            return _hook
+
+        for weight in targets:
+            weight.requires_grad = True
+            self._embedding_grad_hook_handles.append(
+                weight.register_hook(_make_hook(row_mask))
+            )
+        return targets
 
     def _process_multimodal_embeddings(self, inputs):
         """Encodes and projects all modalities into a list of (name, tensor).

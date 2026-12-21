@@ -243,6 +243,10 @@ class ModelConfig:
     )
     freeze_backbone: bool = True  # If True, freezes the backbone weights
     freeze_encoders: bool = True  # If True, freezes all modality encoders (Zone 1)
+    # Token IDs or literal special-token names whose embedding rows stay
+    # trainable (via gradient row-masking) even when the backbone is frozen
+    # or LoRA-adapted. Base vocabulary rows receive zero gradient.
+    trainable_token_ids: list[int | str] | None = None
     text_dropout: float = 0.0  # Text-Only Dropout (Input Masking)
     is_vla: bool = False
     pose_dim: int = 15
