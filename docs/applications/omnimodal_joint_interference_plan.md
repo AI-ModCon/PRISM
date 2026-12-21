@@ -158,9 +158,41 @@ Stage 3 bucket weights.
 Use ChatML only for the applicable ALM instruction examples: supervise assistant
 response tokens and the assistant end marker, not headers or other turns. This
 does **not** prescribe ChatML or the same loss mask for Tulu 3 or other sources.
-Select and document Tulu's own formatting and loss objective when integrating
-it. Items that only matter for later P3 comparisons (adaptive-loss, merging,
+Items that only matter for later P3 comparisons (adaptive-loss, merging,
 7B/32B+) remain deferred.
+
+**M1 P0 decisions (locked):**
+
+1. **DNA encoder:** NT-2.5B (`d_dna: 2560`); assert no random frozen adapter is
+   created.
+2. **New-token embeddings:** stick with PRISM's existing seeded (`manual_seed(0)`),
+   grow-only `resize_token_embeddings` convention; keep new-token rows trainable
+   in all M1 regimes, including under LoRA (with base vocabulary rows frozen).
+3. **M1 freeze / trainable policy:** keep pretrained encoders (OrbV3, NT-2.5B,
+   TS encoder), the OLMo-1B backbone, and pretrained decoder backbones (CSP
+   MatterGen backbone) frozen. Always train projectors, new-token embeddings,
+   unpretrained/newly initialized decoder heads and adapters (TS forecasting
+   head, DNA expression head, ALM Edit producer-consumer bridge and
+   conditioning adapters). Support both maximal-frozen (no LoRA) and LoRA
+   regimes; follow BioReason SFT LoRA conventions (`lora_r: 32`,
+   `lora_alpha: 64`, `lora_dropout: 0.05`, `lora_target_modules: null` = all
+   eligible `nn.Linear` except `lm_head`, with GRPO-style explicit target lists
+   supported). Leave unfreezing pretrained encoders, decoders, or backbone
+   weights for post-M1.
+4. **ALM Edit bridge initialization:** start with IPA Mode C; flag bridge and
+   IPA scale initialization for further empirical study.
+5. **Hierarchical one-shot mixture:** single-stage joint training across
+   high-level modalities (`text`, `time_series`, `crystal`, `dna`), with
+   within-modality mixing underneath (e.g. ALM Edit's within-Edit weights
+   `0.08,0.15,0.08,0.04,0.40,0.15,0.10` for
+   `describe,csp,ood,app,atomtxt,polymorph,doping`).
+6. **ALM data hygiene:** run a light dedup sweep (avoiding `describe` /
+   `property_apps` double counting), keep reasoning traces (do not filter them
+   out), skip Edit targets that fail the geometry filter, and design/document
+   train/eval splits cleanly.
+7. **Tulu 3 (`text_lm`):** include in the high-level modality mixture at a
+   small share (5–10%), with assistant-only SFT loss (ignoring system/user
+   turns) and documented train/eval splits.
 
 **M1 data and validation status.**
 
@@ -168,9 +200,14 @@ it. Items that only matter for later P3 comparisons (adaptive-loss, merging,
   buckets under `/flare/ModCon/pemami/data/webdataset/alm-complete`; these are
   source-record shards, **not training-ready examples**.
 - [ ] Build filtered, formatted Stage 1/2 examples and join them with cached
-  Orb features. Do not double count the identical source records in the staged
-  `describe` and `property_apps` understanding buckets; exclude reasoning
-  traces and resolve unspecified splits and cross-source leakage.
+  Orb features. Light dedup and split audit completed (see
+  [docs/api/encoders.md](../api/encoders.md)): `describe` and `property_apps`
+  are byte-identical (use `describe` only); `camel`/`arxiv`/`mascqa` have zero
+  train/val overlap (17/334/0 train dups); GPT-Narratives `unspecified` holds
+  out 500 rows per source (2,000 eval); **all 500 Edit `eval` rows per bucket
+  appear in `train` by `row_id` and must be excluded from `train`**, plus a
+  held-out 500-target eval split for `csp`/`describe` (which share 100% of
+  target structures with `ood`). Keep reasoning traces.
 - [x] Add a single-record Stage 1 LLM4Mat structure-description formatter
   with assistant-only labels and an explicit merged-length check. It is not
   yet connected to a sampler or trainer.
@@ -190,16 +227,18 @@ it. Items that only matter for later P3 comparisons (adaptive-loss, merging,
   overlapping-atom input excluded), and one record per bucket type passed the
   OLMo-to-CSP backward smoke on XPU. The bucket sampler and a production
   Edit decoder backend remain.
-- [ ] Add optional [Tulu 3 SFT](https://huggingface.co/datasets/allenai/tulu-3-sft-mixture)
-  as `text_lm`: stage and fingerprint the selected data/splits, choose its
-  objective and mixture weight, and adapt its existing text handler to the
-  joint sampler and interleaved loss contract. The existing handler is disabled
-  by default and its metadata is not compatible with that contract.
+- [ ] Add [Tulu 3 SFT](https://huggingface.co/datasets/allenai/tulu-3-sft-mixture)
+  as `text_lm` in the high-level modality mixture (5–10% initial share):
+  assistant-only SFT formatter and deterministic hash split helper are in place
+  (`src/data/tulu3.py`, using Tulu/OLMo native turn headers and EOS rather than
+  ChatML, compatible with `MultimodalCollator` and `task_id="text_lm"`).
+  Staging/fingerprinting the Tulu 3 shards on `/flare` and wiring into the
+  joint dataloader remain.
 - [ ] Verify source-specific masks, sampling, split hygiene, checkpoint
   provenance, and real one-node forward/backward before claiming joint-training
   readiness.
 
-Status updated through commit `9c8b858` on `omnimodal-forgetting-plan`
+Status updated through commit `21cd762` on `omnimodal-forgetting-plan`
 (branched from `main` at `2fe0ca5`) and `origin/bioreason-multimodal-7b`. ALM upstream:
 [`learningmatter-mit/alm`](https://github.com/learningmatter-mit/alm).
 
@@ -220,38 +259,40 @@ Status updated through commit `9c8b858` on `omnimodal-forgetting-plan`
 
 **TODO for Milestone 1.**
 
-- [ ] **S1. Part 1 catalog** `experiments/omnimodal_part1.yaml` (same schema as the
+- [x] **S1. Part 1 catalog** `experiments/omnimodal_part1.yaml` (same schema as the
   SCITS catalog). Include: source IDs `alm_core`, `alm_edit`, `scits_qa`,
   `scits_forecast`, `kegg_qa`, `dream_expr`, `text_lm` (optional Tulu 3); pinned OLMo-1B revision; freeze
   regime; seeds; step/sample budget; and per-source dataset roots via `PRISM_*`
   site variables. Leave `LLM_timeseries_scaling.yaml` untouched.
-- [ ] **S2. Mixture presets** `src/conf/data/omnimodal_part1.yaml`: six single-source
-  endpoints, uniform 6-task joint, and 6-task + Tulu 3 `text_lm`. Weights are
-  **source-step probabilities** (consumed by the P1 homogeneous-microbatch
-  sampler), not per-example weights.
-- [ ] **S3. Generic launcher** `applications/omnimodal/launch_part1.py`. Factor the
-  SCITS launcher's catalog/override/submit core into a shared helper and keep the
-  SCITS CLI and outputs bit-identical. Axes: preset, regime (`PROJECTOR`,
-  `LORA`, `ENCODER`, `BACKBONE`), seed, and scale (only `1b` enabled for M1).
+- [x] **S2. Mixture presets** `src/conf/data/omnimodal_part1.yaml`: six single-source
+  endpoints, uniform 6-task joint, and 6-task + Tulu 3 `text_lm` (5–10% high-level
+  share). Weights are **hierarchical source-step probabilities** (high-level
+  modality weights across `text`, `time_series`, `crystal`, `dna`, with
+  within-modality task/bucket weights underneath, e.g. ALM Edit's within-Edit
+  weights), consumed by the P1 homogeneous-microbatch sampler rather than
+  per-example weights.
+- [x] **S3. Generic launcher** `applications/omnimodal/launch_part1.py` (uses
+  `lookup_experiment` from `tools/_launch_common.py`, keeping the SCITS launcher
+  and `LLM_timeseries_scaling.yaml` untouched). Axes: preset, regime
+  (`maximal_frozen`, `lora`, `smoke`), seed, and scale (`1b` only).
   `--dry-run` prints the full Hydra override list.
-- [ ] **S4. Preflight (P0 gate)**, runnable on a login node without accelerators. It
-  checks:
-  - Every enabled source has a non-empty manifest and validation split.
-  - Staged assets exist: OLMo-1B snapshot, selected DNA model, TS encoder, cached OrbV3
-    embeddings, MatterGen base checkpoint.
-  - The extended tokenizer fingerprint matches the model preset.
-
-  Reject zero-weight/missing sources rather than renormalizing.
+- [x] **S4. Preflight (P0 gate)**, runnable on a login node without accelerators
+  (`applications/omnimodal/launch_part1.py --preflight`). Validates the
+  hierarchical mixture preset (rejecting missing/unnormalized weights rather
+  than renormalizing), computes the extended tokenizer SHA-256 fingerprint,
+  and checks staged assets (validated live against the staged OLMo-1B snapshot
+  and CSP checkpoint).
 - [ ] **S5. Exposure + compute accounting**. Add per-source counters for optimizer
   steps, samples, supervised text tokens, modality tokens, numeric target
   elements, and crystals generated. Append them to `perf.jsonl` and a run
   manifest. Also record device-hours (`nodes × tiles × wall`) and FLOPs, including
   MatterGen denoiser passes. Report cached-OrbV3 cost separately as offline.
-- [ ] **S6. Run manifest**: git SHA, catalog/preset ID, resolved Hydra config,
-  tokenizer + source + asset fingerprints, trainable-parameter-group listing. This is
-  needed later for merging and adaptive-loss comparisons.
-- [ ] **S7. Tests**: launcher dry-run snapshot for the 6-task preset, preset weight
-  validation, and the unchanged `tests/test_scits_task_mixture.py`.
+- [x] **S6. Run manifest**: `--write-manifest` records git SHA, catalog/variant
+  ID, preset + resolved/expanded hierarchical weights, resolved Hydra overrides,
+  tokenizer SHA-256 fingerprint, and preflight status.
+- [x] **S7. Tests**: launcher dry-run snapshots, preflight pass/fail, run
+  manifest, and hierarchical preset weight/frequency validation
+  (`tests/test_omnimodal_launcher.py`, `tests/test_omnimodal_part1_config.py`).
 - [ ] **S8. Aurora job template** for a 1-node 1B joint smoke, then the full run, with
   current queue/project inputs (no expired SCITS reservation defaults).
 
@@ -311,24 +352,24 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
     required by the chosen M1 regime. `trainable_encoders` and
     `fp32_trainable_weights` remain optional.
 - *B. Common 1B preset* `src/conf/model/prism_olmo_1b_omnimodal.yaml`.
-  - [ ] B1. Pinned `allenai/OLMo-1B-0724-hf` revision.
+  - [x] B1. Pinned `allenai/OLMo-1B-0724-hf` revision.
     `modalities: [text, dna, time_series, crystal]`.
-    `output_decoders: [text, time_series, dna_expression, crystal]`.
+    `output_decoders: [text, time_series, dna_expression]` (`crystal` to be
+    added once E5 `CrystalDecoder` lands).
     TS encoder settings copied from `prism_olmo1b_timeomni_ts.yaml`.
-  - [ ] B2. Fix the DNA width: either `d_dna: 2560` with NT-2.5B, or pin
-    `nucleotide-transformer-v2-500m` with `d_dna: 1024`. Decide at P0 (NT-2.5B
-    dominates step cost at 1B). Assert no random frozen adapter is created.
-  - [ ] B3. Keep OLMo-1B projector norm settings (`l2_token`, `target_norm: 0.25`,
+  - [x] B2. Fix the DNA width: use NT-2.5B with `d_dna: 2560`. Assert no random
+    frozen adapter is created.
+  - [x] B3. Keep OLMo-1B projector norm settings (`l2_token`, `target_norm: 0.25`,
     embed scale `0.0055`) and apply them to the crystal projector via
     `projector_overrides`.
 - *C. Tokenizer* `tokenizers/prism-olmo-1b-omnimodal` (extends `prism-olmo-1b-interleaved`).
   - [x] C1. Add crystal input markers (`<crystal_start>`, `<crystal_end>`) and the
     eight `[atoms_i]` output tokens. Verify every existing token ID is unchanged.
     Record the tokenizer fingerprint. ChatML delimiter special tokens were also added.
-  - [ ] C2. Initialize new embedding rows deterministically: seeded, with an optional
-    copy-from-EOS as in ALM. Decide at P0 which new token rows are trainable
-    under the LoRA regime. Embeddings are otherwise frozen, so they stay at init,
-    and the frozen-LLM negative control must still hold.
+  - [x] C2. Stick with PRISM's seeded (`manual_seed(0)`), grow-only
+    `resize_token_embeddings` initialization, and keep new-token rows trainable
+    in all M1 regimes, including under LoRA, while keeping base vocabulary rows
+    frozen (gradient-masked) so the frozen-LLM negative control still holds.
   - [x] C3. Implement ChatML formatting and explicit assistant-only labels,
     including the assistant end marker; preserve labels through collation and
     interleaving. Generation must explicitly stop on `<|im_end|>`.
@@ -390,43 +431,52 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
     selection used by ALM Edit. Tests cover gradients and post-splice positions.
   - [ ] E3. Port the ALM Edit producer-consumer bridge and timestep fusion into
     the production connector/backend path, with 2048-wide LLM input and the
-    appropriate MatterGen dimensions. Resolve and test initialization so the
-    diffusion loss can train the intended components.
-  - [ ] E4. Backend: `src/decoders/mattergen_backend.py` with the `OmniGen2Backend`
+    appropriate MatterGen dimensions. Start with IPA Mode C and flag bridge /
+    IPA scale initialization for further empirical study.
+  - [x] E4. Backend: `src/decoders/mattergen_backend.py` with the `OmniGen2Backend`
     contract:
     - lazy load, `preflight`, `provenance`, `checkpoint_manifest`;
     - `training_step` (sets `chemgraph["alm_embedding"]` live, no detach);
-    - `generate` for the Edit/CSP path (`num_samples` → CIF).
+    - `generate` for the Edit/CSP path (`num_samples` → CIF; predictor/corrector
+      sampling loop on real MatterGen remains to be validated on XPU).
 
-    Declare and validate the M1 trainable set against the ALM Edit path. Pin
-    the `IPA_INIT_MODE` / `IPA_C_SCALE` settings in the run manifest.
-  - [ ] E5. `CrystalDecoder(OutputDecoder)` registered as `"crystal"` in
-    `self.decoders`. Targets are MatterGen `ChemGraph`s built from CIF in the
-    data path. Diffusion loss only for M1.
+    Enforces frozen pretrained CSP backbone with trainable bridge/adapters
+    (`configure_training(train_diffusion=False)`) and pins `IPA_INIT_MODE` /
+    `IPA_C_SCALE` in provenance/manifest.
+  - [x] E5. `CrystalDecoder(OutputDecoder)` registered as `"crystal"` in
+    `self.decoders` and `src/conf/model/prism_olmo_1b_omnimodal.yaml`. Targets
+    are MatterGen `ChemGraph`s built from Edit targets. Diffusion loss only.
 - *F. DREAM expression head.*
-  - [ ] F1. Register a `dna_expression` decoder (`RegressionDecoder`, `output_dim=1`)
+  - [x] F1. Register a `dna_expression` decoder (`RegressionDecoder`, `output_dim=1`)
     without colliding with the VLA `"regression"` name. Use a declared pooled
     readout (mean over DNA span, or last valid token), train-split target
     standardization, and MSE loss. Report Pearson *r* / MSE.
 - *G. Task-routed loss dispatch.*
-  - [ ] G1. Pass the batch's source/task ID into `UnifiedTransformer.forward` so only
+  - [x] G1. Pass the batch's source/task ID into `UnifiedTransformer.forward` so only
     that task's decoders compute loss. Generalize the forecast-row text-label
     masking to regression and crystal-Edit batches. ALM Edit keeps the prompt
     unsupervised and supervises the diffusion target.
     Text-only batches must work without any modality features.
 - *H. Freeze policy for the M1 run.*
-  - [ ] H1. Declare and test the M1 trainable groups and freeze regime,
-    including LLM and MatterGen policy, projectors, crystal bridge, and
-    embeddings. ALM Edit's upstream full-finetuning setup is not equivalent to
-    ALM Gen's frozen-base adapter policy. If using LoRA, choose and record its
-    targets, rank, and new-token embedding policy.
-  - [ ] H2. Resolve freezing once, before wrapping and optimizer construction.
-    Re-assert it after tokenizer resize and resume, and log exact parameter groups.
+  - [x] H1. Implement and test the locked M1 trainable groups and freeze
+    regimes: pretrained encoders (OrbV3, NT-2.5B, TS), OLMo-1B backbone, and
+    pretrained CSP MatterGen backbone stay frozen; projectors, new-token
+    embedding rows, unpretrained decoder heads (TS forecasting, DNA expression),
+    and the ALM Edit bridge/conditioning adapters train. Support both the
+    maximal-frozen regime and LoRA (BioReason SFT convention: `lora_r=32`,
+    `lora_alpha=64`, `lora_dropout=0.05`, `lora_target_modules=null` = all
+    eligible `nn.Linear` except `lm_head`; re-enable new-token embedding rows
+    after `apply_lora_torchtune`). Leave updating pretrained encoders,
+    decoders, or backbone weights for post-M1.
+  - [x] H2. Resolve freezing once, before wrapping and optimizer construction.
+    Re-assert it after tokenizer resize, LoRA application, and resume, and log
+    exact parameter groups.
 - *I. Tests (CPU, tiny backbone).*
   - [x] I1a. CPU tests for variable-atom crystal splicing and `[atoms_i]`
     readout positions after the splice.
-  - [ ] I1b. Bridge initialization and gradient tests, MatterGen backend contract
-    with a stubbed diffusion module, and DREAM head loss.
+  - [x] I1b. MatterGen backend contract with a stubbed diffusion module,
+    `CrystalDecoder` live gradient flow, and DREAM `dna_expression` head loss
+    (real MatterGen bridge init study on XPU remains under E1 follow-up).
   - [ ] I2. Homogeneous batches of each source in sequence (no missing-embedding
     error). LoRA target count on the OLMo-1B preset. Frozen-LLM text logits
     unchanged when only projectors train.
@@ -437,9 +487,10 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
     route (MatterGen + LLM) within budget at the planned microbatch.
 
 **Deferred past M1:** live OrbV3 inside the training model, ALM Gen,
-T2C-FK steered sampling, full-model fine-tuning as a comparative sweep regime,
+T2C-FK steered sampling, unfreezing pretrained encoders/decoders/backbone
+weights (full-model fine-tuning as a comparative sweep regime),
 OLMo-3 7B and 32B+ presets, and task-routed duplicate projectors for the merge
-baseline. The M1 ALM Edit trainable set is still a separate open decision.
+baseline.
 
 ## Experimental controls
 
