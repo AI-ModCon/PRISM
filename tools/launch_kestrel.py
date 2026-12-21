@@ -10,22 +10,7 @@ import shlex
 import subprocess
 from pathlib import Path
 
-import yaml
-
-
-def _find_design(data: dict, design_id: str) -> tuple[dict, dict]:
-    for exp in data.get("experiments", []):
-        if exp.get("id") == design_id:
-            common = exp.get("common_overrides", {}).copy()
-            common.update(exp.get("overrides", {}))
-            return exp, common
-        for variant in exp.get("variants", []):
-            if variant.get("id") == design_id:
-                common = exp.get("common_overrides", {}).copy()
-                common.update(exp.get("overrides", {}))
-                common.update(variant.get("overrides", {}))
-                return variant, common
-    raise ValueError(f"Experiment ID '{design_id}' not found")
+from _launch_common import lookup_experiment
 
 
 def main() -> int:
@@ -103,10 +88,12 @@ def main() -> int:
     args, unknown_args = parser.parse_known_args()
 
     design_id = args.design if args.design else args.id
-    with open(args.file) as f:
-        data = yaml.safe_load(f)
-
-    exp_cfg, overrides = _find_design(data, design_id)
+    target_exp, parent_exp, overrides = lookup_experiment(args.file, design_id)
+    exp_cfg = (parent_exp or {}).copy()
+    exp_cfg.update(target_exp)
+    resources = (parent_exp or {}).get("resources", {}).copy()
+    resources.update(target_exp.get("resources", {}))
+    exp_cfg["resources"] = resources
     dataset_groups = args.dataset_groups or exp_cfg.get("default_dataset_groups")
     if args.webdataset_dir and args.dataset_groups:
         parser.error("--webdataset-dir cannot be combined with --dataset-groups")
@@ -127,7 +114,6 @@ def main() -> int:
         key, value = item.split("=", 1)
         overrides[key] = value
 
-    resources = exp_cfg.get("resources", {})
     if args.time is None:
         args.time = str(resources.get("walltime") or "01:00:00")
 

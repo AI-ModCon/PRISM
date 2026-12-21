@@ -7,6 +7,60 @@ import pytest
 pytestmark = [pytest.mark.launcher, pytest.mark.kestrel]
 
 
+def test_kestrel_variant_inherits_parent_metadata(tmp_path: Path):
+    pytest.importorskip("yaml")
+    design = tmp_path / "design.yaml"
+    design.write_text(
+        "\n".join(
+            [
+                "experiments:",
+                "  - id: TEST-KESTREL-PARENT",
+                "    default_dataset_groups: scits",
+                "    resources:",
+                "      ngpus: 4",
+                "      walltime: '02:00:00'",
+                "    common_overrides:",
+                "      training.batch_size: 8",
+                "    variants:",
+                "      - id: TEST-KESTREL-VARIANT",
+                "        overrides:",
+                "          training.max_steps: 20",
+            ]
+        )
+    )
+
+    repo_root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(repo_root / "tools" / "launch_kestrel.py"),
+            "--file",
+            str(design),
+            "--id",
+            "TEST_KESTREL_VARIANT",
+            "--design",
+            "TEST-KESTREL-VARIANT",
+            "--nodes",
+            "1",
+            "--gpus-per-node",
+            "4",
+            "--stage-dataset-groups-local",
+            "--dry-run",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, f"stdout:\n{result.stdout}\n\nstderr:\n{result.stderr}"
+    script_text = _generated_script(tmp_path, result.stdout)
+    assert "#SBATCH --time=02:00:00" in script_text
+    assert "training.batch_size=8" in script_text
+    assert "training.max_steps=20" in script_text
+    assert "export DATASET_GROUPS=scits" in script_text
+
+
 @pytest.mark.parametrize(
     ("nodes", "gpus", "world_size"),
     [(1, 4, 4), (2, 4, 8)],
