@@ -62,6 +62,7 @@ class MatterGenBackend(nn.Module):
         num_atom_tokens: int = 8,
         ipa_init_mode: str = DEFAULT_IPA_INIT_MODE,
         ipa_c_scale: float = DEFAULT_IPA_C_SCALE,
+        bridge_out_proj_init_std: float = 0.0,
         diffusion_module: nn.Module | None = None,
     ) -> None:
         super().__init__()
@@ -95,6 +96,7 @@ class MatterGenBackend(nn.Module):
         self.source_len = context_tokens + num_atom_tokens
         self.ipa_init_mode = ipa_init_mode
         self.ipa_c_scale = float(ipa_c_scale)
+        self.bridge_out_proj_init_std = float(bridge_out_proj_init_std)
 
         self.register_buffer("_placement", torch.empty(0), persistent=False)
         self._diffusion_module: nn.Module | None = diffusion_module
@@ -138,6 +140,7 @@ class MatterGenBackend(nn.Module):
             "source_len": self.source_len,
             "ipa_init_mode": self.ipa_init_mode,
             "ipa_c_scale": self.ipa_c_scale,
+            "bridge_out_proj_init_std": self.bridge_out_proj_init_std,
             "training_scope": (
                 "bridge_and_full_diffusion"
                 if self._train_diffusion
@@ -223,7 +226,7 @@ class MatterGenBackend(nn.Module):
                         "K": self.num_queries,
                     },
                     "conditional_embedding_module": {
-                        "_target_": "bridge.AtomsMapperProducerConsumer",
+                        "_target_": "src.connectors.alm_bridge.AtomsMapperProducerConsumer",
                         "hidden_dim": self.conditioning_dim,
                         "out_dim": self.hidden_dim,
                         "num_queries": self.num_queries,
@@ -231,6 +234,7 @@ class MatterGenBackend(nn.Module):
                         "n_heads": self.bridge_heads,
                         "source_len": self.source_len,
                         "n_context": self.context_tokens,
+                        "out_proj_init_std": self.bridge_out_proj_init_std,
                     },
                     "scaler": {"_target_": "torch.nn.Identity"},
                 }

@@ -1,5 +1,6 @@
 """Reusable readout/bridge contracts, independently parameterized per route."""
 
+from .alm_bridge import AtomsMapperProducerConsumer
 from .base import ConditioningBridge, Readout
 from .sequence import (
     FinalStateReadout,
@@ -13,6 +14,7 @@ from .sequence import (
 from .types import BackboneFeatures, DecoderContext, ReadoutResult
 
 __all__ = [
+    "AtomsMapperProducerConsumer",
     "BackboneFeatures",
     "ConditioningBridge",
     "DecoderContext",
