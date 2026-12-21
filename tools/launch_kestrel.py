@@ -245,7 +245,7 @@ export OMP_NUM_THREADS=4
 
 MASTER_NODE=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)
 export MASTER_ADDR="${{MASTER_ADDR:-$MASTER_NODE}}"
-export MASTER_PORT="${{MASTER_PORT:-29500}}"
+export MASTER_PORT="${{MASTER_PORT:-$((20000 + SLURM_JOB_ID % 10000))}}"
 
 nvidia-smi
 {staging_block}
