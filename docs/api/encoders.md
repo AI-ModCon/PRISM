@@ -186,6 +186,40 @@ rebuilt with `--exclude-nonfinite`, which lists the key and reason in the
 manifest's `excluded` entries, and the reader skips exactly those keys. The
 writer still fails a shard on non-finite features unless exclusion is requested.
 
+### Staged ALM dedup and split audit
+
+A light dedup and train/eval overlap sweep across all 12 staged buckets under
+`/flare/ModCon/pemami/data/webdataset/alm-complete` established the M1 split
+and dedup rules (reasoning traces are retained):
+
+- **`understanding/describe` vs `understanding/property_apps`:** all four
+  splits (`train` 1,955,857; `validation` 238,754; `test` 239,077;
+  `unspecified` 1,453,493) are byte-identical across both directories. Use
+  `understanding/describe` as the single canonical copy and route to
+  description or property formatting without double counting.
+- **`understanding/{camel,arxiv,mascqa}`:** zero train/validation overlap in
+  all three (`camel` 39,500/500; `arxiv` 1,796,411/500; `mascqa` 519/131).
+  Within-train exact duplicates to drop in light dedup: `camel` 17, `arxiv`
+  334, `mascqa` 0 (1 duplicate in `mascqa/validation`).
+- **`understanding/describe`:** keep LLM4Mat-Bench's official `train` /
+  `validation` / `test` splits across its 10 sub-datasets (template-generated
+  Robocrystallographer descriptions account for 51,774 repeated descriptions in
+  train and 10,408 shared with validation; dedup within train by exact record
+  key/CIF). For GPT-Narratives (`unspecified`: 1,453,493 rows across `oqmd`,
+  `aflow2`, `mp_3d_2020`, `dft_3d`), deterministically hold out 500 hash-selected
+  rows per source parquet (2,000 total) for eval and use the remainder for train.
+- **`generation/*` (ALM Edit):** **all 500 `eval` rows in `app`, `atomtxt`,
+  `doping`, `ood`, and `polymorph` have exact `row_id` matches inside their
+  corresponding `train` split (`500/500`).** Exclude every `eval` `row_id` (and
+  its target structure fingerprint) from `train` so eval is genuinely held out.
+  Within-train duplicate `row_id`s to drop: `doping` 1,937/1,000,000 and
+  `polymorph` 1,716/545,145 (0 in the other five buckets). `csp` and `describe`
+  have no upstream eval split and share 100% of their 1,337,956 unique target
+  structures (which also contain 100% of `ood`'s 1,336,509 targets); hold out a
+  deterministic 500-structure eval set for `csp`/`describe` and exclude both
+  that set and `ood/eval` targets from `csp`, `describe`, and `ood` training.
+  Skip invalid-geometry Edit targets (`skip_invalid_targets=True`).
+
 After producing a verified cache for an LLM4Mat shard, repeat the check on XPU:
 
 ```bash
