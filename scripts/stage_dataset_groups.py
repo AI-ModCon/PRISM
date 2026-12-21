@@ -19,11 +19,9 @@ def _datasets(config, groups):
         preset = presets[groups]
         group_names = preset["groups"]
         weight_overrides = preset.get("weight_overrides", {})
-        proportion_overrides = preset.get("proportion_overrides", {})
     else:
         group_names = [g.strip() for g in groups.split(",") if g.strip()]
         weight_overrides = {}
-        proportion_overrides = {}
 
     out = []
     for group_name in group_names:
@@ -35,9 +33,6 @@ def _datasets(config, groups):
             item["name"] = name
             item["group"] = group_name
             item["weight"] = weight
-            item["proportion"] = proportion_overrides.get(
-                name, info.get("proportion", 1.0)
-            )
             out.append(item)
     return out
 
@@ -115,9 +110,6 @@ def main():
             1, int(dataset.get("samples", 0)) // max(1, int(dataset.get("shards", 1)))
         )
         shards = _manifest_shards(base_dir, fallback, int(dataset.get("shards", 0)))
-        keep = max(1, int(len(shards) * float(dataset.get("proportion", 1.0))))
-        shards = shards[:keep]
-
         ds_seed = args.seed + index * 1009 + sum(ord(c) for c in dataset["name"])
         random.Random(ds_seed).shuffle(shards)
         assigned = [
