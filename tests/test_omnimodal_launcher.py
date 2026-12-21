@@ -72,3 +72,18 @@ def test_cli_dry_run_writes_run_manifest(tmp_path, capsys):
     assert manifest["preflight_ok"] is True
     assert len(manifest["tokenizer_sha256"]) == 64
     assert manifest["expanded_weights"]["alm_edit/atomtxt"] == pytest.approx(0.15 * 0.40)
+
+
+def test_aurora_pbs_job_template_syntax_and_defaults():
+    import subprocess
+    from pathlib import Path
+
+    script = Path("applications/omnimodal/submit_omnimodal_aurora.sh")
+    text = script.read_text(encoding="utf-8")
+    assert "#PBS -l select=1" in text
+    assert "#PBS -l filesystems=home:flare" in text
+    # No expired reservation defaults.
+    assert "-q R" not in text and "reservation" not in text.lower() or "not hardcoded to any reservation" in text
+    assert 'NUM_XPUS="${NUM_XPUS:-6}"' in text
+    res = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stderr
