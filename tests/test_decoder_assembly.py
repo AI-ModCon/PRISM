@@ -160,3 +160,61 @@ def test_canonical_model_yaml_surfaces_output_decoders():
         Path("src/conf/model/prism_olmo3_7b.yaml").read_text()
     )
     assert cfg["output_decoders"] == ["text"]
+
+
+def test_omnimodal_1b_preset_contract():
+    cfg = yaml.safe_load(
+        Path("src/conf/model/prism_olmo_1b_omnimodal.yaml").read_text()
+    )
+    assert cfg["backbone_id"] == "allenai/OLMo-1B-0724-hf"
+    assert cfg["backbone_revision"] == "d7cbab742d80589e714b1a2d7f838dcd21cbe143"
+    assert cfg["tokenizer_id"] == "tokenizers/prism-olmo-1b-omnimodal"
+    assert cfg["modalities"] == ["text", "dna", "time_series", "crystal"]
+    assert cfg["output_decoders"] == ["text", "time_series", "dna_expression"]
+    assert cfg["d_dna"] == 2560
+    assert cfg["dna_model_name"] == "InstaDeepAI/nucleotide-transformer-2.5b-multi-species"
+    assert cfg["projector_norm_mode"] == "l2_token"
+    assert cfg["projector_target_norm"] == 0.25
+    assert cfg["projector_modality_embed_scale"] == 0.0055
+    assert cfg["projector_overrides"]["crystal"]["norm_mode"] == "l2_token"
+    assert cfg["projector_overrides"]["crystal"]["target_norm"] == 0.25
+    assert cfg["projector_overrides"]["crystal"]["modality_embed_scale"] == 0.0055
+    assert cfg["ts_projector"] == "timeomni"
+    assert "<crystal_start>" in cfg["trainable_token_ids"]
+    assert "[atoms_7]" in cfg["trainable_token_ids"]
+    assert "<|im_end|>" in cfg["trainable_token_ids"]
+
+
+def test_frozen_dna_encoder_rejects_random_width_adapter(offline_hf, monkeypatch):
+    import torch.nn as nn
+    import src.model
+    from src.model import UnifiedTransformer
+
+    class _StubDNAEncoder(nn.Module):
+        def __init__(self, d_dna, **_kwargs):
+            super().__init__()
+            self.model_hidden_dim = 2560
+            self.hidden_dim = d_dna
+            self.proj = nn.Identity() if d_dna == 2560 else nn.Linear(2560, d_dna)
+
+    monkeypatch.setattr(src.model, "DNAEncoder", _StubDNAEncoder)
+
+    bad = ModelConfig(
+        modalities=["text", "dna"],
+        llm_backbone_id=None,
+        freeze_encoders=True,
+        d_dna=768,
+        **_TINY_DIMS,
+    )
+    with pytest.raises(ValueError, match="random adapter.*2560 -> 768"):
+        UnifiedTransformer(bad)
+
+    good = ModelConfig(
+        modalities=["text", "dna"],
+        llm_backbone_id=None,
+        freeze_encoders=True,
+        d_dna=2560,
+        **_TINY_DIMS,
+    )
+    model = UnifiedTransformer(good)
+    assert isinstance(model.encoders["dna"].proj, nn.Identity)

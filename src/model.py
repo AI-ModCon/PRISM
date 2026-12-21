@@ -627,6 +627,14 @@ class UnifiedTransformer(nn.Module):
                 dna_is_evo2=dna_is_evo2,
                 max_dna_length=getattr(config, "max_dna_length", None),
             )
+            if config.freeze_encoders and not isinstance(
+                getattr(self.encoders["dna"], "proj", nn.Identity()), nn.Identity
+            ):
+                raise ValueError(
+                    f"DNAEncoder created a random adapter ({self.encoders['dna'].model_hidden_dim} "
+                    f"-> {config.d_dna}) while freeze_encoders=True; set d_dna="
+                    f"{self.encoders['dna'].model_hidden_dim} to match {dna_model_name!r}."
+                )
             # Output dimension from the encoder (d_dna after its internal projection)
             dna_input_dim = getattr(self.encoders["dna"], "hidden_dim", config.d_dna)
 
