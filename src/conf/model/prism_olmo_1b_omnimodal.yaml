@@ -89,11 +89,12 @@ modality_start_end_token_indices:
   dna_reference: ["<dna_ref_start>", "<dna_ref_end>"]
   dna_variant: ["<dna_var_start>", "<dna_var_end>"]
 
-# Output decoders. Add "crystal" once E5 CrystalDecoder is registered.
+# Output decoders.
 output_decoders:
   - "text"
   - "time_series"
   - "dna_expression"
+  - "crystal"
 
 decoder_configs:
   dna_expression:
@@ -101,3 +102,8 @@ decoder_configs:
     pool: "dna_span"
     target_mean: 0.0
     target_std: 1.0
+  crystal:
+    atom_token_ids: [50298, 50299, 50300, 50301, 50302, 50303, 50304, 50305]
+    context_tokens: 128
+    ipa_init_mode: "C"
+    ipa_c_scale: 0.001

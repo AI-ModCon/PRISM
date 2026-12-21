@@ -170,7 +170,7 @@ def test_omnimodal_1b_preset_contract():
     assert cfg["backbone_revision"] == "d7cbab742d80589e714b1a2d7f838dcd21cbe143"
     assert cfg["tokenizer_id"] == "tokenizers/prism-olmo-1b-omnimodal"
     assert cfg["modalities"] == ["text", "dna", "time_series", "crystal"]
-    assert cfg["output_decoders"] == ["text", "time_series", "dna_expression"]
+    assert cfg["output_decoders"] == ["text", "time_series", "dna_expression", "crystal"]
     assert cfg["d_dna"] == 2560
     assert cfg["dna_model_name"] == "InstaDeepAI/nucleotide-transformer-2.5b-multi-species"
     assert cfg["projector_norm_mode"] == "l2_token"

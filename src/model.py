@@ -27,6 +27,7 @@ import torch.nn as nn
 from .config import ModelConfig
 from .decoders import (
     DECODERS,
+    CrystalDecoder,
     GeometryDecoder,
     GraphDecoder,
     ImageDecoder,
@@ -675,6 +676,18 @@ class UnifiedTransformer(nn.Module):
                 dna_expr_cfg.setdefault("pool", "dna_span")
                 self.decoders["dna_expression"] = RegressionDecoder(
                     input_dim=target_dim, output_dim=1, **dna_expr_cfg
+                )
+            elif _dec_name == "crystal":
+                crystal_cfg = dict(decoder_cfgs.get("crystal", {}))
+                if "atom_token_ids" not in crystal_cfg and "readout" not in crystal_cfg:
+                    tok = getattr(self, "backbone_tokenizer", None) or getattr(self, "tokenizer", None)
+                    if tok is not None and hasattr(tok, "get_vocab"):
+                        vocab = tok.get_vocab()
+                        atom_names = [f"[atoms_{i}]" for i in range(8)]
+                        if all(name in vocab for name in atom_names):
+                            crystal_cfg["atom_token_ids"] = [int(vocab[name]) for name in atom_names]
+                self.decoders["crystal"] = CrystalDecoder(
+                    d_model=target_dim, **crystal_cfg
                 )
             elif _dec_name == "time_series":
                 # Direct multi-horizon quantile forecaster. Reads pooled
