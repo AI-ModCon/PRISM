@@ -10,7 +10,7 @@ from .geometry import GeometryDecoder
 from .graph import GraphDecoder
 from .image import ImageDecoder
 from .lm_head import LMHeadDecoder
-from .regression import RegressionDecoder
+from .regression import RegressionDecoder, regression_metrics
 from .time_series import TimeSeriesDecoder
 from .types import DecoderCondition, DecoderResult
 
@@ -20,6 +20,7 @@ DECODERS: dict[str, type[OutputDecoder]] = {
     "text": LMHeadDecoder,
     "action": RegressionDecoder,
     "regression": RegressionDecoder,
+    "dna_expression": RegressionDecoder,
     "time_series": TimeSeriesDecoder,
     "geometry": GeometryDecoder,
     "graph": GraphDecoder,
@@ -56,6 +57,7 @@ __all__ = [
     "OutputDecoder",
     "LMHeadDecoder",
     "RegressionDecoder",
+    "regression_metrics",
     "TimeSeriesDecoder",
     "GeometryDecoder",
     "GraphDecoder",

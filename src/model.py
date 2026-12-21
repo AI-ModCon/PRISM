@@ -647,6 +647,22 @@ class UnifiedTransformer(nn.Module):
                 # Owned by the VLA block as self.action_head — skip here to
                 # avoid double-registering parameters.
                 continue
+            elif _dec_name == "dna_expression":
+                dna_expr_cfg = dict(decoder_cfgs.get("dna_expression", {}))
+                extra = set(dna_expr_cfg) - {"output_dim", "pool", "target_mean", "target_std"}
+                if extra:
+                    raise ValueError(
+                        f"Unknown dna_expression decoder configuration fields: {sorted(extra)}"
+                    )
+                output_dim = dna_expr_cfg.pop("output_dim", 1)
+                if type(output_dim) is not int or output_dim != 1:
+                    raise ValueError(
+                        f"dna_expression decoder requires output_dim=1, got {output_dim!r}"
+                    )
+                dna_expr_cfg.setdefault("pool", "dna_span")
+                self.decoders["dna_expression"] = RegressionDecoder(
+                    input_dim=target_dim, output_dim=1, **dna_expr_cfg
+                )
             elif _dec_name == "time_series":
                 # Direct multi-horizon quantile forecaster. Reads pooled
                 # backbone hidden states; defaults pull from the time-series

@@ -118,6 +118,25 @@ def test_non_vla_model_has_no_action_head(offline_hf):
     assert not hasattr(m, "action_head")
 
 
+def test_dna_expression_decoder_registers_without_vla_collision(offline_hf):
+    from src.decoders import RegressionDecoder
+    from src.model import UnifiedTransformer
+
+    cfg = ModelConfig(
+        modalities=["text"],
+        llm_backbone_id=None,
+        output_decoders=["text", "dna_expression"],
+        decoder_configs={"dna_expression": {"pool": "last", "target_mean": 1.5, "target_std": 0.5}},
+        **_TINY_DIMS,
+    )
+    m = UnifiedTransformer(cfg)
+    assert "dna_expression" in m.decoders
+    assert not hasattr(m, "action_head")
+    dec = m.decoders["dna_expression"]
+    assert isinstance(dec, RegressionDecoder)
+    assert (dec.output_dim, dec.pool, dec.target_mean, dec.target_std) == (1, "last", 1.5, 0.5)
+
+
 def test_unknown_decoder_name_raises(offline_hf):
     from src.model import UnifiedTransformer
 
