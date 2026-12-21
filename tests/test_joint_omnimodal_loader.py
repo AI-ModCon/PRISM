@@ -85,29 +85,48 @@ def test_alm_edit_dataset_applies_split_filter(tmp_path):
     assert filt.stats["dropped_train_dup"] == 1
 
 
-def test_homogeneous_joint_loader_syncs_grad_accum_and_cycles_sources():
+def test_homogeneous_joint_loader_microbatch_and_step_modes():
     loaders = {
         "text_lm": [{"text": torch.tensor([[1, 2]])}],
         "alm_edit/atomtxt": [{"text": torch.tensor([[3, 4]])}],
     }
-    loader_a = HomogeneousJointLoader(
-        loaders, {"text_lm": 0.5, "alm_edit/atomtxt": 0.5}, seed=7, grad_accum_steps=2, max_steps=6
+    # Default mode ("microbatch") mixes sources across grad_accum microbatches while staying rank-synced.
+    mb_a = list(
+        HomogeneousJointLoader(
+            loaders, {"text_lm": 0.5, "alm_edit/atomtxt": 0.5}, seed=7, grad_accum_steps=4, max_steps=4
+        )
     )
-    loader_b = HomogeneousJointLoader(
-        loaders, {"text_lm": 0.5, "alm_edit/atomtxt": 0.5}, seed=7, grad_accum_steps=2, max_steps=6
+    mb_b = list(
+        HomogeneousJointLoader(
+            loaders, {"text_lm": 0.5, "alm_edit/atomtxt": 0.5}, seed=7, grad_accum_steps=4, max_steps=4
+        )
     )
-    batches_a = list(loader_a)
-    batches_b = list(loader_b)
-    assert len(batches_a) == 12
-    # Identical source schedule across ranks with same seed.
-    assert [b["_source_id"] for b in batches_a] == [b["_source_id"] for b in batches_b]
-    # Every grad_accum pair shares the exact same source.
+    assert len(mb_a) == 16
+    assert [b["_source_id"] for b in mb_a] == [b["_source_id"] for b in mb_b]
+    assert any(
+        len({b["_source_id"] for b in mb_a[i : i + 4]}) > 1 for i in range(0, 16, 4)
+    )
+
+    # Explicit "step" mode holds one source constant across all grad_accum microbatches.
+    step_batches = list(
+        HomogeneousJointLoader(
+            loaders,
+            {"text_lm": 0.5, "alm_edit/atomtxt": 0.5},
+            seed=7,
+            grad_accum_steps=2,
+            max_steps=6,
+            sample_every="step",
+        )
+    )
+    assert len(step_batches) == 12
     for i in range(0, 12, 2):
-        assert batches_a[i]["_source_id"] == batches_a[i + 1]["_source_id"]
+        assert step_batches[i]["_source_id"] == step_batches[i + 1]["_source_id"]
     # Bucketed source maps to parent task_id.
-    edit_batches = [b for b in batches_a if b["_source_id"] == "alm_edit/atomtxt"]
+    edit_batches = [b for b in step_batches if b["_source_id"] == "alm_edit/atomtxt"]
     assert edit_batches and all(b["_task_id"] == "alm_edit" for b in edit_batches)
 
+    with pytest.raises(ValueError, match="sample_every"):
+        HomogeneousJointLoader(loaders, {"text_lm": 1.0}, seed=1, sample_every="sample")
     with pytest.raises(ValueError, match="Missing dataloader"):
         HomogeneousJointLoader({"text_lm": []}, {"text_lm": 0.5, "alm_core": 0.5}, seed=1)
     with pytest.raises(ValueError, match="zero batches"):
