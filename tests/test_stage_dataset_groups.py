@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from src.data.multi_webdataset import MultiWebDataset, get_datasets_for_groups
 
 
