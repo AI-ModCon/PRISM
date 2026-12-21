@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -272,6 +273,94 @@ def _generated_script(tmp_path: Path, stdout: str) -> str:
         if line.startswith("Generated Run Script: ")
     )
     return (tmp_path / generated).read_text()
+
+
+@pytest.mark.parametrize(
+    ("group", "config_source"),
+    [
+        ("pixmo", "default"),
+        ("pixmo", "environment"),
+        ("pixmo", "explicit"),
+        ("scits", "default"),
+    ],
+)
+def test_kestrel_group_staging_config_precedence(
+    tmp_path: Path, group: str, config_source: str
+):
+    repo_dir = tmp_path / "prism"
+    fallback = (
+        repo_dir / "_local" / "scits-health.yaml"
+        if group == "scits"
+        else repo_dir / "src" / "conf" / "data" / "daos_datasets.yaml"
+    )
+    fallback.parent.mkdir(parents=True)
+    fallback.touch()
+    inherited = tmp_path / "inherited.yaml"
+    inherited.touch()
+    explicit = tmp_path / "explicit config.yaml"
+    explicit.touch()
+    args = [
+        "--id", "T", "--design", "TEST-KESTREL-TIME",
+        "--dataset-groups", group, "--stage-dataset-groups-local", "--dry-run",
+    ]
+    env = os.environ.copy()
+    env.pop("DATASET_CONFIG", None)
+    if config_source in {"environment", "explicit"}:
+        env["DATASET_CONFIG"] = str(inherited)
+    if config_source == "explicit":
+        args.extend(["--dataset-config", str(explicit)])
+
+    result = _run_launcher(tmp_path, _WALLTIME_DESIGN, *args, env=env)
+    assert result.returncode == 0, result.stderr
+    script = _generated_script(tmp_path, result.stdout)
+    config_lines = [
+        line for line in script.splitlines()
+        if line.startswith("export DATASET_CONFIG=") or line.startswith('if [ ! -r "$DATASET_CONFIG" ]')
+    ]
+    env["PRISM_DIR"] = str(repo_dir)
+    result = subprocess.run(
+        ["bash", "-eu", "-c", "\n".join(config_lines) + '\nprintf "%s\\n" "$DATASET_CONFIG"'],
+        env=env, capture_output=True, text=True, check=False,
+    )
+    expected = {"default": fallback, "environment": inherited, "explicit": explicit}[config_source]
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == str(expected)
+
+
+@pytest.mark.parametrize("config_source", ["explicit", "default", "scits"])
+def test_kestrel_group_config_failure_reports_path(tmp_path: Path, config_source: str):
+    repo_dir = tmp_path / "prism"
+    if config_source == "explicit":
+        missing = tmp_path / "missing config.yaml"
+    elif config_source == "scits":
+        missing = repo_dir / "_local" / "scits-health.yaml"
+    else:
+        missing = repo_dir / "src" / "conf" / "data" / "daos_datasets.yaml"
+    group = "scits" if config_source == "scits" else "pixmo"
+    args = [
+        "--id", "T", "--design", "TEST-KESTREL-TIME",
+        "--dataset-groups", group, "--stage-dataset-groups-local", "--dry-run",
+    ]
+    if config_source == "explicit":
+        args.extend(["--dataset-config", str(missing)])
+    env = os.environ.copy()
+    env.pop("DATASET_CONFIG", None)
+    env["PRISM_DIR"] = str(repo_dir)
+    result = _run_launcher(
+        tmp_path, _WALLTIME_DESIGN, *args, env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    script = _generated_script(tmp_path, result.stdout)
+    config_lines = [
+        line for line in script.splitlines()
+        if line.startswith("export DATASET_CONFIG=") or line.startswith('if [ ! -r "$DATASET_CONFIG" ]')
+    ]
+    result = subprocess.run(
+        ["bash", "-eu", "-c", "\n".join(config_lines)],
+        env=env, capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert str(missing) in result.stderr
 
 
 _WALLTIME_DESIGN = "\n".join(

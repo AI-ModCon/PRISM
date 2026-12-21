@@ -166,13 +166,19 @@ def main() -> int:
         dataset_env_lines.append("export USE_MULTI_DATASET=1")
         dataset_env_lines.append(f"export DATASET_GROUPS={shlex.quote(str(dataset_groups))}")
         if args.dataset_config:
-            dataset_env_lines.append(
-                f"export DATASET_CONFIG={shlex.quote(args.dataset_config)}; test -r \"$DATASET_CONFIG\""
-            )
+            dataset_env_lines.append(f"export DATASET_CONFIG={shlex.quote(args.dataset_config)}")
         elif dataset_groups == "scits":
             dataset_env_lines.append(
-                'export DATASET_CONFIG="${DATASET_CONFIG:-$PRISM_DIR/_local/scits-health.yaml}"; test -r "$DATASET_CONFIG"'
+                'export DATASET_CONFIG="${DATASET_CONFIG:-$PRISM_DIR/_local/scits-health.yaml}"'
             )
+        else:
+            dataset_env_lines.append(
+                'export DATASET_CONFIG="${DATASET_CONFIG:-$PRISM_DIR/src/conf/data/daos_datasets.yaml}"'
+            )
+        dataset_env_lines.append(
+            'if [ ! -r "$DATASET_CONFIG" ]; then '
+            'echo "Error: Dataset config is not readable: $DATASET_CONFIG" >&2; exit 1; fi'
+        )
         source_root_expr = (
             shlex.quote(args.dataset_root) if args.dataset_root else '"$PRISM_DATA_ROOT"'
         )

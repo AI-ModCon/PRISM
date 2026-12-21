@@ -277,7 +277,9 @@ WebDataset shard staging before `torchrun` (mirroring `tools/launch_aurora_web.p
   `scripts/stage_dataset_groups.py` and sets `WEBDATASET_PARTITION_BY=local`.
   Shard caps apply during staging; configured dataset proportions apply once
   during training to each node's staged shards. Staging may therefore copy
-  shards that training does not use.
+  shards that training does not use. Without `--dataset-config`, the launcher
+  uses `$DATASET_CONFIG` if set, otherwise `_local/scits-health.yaml` for
+  `scits` or `src/conf/data/daos_datasets.yaml` for other groups.
 - By default, shards stage to `${TMPDIR:-/tmp}/webdataset-$SLURM_JOB_ID`.
   `--local-shards-dir DIR` changes the parent only: shards go to
   `DIR/webdataset-$SLURM_JOB_ID`, and group staging clears only that
