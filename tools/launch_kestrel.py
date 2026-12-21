@@ -145,6 +145,7 @@ def main() -> int:
     )
 
     if args.webdataset_dir:
+        dataset_env_lines.append("export USE_MULTI_DATASET=0")
         dataset_env_lines.append(f"export WEBDATASET_DIR={shlex.quote(args.webdataset_dir)}")
         dataset_env_lines.append(f"export LOCAL_SHARDS_DIR={local_shards_expr}")
         dataset_env_lines.append('export WEBDATASET_LOCAL_PATH="$LOCAL_SHARDS_DIR"')

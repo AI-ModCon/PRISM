@@ -181,6 +181,7 @@ def test_kestrel_launcher_stages_single_webdataset(tmp_path: Path):
         if line.startswith("Generated Run Script: ")
     )
     script_text = (tmp_path / generated).read_text()
+    assert "export USE_MULTI_DATASET=0" in script_text
     assert "scripts/stage_shards.py" in script_text
     assert 'export WEBDATASET_LOCAL_PATH="$LOCAL_SHARDS_DIR"' in script_text
     assert "export WEBDATASET_LOCAL_MODALITY=time_series" in script_text
