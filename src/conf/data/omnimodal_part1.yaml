@@ -1,0 +1,122 @@
+# Milestone 1 hierarchical source-step mixture presets.
+#
+# Weights are hierarchical source-step probabilities for homogeneous-microbatch
+# sampling:
+#   1. High-level modality weights across {text, crystal, time_series, dna}.
+#   2. Within-modality task weights (e.g. alm_core vs alm_edit).
+#   3. Optional within-task bucket weights (ALM Edit's upstream Stage 3 order
+#      and weights: describe, csp, ood, app, atomtxt, polymorph, doping).
+#
+# Zero-weight sources are omitted from sampling; missing or unnormalized
+# weights are rejected rather than silently renormalized.
+
+sources:
+  text_lm:
+    modality: text
+    task_id: text_lm
+    root: "${PRISM_TULU3_ROOT}"
+    objective: "assistant_sft"
+  alm_core:
+    modality: crystal
+    task_id: alm_core
+    root: "${PRISM_ALM_ROOT}/understanding"
+    orb_cache_root: "${PRISM_ALM_ORB_CACHE}/understanding"
+    objective: "chatml_assistant_sft"
+  alm_edit:
+    modality: crystal
+    task_id: alm_edit
+    root: "${PRISM_ALM_ROOT}/generation"
+    orb_cache_root: "${PRISM_ALM_ORB_CACHE}/generation"
+    objective: "csp_diffusion"
+    buckets:
+      describe: 0.08
+      csp: 0.15
+      ood: 0.08
+      app: 0.04
+      atomtxt: 0.40
+      polymorph: 0.15
+      doping: 0.10
+  scits_qa:
+    modality: time_series
+    task_id: scits_qa
+    root: "${PRISM_SCITS_ROOT}/text"
+    objective: "qa_sft"
+  scits_forecast:
+    modality: time_series
+    task_id: scits_forecast
+    root: "${PRISM_SCITS_ROOT}/numerical"
+    objective: "quantile_pinball"
+  kegg_qa:
+    modality: dna
+    task_id: kegg_qa
+    root: "${PRISM_KEGG_ROOT}"
+    objective: "qa_sft"
+  dream_expr:
+    modality: dna
+    task_id: dream_expr
+    root: "${PRISM_DREAM_ROOT}"
+    objective: "expression_mse"
+
+presets:
+  # Single-source specialist endpoints
+  single_alm_core:
+    modality_weights: {crystal: 1.0}
+    within_modality:
+      crystal: {alm_core: 1.0}
+  single_alm_edit:
+    modality_weights: {crystal: 1.0}
+    within_modality:
+      crystal: {alm_edit: 1.0}
+  single_scits_qa:
+    modality_weights: {time_series: 1.0}
+    within_modality:
+      time_series: {scits_qa: 1.0}
+  single_scits_forecast:
+    modality_weights: {time_series: 1.0}
+    within_modality:
+      time_series: {scits_forecast: 1.0}
+  single_kegg_qa:
+    modality_weights: {dna: 1.0}
+    within_modality:
+      dna: {kegg_qa: 1.0}
+  single_dream_expr:
+    modality_weights: {dna: 1.0}
+    within_modality:
+      dna: {dream_expr: 1.0}
+
+  # Uniform 6-task scientific joint mixture (no text_lm)
+  joint_6task_uniform:
+    modality_weights:
+      crystal: 0.3333333333333333
+      time_series: 0.3333333333333333
+      dna: 0.3333333333333334
+    within_modality:
+      crystal: {alm_core: 0.5, alm_edit: 0.5}
+      time_series: {scits_qa: 0.5, scits_forecast: 0.5}
+      dna: {kegg_qa: 0.5, dream_expr: 0.5}
+
+  # M1 default: 6 scientific tasks + 10% Tulu 3 text_lm co-training
+  joint_6task_tulu3:
+    modality_weights:
+      text: 0.10
+      crystal: 0.30
+      time_series: 0.30
+      dna: 0.30
+    within_modality:
+      text: {text_lm: 1.0}
+      crystal: {alm_core: 0.5, alm_edit: 0.5}
+      time_series: {scits_qa: 0.5, scits_forecast: 0.5}
+      dna: {kegg_qa: 0.5, dream_expr: 0.5}
+
+  # M1 lower text-share option: 6 scientific tasks + 5% Tulu 3 text_lm
+  joint_6task_tulu3_5pct:
+    modality_weights:
+      text: 0.05
+      crystal: 0.31666666666666665
+      time_series: 0.31666666666666665
+      dna: 0.3166666666666667
+    within_modality:
+      text: {text_lm: 1.0}
+      crystal: {alm_core: 0.5, alm_edit: 0.5}
+      time_series: {scits_qa: 0.5, scits_forecast: 0.5}
+      dna: {kegg_qa: 0.5, dream_expr: 0.5}

@@ -1,0 +1,74 @@
+# Experiment catalog for Part 1 omnimodal joint training (Milestone 1: OLMo-1B).
+# Leaves experiments/LLM_timeseries_scaling.yaml untouched.
+
+experiments:
+  - id: PRISM-OMNIMODAL-1B-M1
+    name: "OLMo-1B Milestone 1 Omnimodal Joint Training"
+    default_dataset_groups: omnimodal_part1
+    resources:
+      ngpus: 6
+      topology: "6xpu_aurora"
+      walltime: "06:00:00"
+    common_overrides:
+      model: prism_olmo_1b_omnimodal
+      model.backbone_id: "allenai/OLMo-1B-0724-hf"
+      model.backbone_revision: "d7cbab742d80589e714b1a2d7f838dcd21cbe143"
+      model.freeze_backbone: true
+      model.freeze_encoders: true
+
+      # Hierarchical mixture preset (src/conf/data/omnimodal_part1.yaml)
+      data.mixture_config: "src/conf/data/omnimodal_part1.yaml"
+      data.mixture_preset: "joint_6task_tulu3"
+
+      # Dataset roots resolved via site environment variables
+      data.alm_root: "${oc.env:PRISM_ALM_ROOT,/flare/ModCon/pemami/data/webdataset/alm-complete}"
+      data.alm_orb_cache: "${oc.env:PRISM_ALM_ORB_CACHE,/flare/ModCon/pemami/data/webdataset/alm-orbv3-cache}"
+      data.scits_root: "${oc.env:PRISM_SCITS_ROOT,/flare/ModCon/pemami/data/SciTS-task-split}"
+      data.kegg_root: "${oc.env:PRISM_KEGG_ROOT}"
+      data.dream_root: "${oc.env:PRISM_DREAM_ROOT}"
+      data.tulu3_root: "${oc.env:PRISM_TULU3_ROOT}"
+
+      # ALM Edit MatterGen bridge initialization (Mode C; flagged for study)
+      model.decoder_configs.crystal.ipa_init_mode: "C"
+      model.decoder_configs.crystal.ipa_c_scale: 0.001
+
+      training.batch_size: 1
+      training.gradient_accumulation_steps: 4
+      training.max_steps: 5000
+      training.learning_rate: 5e-5
+      training.lr_connector: 1e-4
+      training.weight_decay: 0.01
+      training.seed: 42
+      training.device: "xpu"
+      training.eval_every_n_steps: 250
+      training.save_every_n_steps: 500
+      training.verbosity: "INFO"
+
+    variants:
+      - id: PRISM-OMNIMODAL-1B-M1-FROZEN
+        name: "M1 maximal-frozen (projectors + unpretrained decoders + new-token embeddings)"
+        overrides:
+          training.freeze_llm: true
+          training.freeze_vit: true
+          training.freeze_connector: false
+          training.lora_enabled: false
+
+      - id: PRISM-OMNIMODAL-1B-M1-LORA
+        name: "M1 LoRA (BioReason SFT convention: r=32, alpha=64, dropout=0.05, all eligible linears)"
+        overrides:
+          training.freeze_llm: true
+          training.freeze_vit: true
+          training.freeze_connector: false
+          training.lora_enabled: true
+          training.lora_r: 32
+          training.lora_alpha: 64
+          training.lora_dropout: 0.05
+          training.lora_target_modules: null
+
+      - id: PRISM-OMNIMODAL-1B-M1-SMOKE
+        name: "M1 1-node smoke (20 steps)"
+        overrides:
+          training.max_steps: 20
+          training.eval_every_n_steps: 10
+          training.save_every_n_steps: 20
+          training.lora_enabled: false
