@@ -69,6 +69,8 @@ export WANDB_MODE="${WANDB_MODE:-offline}"
 export WANDB_SILENT=true
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
 export MKL_NUM_THREADS="${MKL_NUM_THREADS:-4}"
+export CCL_PROCESS_LAUNCHER="${CCL_PROCESS_LAUNCHER:-none}"
+export CCL_ATL_TRANSPORT="${CCL_ATL_TRANSPORT:-ofi}"
 export PYTHONPATH="${PROJ_DIR}:${PYTHONPATH:-}"
 
 # 1. Offline preflight + reproducible run manifest.

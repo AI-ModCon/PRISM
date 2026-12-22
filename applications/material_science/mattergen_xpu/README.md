@@ -202,3 +202,16 @@ magnitudes at the checkpoint's `50/5` graph limits:
 - Mode C `0.001` + zero bridge: step 0 `0`, step 1 `1.43e-13`.
 - Mode C `0.1` + zero bridge: step 0 `0`, step 1 `5.22e-10`.
 - Mode C `0.1` + `out_proj_init_std=0.02`: step 0 `3.97e-8`, step 1 `1.15e-7`.
+
+Also validated on job `9246207`:
+- **CSP generation on XPU:** `MatterGenBackend.generate(..., num_samples=2,
+  atomic_numbers=[11, 11, 17, 17], diffusion_steps=10)` ran MatterGen's
+  predictor-corrector loop on XPU and returned 2 valid CIF strings (`981` and
+  `982` bytes).
+- **2-rank XPU DDP (`xccl`):** two ranks switching across `text_lm` and
+  `alm_edit` microbatches within the same gradient-accumulation step passed
+  with zero reducer errors (`4.89 GB` peak per XPU) using
+  `CCL_PROCESS_LAUNCHER=none CCL_ATL_TRANSPORT=ofi`.
+- **Multi-route maximal-frozen gate:** one real OLMo-1B model ran `text_lm`,
+  `scits_forecast`, `dream_expr`, and `alm_edit` sequentially on XPU with
+  `base_vocab_unchanged=True`, `new_tokens_updated=True`, and `4.69 GB` peak.

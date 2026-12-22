@@ -340,18 +340,105 @@ class MatterGenBackend(nn.Module):
         conditioning: torch.Tensor,
         *,
         num_samples: int = 1,
+        atomic_numbers: torch.Tensor | list[int] | None = None,
+        diffusion_steps: int = 1000,
+        guidance_scale: float = 1.0,
         **kwargs: Any,
-    ) -> Any:
-        """Sample crystal structures conditioned on ``conditioning``."""
+    ) -> list[str]:
+        """Sample crystal structures conditioned on ``conditioning`` and return CIF strings."""
         if type(num_samples) is not int or num_samples < 1:
             raise ValueError("num_samples must be a positive integer")
+        if type(diffusion_steps) is not int or diffusion_steps < 1:
+            raise ValueError("diffusion_steps must be a positive integer")
         self.ensure_loaded()
         conditioning = self._validate_conditioning(conditioning)
         assert self._diffusion_module is not None
         sampler = getattr(self._diffusion_module, "sample", None)
         if callable(sampler):
             return sampler(conditioning.float(), num_samples=num_samples, **kwargs)
-        raise NotImplementedError(
-            "Loaded MatterGen diffusion module has no sample() method; "
-            "CSP sampling integration requires the MatterGen predictor/corrector loop."
+
+        if atomic_numbers is None:
+            raise ValueError(
+                "CSP MatterGen generation requires atomic_numbers (fixed composition)"
+            )
+        import io
+        import hydra
+        from ase import Atoms
+        from ase.io import write as ase_write
+        from mattergen.common.data.chemgraph import ChemGraph
+        from mattergen.common.data.collate import collate
+        from mattergen.common.utils.globals import DEFAULT_SAMPLING_CONFIG_PATH
+
+        z = (
+            atomic_numbers.detach().to(dtype=torch.long).reshape(-1)
+            if isinstance(atomic_numbers, torch.Tensor)
+            else torch.tensor(atomic_numbers, dtype=torch.long).reshape(-1)
         )
+        if z.numel() == 0:
+            raise ValueError("atomic_numbers must be nonempty")
+
+        dm = self._diffusion_module
+        was_training = dm.training
+        dm.eval()
+        try:
+            class _PLWrap:
+                def __init__(self, diffusion_module):
+                    self.diffusion_module = diffusion_module
+                    self.device = conditioning.device
+                    self.hparams = type("H", (), {"diffusion_module": diffusion_module})()
+
+            hydra.core.global_hydra.GlobalHydra.instance().clear()
+            with hydra.initialize_config_dir(
+                os.path.abspath(str(DEFAULT_SAMPLING_CONFIG_PATH)), version_base="1.1"
+            ):
+                sampling_cfg = hydra.compose(
+                    config_name="csp",
+                    overrides=[
+                        f"sampler_partial.N={diffusion_steps}",
+                        f"sampler_partial.guidance_scale={float(guidance_scale)}",
+                    ],
+                )
+            pc_sampler = hydra.utils.instantiate(sampling_cfg.sampler_partial)(
+                pl_module=_PLWrap(dm)
+            )
+            cond = conditioning.float()
+            if cond.shape[0] == 1 and num_samples > 1:
+                cond = cond.expand(num_samples, -1, -1).contiguous()
+            elif cond.shape[0] != num_samples:
+                raise ValueError(
+                    f"conditioning batch size {cond.shape[0]} must be 1 or match num_samples={num_samples}"
+                )
+            n_atoms = int(z.numel())
+            graphs = [
+                ChemGraph(
+                    atomic_numbers=z.cpu(),
+                    pos=torch.zeros(n_atoms, 3, dtype=torch.float32),
+                    cell=torch.eye(3, dtype=torch.float32).unsqueeze(0) * 5.0,
+                    num_atoms=torch.tensor([n_atoms], dtype=torch.long),
+                )
+                for _ in range(num_samples)
+            ]
+            batch = collate(graphs).to(conditioning.device)
+            batch["alm_embedding"] = cond
+            sampled, _ = pc_sampler.sample(batch)
+
+            cifs: list[str] = []
+            offset = 0
+            counts = sampled.num_atoms.cpu().tolist()
+            all_z = sampled.atomic_numbers.cpu().numpy()
+            all_pos = sampled.pos.cpu().numpy()
+            all_cells = sampled.cell.cpu().numpy()
+            for i, count in enumerate(counts):
+                atoms = Atoms(
+                    numbers=all_z[offset : offset + count],
+                    scaled_positions=all_pos[offset : offset + count],
+                    cell=all_cells[i],
+                    pbc=True,
+                )
+                offset += count
+                buf = io.BytesIO()
+                ase_write(buf, atoms, format="cif")
+                cifs.append(buf.getvalue().decode("utf-8"))
+            return cifs
+        finally:
+            dm.train(was_training)
