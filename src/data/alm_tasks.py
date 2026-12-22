@@ -129,11 +129,19 @@ def _validate_limits(max_crystal_atoms, max_merged_length):
         raise ValueError("max_merged_length must be a positive integer")
 
 
+def _is_special_token(tokenizer, token_id: int) -> bool:
+    if token_id in getattr(tokenizer, "all_special_ids", ()):
+        return True
+    added = getattr(tokenizer, "added_tokens_decoder", None)
+    return isinstance(added, dict) and token_id in added and bool(getattr(added[token_id], "special", False))
+
+
 def _validate_special_tokens(tokenizer, markers):
     for marker in markers:
         token_id = tokenizer.convert_tokens_to_ids(marker)
         if (
-            token_id not in tokenizer.all_special_ids
+            token_id is None
+            or not _is_special_token(tokenizer, token_id)
             or tokenizer.convert_ids_to_tokens(token_id) != marker
             or tokenizer.encode(marker, add_special_tokens=False) != [token_id]
         ):

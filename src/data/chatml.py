@@ -13,11 +13,23 @@ def encode_chatml(messages: Sequence[Mapping[str, str]], tokenizer) -> dict[str,
     headers and contents separately so a subword cannot cross their boundary.
     """
     markers = ("<|im_start|>", "<|im_end|>")
+    added = getattr(tokenizer, "added_tokens_decoder", None)
     for marker in markers:
         token_id = tokenizer.convert_tokens_to_ids(marker)
+        is_special = (
+            token_id is not None
+            and (
+                token_id in getattr(tokenizer, "all_special_ids", ())
+                or (
+                    isinstance(added, dict)
+                    and token_id in added
+                    and bool(getattr(added[token_id], "special", False))
+                )
+            )
+        )
         if (
             token_id is None
-            or token_id not in tokenizer.all_special_ids
+            or not is_special
             or tokenizer.convert_ids_to_tokens(token_id) != marker
             or tokenizer.encode(marker, add_special_tokens=False) != [token_id]
         ):

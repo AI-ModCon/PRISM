@@ -138,6 +138,38 @@ class DreamExpressionDataset(IterableDataset):
                 }
 
 
+class _InterleavedSciTSDataset(IterableDataset):
+    """Adapt prefix-style SciTS WebDataset samples to interleaved-QA text/text_labels."""
+
+    def __init__(self, inner, ts_tokens: tuple[int, int]) -> None:
+        super().__init__()
+        self.inner = inner
+        self.ts_tokens = (int(ts_tokens[0]), int(ts_tokens[1]))
+
+    def __iter__(self):
+        start_id, end_id = self.ts_tokens
+        prefix = torch.tensor([start_id, end_id], dtype=torch.long)
+        for sample in self.inner:
+            out = dict(sample)
+            text = out["text"]
+            if not isinstance(text, torch.Tensor):
+                text = torch.tensor(text, dtype=torch.long)
+            prompt_len = int(out.pop("_prompt_len", 0))
+            out.pop("_metadata", None)
+            if not (text == start_id).any():
+                labels = text.clone()
+                if prompt_len > 0:
+                    labels[:prompt_len] = -100
+                out["text"] = torch.cat([prefix, text], dim=0)
+                out["text_labels"] = torch.cat([torch.tensor([-100, -100], dtype=torch.long), labels], dim=0)
+            elif "text_labels" not in out:
+                labels = text.clone()
+                if prompt_len > 0:
+                    labels[:prompt_len] = -100
+                out["text_labels"] = labels
+            yield out
+
+
 def _pair_cached_shards(source_dir: Path, cache_dir: Path) -> list[tuple[Path, Path]]:
     pairs = []
     for src in sorted(source_dir.glob("shard-*.tar")):
@@ -315,21 +347,27 @@ def build_omnimodal_joint_loader(
             scits_root = data_cfg.get("scits_root")
             if not scits_root:
                 raise ValueError(f"data.scits_root is required when {source_key} is enabled")
-            from src.data.multi_webdataset import MultiWebDatasetWrapper
+            from src.data.multi_webdataset import ModalityAwareWebDatasetWrapper
 
             subdir = "text" if source_key == "scits_qa" else "numerical"
             shard_dir = Path(scits_root) / subdir
+            if (shard_dir / "shards").is_dir():
+                shard_dir = shard_dir / "shards"
             if not shard_dir.is_dir():
                 raise FileNotFoundError(f"SCITS shard directory not found: {shard_dir}")
-            ds = MultiWebDatasetWrapper(
+            ds = ModalityAwareWebDatasetWrapper(
                 tokenizer=tokenizer,
+                modalities=["time_series"],
                 local_shards_dir=str(shard_dir),
                 world_size=world_size,
                 rank=rank,
                 max_length=max_len,
                 model_config=model_config,
-                modality="time_series",
+                resampled=True,
             )
+            if getattr(model_config, "is_interleaved_qa", False):
+                ts_tokens = tuple(model_config.modality_start_end_token_indices["time_series"])
+                ds = _InterleavedSciTSDataset(ds, ts_tokens)
             source_loaders[source_key] = DataLoader(
                 ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
             )
