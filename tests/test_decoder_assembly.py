@@ -179,7 +179,10 @@ def test_omnimodal_1b_preset_contract():
     assert cfg["projector_overrides"]["crystal"]["norm_mode"] == "l2_token"
     assert cfg["projector_overrides"]["crystal"]["target_norm"] == 0.25
     assert cfg["projector_overrides"]["crystal"]["modality_embed_scale"] == 0.0055
-    assert cfg["ts_projector"] == "timeomni"
+    assert cfg["ts_projector"] == "intern_s2_397b"
+    assert cfg["d_ts"] == 4096
+    assert cfg["ts_variates"] == 10
+    assert cfg["ts_load_pretrained"] is True
     assert "<crystal_start>" in cfg["trainable_token_ids"]
     assert "[atoms_7]" in cfg["trainable_token_ids"]
     assert "<|im_end|>" in cfg["trainable_token_ids"]
