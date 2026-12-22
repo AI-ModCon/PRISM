@@ -1,0 +1,117 @@
+"""Unit tests for omnimodal data.mixture_preset wiring into train.py and ZoneATrainer."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+import torch
+import yaml
+from omegaconf import OmegaConf
+
+pytest.importorskip("transformers")
+from transformers import AutoTokenizer
+
+from src.config import ModelConfig, TrainingConfig
+from src.data.collate import MultimodalCollator
+from src.data.omnimodal_builder import (
+    DreamExpressionDataset,
+    Tulu3ParquetDataset,
+    build_omnimodal_joint_loader,
+)
+from tools._launch_common import lookup_experiment
+from tools.build_olmo_omnimodal_tokenizer import DESTINATION
+
+pytestmark = pytest.mark.unit
+
+
+def test_config_yaml_declares_all_data_overrides_from_omnimodal_catalog():
+    base_cfg = yaml.safe_load(Path("src/conf/config.yaml").read_text())
+    assert "data" in base_cfg
+    _, _, overrides = lookup_experiment(
+        Path("experiments/omnimodal_part1.yaml"), "PRISM-OMNIMODAL-1B-FROZEN"
+    )
+    data_keys = [k.split(".", 1)[1] for k in overrides if k.startswith("data.")]
+    assert data_keys
+    for key in data_keys:
+        assert key in base_cfg["data"], f"Missing data.{key} in src/conf/config.yaml"
+
+
+def test_tulu3_parquet_dataset_partitions_disjointly_and_filters_split(tmp_path):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    rows = [
+        {
+            "id": f"rec-{i}",
+            "messages": [
+                {"role": "user", "content": f"Question {i}?"},
+                {"role": "assistant", "content": f"Answer {i}."},
+            ],
+            "source": "fixture",
+        }
+        for i in range(40)
+    ]
+    pq.write_table(pa.Table.from_pylist(rows), data_dir / "train-00000-of-00001.parquet")
+
+    r0 = list(Tulu3ParquetDataset(tmp_path, tokenizer, max_length=256, rank=0, world_size=2, split="train", eval_fraction=0.1))
+    r1 = list(Tulu3ParquetDataset(tmp_path, tokenizer, max_length=256, rank=1, world_size=2, split="train", eval_fraction=0.1))
+    ev = list(Tulu3ParquetDataset(tmp_path, tokenizer, max_length=256, rank=0, world_size=1, split="eval", eval_fraction=0.1))
+    assert len(r0) + len(r1) + len(ev) == 40
+    assert len(r0) > 0 and len(r1) > 0
+    # Supervised tokens are assistant-only across every yielded record.
+    for item in r0[:2]:
+        supervised = tokenizer.decode(item["text_labels"][item["text_labels"] != -100])
+        assert supervised.startswith("Answer ") and supervised.endswith(tokenizer.eos_token)
+
+
+def test_build_omnimodal_joint_loader_instantiates_only_enabled_source(tmp_path, monkeypatch):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    # Create a tiny DREAM fixture; leave all other dataset roots unset (None)
+    # to prove single_dream_expr never touches unrelated sources.
+    (tmp_path / "train.txt").write_text("ACGTACGT\t10.5\nTGCATGCA\t12.0\n", encoding="utf-8")
+
+    class _StubDNATok:
+        def __call__(self, seq, return_tensors="pt", padding="max_length", truncation=True, max_length=8):
+            return {
+                "input_ids": torch.ones(1, max_length, dtype=torch.long),
+                "attention_mask": torch.ones(1, max_length, dtype=torch.long),
+            }
+
+    import transformers
+
+    monkeypatch.setattr(
+        transformers.AutoTokenizer, "from_pretrained", classmethod(lambda cls, *a, **kw: _StubDNATok())
+    )
+
+    cfg = OmegaConf.create({
+        "data": {
+            "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+            "mixture_preset": "single_dream_expr",
+            "sample_every": "microbatch",
+            "dream_root": str(tmp_path),
+            "alm_root": None,
+            "alm_orb_cache": None,
+            "scits_root": None,
+            "kegg_root": None,
+            "tulu3_root": None,
+            "orb_checkpoint_sha256": "a" * 64,
+        }
+    })
+    model_cfg = ModelConfig(
+        modalities=["text", "dna"],
+        modality_start_end_token_indices={"dna_reference": (50, 51)},
+        max_dna_length=8,
+    )
+    train_cfg = TrainingConfig(batch_size=2, gradient_accumulation_steps=2, seed=7)
+    loader = build_omnimodal_joint_loader(
+        cfg, model_cfg, train_cfg, tokenizer, MultimodalCollator(tokenizer), rank=0, world_size=1
+    )
+    batch = next(iter(loader))
+    assert batch["_task_id"] == "dream_expr"
+    assert batch["_source_id"] == "dream_expr"
+    assert batch["dna"]["dna_reference"][0].shape == (2, 8)
+    assert batch["dna_expression_target"].shape == (2, 1)

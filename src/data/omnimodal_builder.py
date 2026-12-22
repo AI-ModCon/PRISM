@@ -1,0 +1,365 @@
+"""Build per-source dataloaders and HomogeneousJointLoader for omnimodal presets."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import torch
+import yaml
+from torch.utils.data import DataLoader, IterableDataset, get_worker_info
+
+from .alm_dataset import ALMEditDataset, CachedALMLLM4MatDataset
+from .alm_splits import EditSplitFilter, structure_fingerprint
+from .hierarchical_mixture import resolve_hierarchical_preset
+from .joint_omnimodal import HomogeneousJointLoader
+from .tulu3 import assign_tulu3_split, encode_tulu3_sft
+
+DEFAULT_ORB_SHA256 = "5b8dcf334f0bd47a9a84b62f07cee1f819e2293cb665fe423213b23b5f9c3c49"
+_EDIT_INPUT_BUCKETS = frozenset({"atomtxt", "polymorph", "doping"})
+
+
+def _worker_partition(rank: int, world_size: int) -> tuple[int, int]:
+    worker = get_worker_info()
+    workers = worker.num_workers if worker else 1
+    worker_id = worker.id if worker else 0
+    return rank * workers + worker_id, world_size * workers
+
+
+class Tulu3ParquetDataset(IterableDataset):
+    """Rank/worker-partitioned Tulu 3 parquet dataset with assistant-only SFT labels."""
+
+    def __init__(
+        self,
+        root: str | Path,
+        tokenizer,
+        *,
+        max_length: int,
+        rank: int,
+        world_size: int,
+        split: str = "train",
+        eval_fraction: float = 0.01,
+    ) -> None:
+        super().__init__()
+        self.root = Path(root)
+        self.parquets = sorted((self.root / "data").glob("*.parquet"))
+        if not self.parquets:
+            self.parquets = sorted(self.root.glob("*.parquet"))
+        if not self.parquets:
+            raise FileNotFoundError(f"No Tulu 3 parquet shards found under {self.root}")
+        self.tokenizer = tokenizer
+        self.max_length = max_length
+        self.rank = rank
+        self.world_size = world_size
+        self.split = split
+        self.eval_fraction = eval_fraction
+
+    def __iter__(self):
+        import pyarrow.parquet as pq
+
+        part, total_parts = _worker_partition(self.rank, self.world_size)
+        row_idx = 0
+        for path in self.parquets:
+            pf = pq.ParquetFile(path)
+            for rg in range(pf.num_row_groups):
+                rows = pf.read_row_group(rg).to_pylist()
+                for row in rows:
+                    if row_idx % total_parts != part:
+                        row_idx += 1
+                        continue
+                    row_idx += 1
+                    if assign_tulu3_split(row, eval_fraction=self.eval_fraction) != self.split:
+                        continue
+                    try:
+                        yield encode_tulu3_sft(row, self.tokenizer, max_length=self.max_length)
+                    except ValueError:
+                        continue
+
+
+class DreamExpressionDataset(IterableDataset):
+    """Rank/worker-partitioned DREAM yeast promoter expression regression dataset."""
+
+    def __init__(
+        self,
+        root: str | Path,
+        tokenizer,
+        dna_tokenizer,
+        *,
+        dna_ref_tokens: tuple[int, int],
+        max_dna_length: int,
+        rank: int,
+        world_size: int,
+        split: str = "train",
+    ) -> None:
+        super().__init__()
+        self.root = Path(root)
+        fname = {"train": "train.txt", "val": "val.txt", "test": "filtered_test_data_with_MAUDE_expression.txt"}[split]
+        self.path = self.root / fname
+        if not self.path.is_file():
+            raise FileNotFoundError(f"DREAM split file not found: {self.path}")
+        self.tokenizer = tokenizer
+        self.dna_tokenizer = dna_tokenizer
+        self.dna_ref_tokens = dna_ref_tokens
+        self.max_dna_length = max_dna_length
+        self.rank = rank
+        self.world_size = world_size
+        prefix = tokenizer.encode("Predict yeast promoter expression: ", add_special_tokens=False)
+        self._prompt_ids = torch.tensor(prefix + [dna_ref_tokens[0], dna_ref_tokens[1]], dtype=torch.long)
+
+    def __iter__(self):
+        part, total_parts = _worker_partition(self.rank, self.world_size)
+        with self.path.open("r", encoding="utf-8") as f:
+            for idx, line in enumerate(f):
+                if idx % total_parts != part:
+                    continue
+                line = line.strip()
+                if not line:
+                    continue
+                parts = line.split("\t")
+                if len(parts) < 2:
+                    continue
+                seq, value = parts[0], float(parts[1])
+                enc = self.dna_tokenizer(
+                    seq,
+                    return_tensors="pt",
+                    padding="max_length",
+                    truncation=True,
+                    max_length=self.max_dna_length,
+                )
+                yield {
+                    "text": self._prompt_ids.clone(),
+                    "dna": {
+                        "dna_reference": (
+                            enc["input_ids"].squeeze(0),
+                            enc["attention_mask"].squeeze(0),
+                        )
+                    },
+                    "dna_expression_target": torch.tensor([value], dtype=torch.float32),
+                }
+
+
+def _pair_cached_shards(source_dir: Path, cache_dir: Path) -> list[tuple[Path, Path]]:
+    pairs = []
+    for src in sorted(source_dir.glob("shard-*.tar")):
+        cache = cache_dir / src.stem
+        if (cache / "manifest.json").is_file():
+            pairs.append((src, cache))
+    if not pairs:
+        raise FileNotFoundError(
+            f"No completed source/cache pairs found for {source_dir} and {cache_dir}"
+        )
+    return pairs
+
+
+def _load_edit_eval_filter(eval_dir: Path) -> EditSplitFilter | None:
+    if not eval_dir.is_dir():
+        return None
+    import json
+    import tarfile
+
+    row_ids: set[str] = set()
+    fps: set[bytes] = set()
+    for shard in sorted(eval_dir.glob("shard-*.tar")):
+        with tarfile.open(shard, "r") as archive:
+            for member in archive:
+                if not member.isfile() or not member.name.endswith(".json"):
+                    continue
+                rec = json.load(archive.extractfile(member))["record"]
+                rid = rec.get("row_id")
+                if rid:
+                    row_ids.add(str(rid))
+                fp = structure_fingerprint(rec.get("atoms_struct"))
+                if fp is not None:
+                    fps.add(fp)
+    return EditSplitFilter(eval_row_ids=row_ids, eval_target_fingerprints=fps)
+
+
+def _collate_dream_batch(samples: list[dict[str, Any]]) -> dict[str, Any]:
+    texts = torch.stack([s["text"] for s in samples])
+    dna_ids = torch.stack([s["dna"]["dna_reference"][0] for s in samples])
+    dna_mask = torch.stack([s["dna"]["dna_reference"][1] for s in samples])
+    targets = torch.stack([s["dna_expression_target"] for s in samples])
+    return {
+        "text": texts,
+        "dna": {"dna_reference": (dna_ids, dna_mask)},
+        "dna_expression_target": targets,
+    }
+
+
+def build_omnimodal_joint_loader(
+    cfg: Any,
+    model_config: Any,
+    train_config: Any,
+    tokenizer,
+    collator,
+    *,
+    rank: int,
+    world_size: int,
+    num_workers: int = 0,
+) -> HomogeneousJointLoader:
+    """Resolve ``cfg.data.mixture_preset`` and build a ``HomogeneousJointLoader``.
+
+    Only sources with positive weight in the resolved preset are instantiated.
+    """
+    data_cfg = cfg.data
+    mixture_path = Path(data_cfg.mixture_config or "src/conf/data/omnimodal_part1.yaml")
+    preset = str(data_cfg.mixture_preset)
+    mixture_dict = yaml.safe_load(mixture_path.read_text(encoding="utf-8"))
+    weights = resolve_hierarchical_preset(mixture_dict, preset, expand_buckets=True)
+
+    orb_sha = str(data_cfg.get("orb_checkpoint_sha256") or DEFAULT_ORB_SHA256)
+    max_atoms = int(getattr(model_config, "max_crystal_atoms", 1792))
+    max_len = int(getattr(model_config, "max_merged_seq_length", 2048) or 2048)
+    batch_size = int(train_config.batch_size)
+    seed = int(getattr(train_config, "seed", 42))
+    grad_accum = int(getattr(train_config, "gradient_accumulation_steps", 1))
+    sample_every = str(data_cfg.get("sample_every") or "microbatch")
+
+    source_loaders: dict[str, Any] = {}
+    dna_tokenizer = None
+
+    for source_key in weights:
+        if source_key == "text_lm":
+            root = data_cfg.get("tulu3_root")
+            if not root:
+                raise ValueError("data.tulu3_root is required when text_lm is enabled")
+            ds = Tulu3ParquetDataset(
+                root, tokenizer, max_length=max_len, rank=rank, world_size=world_size
+            )
+            source_loaders[source_key] = DataLoader(
+                ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
+            )
+        elif source_key == "alm_core":
+            alm_root = data_cfg.get("alm_root")
+            cache_root = data_cfg.get("alm_orb_cache")
+            if not alm_root or not cache_root:
+                raise ValueError("data.alm_root and data.alm_orb_cache are required for alm_core")
+            pairs = _pair_cached_shards(
+                Path(alm_root) / "understanding/describe/train",
+                Path(cache_root) / "understanding/describe/train",
+            )
+            ds = CachedALMLLM4MatDataset(
+                pairs,
+                tokenizer,
+                task="describe",
+                checkpoint_sha256=orb_sha,
+                max_crystal_atoms=max_atoms,
+                max_merged_length=max_len,
+                rank=rank,
+                world_size=world_size,
+            )
+            source_loaders[source_key] = DataLoader(
+                ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
+            )
+        elif source_key.startswith("alm_edit/"):
+            bucket = source_key.split("/", 1)[1]
+            alm_root = data_cfg.get("alm_root")
+            cache_root = data_cfg.get("alm_orb_cache")
+            if not alm_root:
+                raise ValueError("data.alm_root is required for alm_edit")
+            src_dir = Path(alm_root) / "generation" / bucket / "train"
+            if bucket in _EDIT_INPUT_BUCKETS:
+                if not cache_root:
+                    raise ValueError(f"data.alm_orb_cache is required for alm_edit/{bucket}")
+                pairs = _pair_cached_shards(
+                    src_dir, Path(cache_root) / "generation" / bucket / "train"
+                )
+            else:
+                shards = sorted(src_dir.glob("shard-*.tar"))
+                if not shards:
+                    raise FileNotFoundError(f"No ALM Edit shards found under {src_dir}")
+                pairs = [(s, None) for s in shards]
+            eval_filter = _load_edit_eval_filter(Path(alm_root) / "generation" / bucket / "eval")
+            ds = ALMEditDataset(
+                pairs,
+                tokenizer,
+                checkpoint_sha256=orb_sha,
+                max_crystal_atoms=max_atoms,
+                max_merged_length=max_len,
+                rank=rank,
+                world_size=world_size,
+                skip_invalid_targets=True,
+                split_filter=eval_filter,
+            )
+            source_loaders[source_key] = DataLoader(
+                ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
+            )
+        elif source_key == "dream_expr":
+            dream_root = data_cfg.get("dream_root")
+            if not dream_root:
+                raise ValueError("data.dream_root is required when dream_expr is enabled")
+            if dna_tokenizer is None:
+                from transformers import AutoTokenizer
+
+                dna_model = getattr(
+                    model_config,
+                    "dna_model_name",
+                    "InstaDeepAI/nucleotide-transformer-2.5b-multi-species",
+                )
+                dna_tokenizer = AutoTokenizer.from_pretrained(dna_model, local_files_only=True)
+            ref_tokens = tuple(model_config.modality_start_end_token_indices["dna_reference"])
+            ds = DreamExpressionDataset(
+                dream_root,
+                tokenizer,
+                dna_tokenizer,
+                dna_ref_tokens=ref_tokens,
+                max_dna_length=int(getattr(model_config, "max_dna_length", None) or 64),
+                rank=rank,
+                world_size=world_size,
+            )
+            source_loaders[source_key] = DataLoader(
+                ds, batch_size=batch_size, collate_fn=_collate_dream_batch, num_workers=num_workers
+            )
+        elif source_key in ("scits_qa", "scits_forecast"):
+            scits_root = data_cfg.get("scits_root")
+            if not scits_root:
+                raise ValueError(f"data.scits_root is required when {source_key} is enabled")
+            from src.data.multi_webdataset import MultiWebDatasetWrapper
+
+            subdir = "text" if source_key == "scits_qa" else "numerical"
+            shard_dir = Path(scits_root) / subdir
+            if not shard_dir.is_dir():
+                raise FileNotFoundError(f"SCITS shard directory not found: {shard_dir}")
+            ds = MultiWebDatasetWrapper(
+                tokenizer=tokenizer,
+                local_shards_dir=str(shard_dir),
+                world_size=world_size,
+                rank=rank,
+                max_length=max_len,
+                model_config=model_config,
+                modality="time_series",
+            )
+            source_loaders[source_key] = DataLoader(
+                ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
+            )
+        elif source_key == "kegg_qa":
+            kegg_root = data_cfg.get("kegg_root")
+            if not kegg_root or not Path(kegg_root).exists():
+                raise FileNotFoundError(f"KEGG dataset root not found: {kegg_root}")
+            from src.data.multimodal import StreamingMultimodalDataset
+
+            ds = StreamingMultimodalDataset(
+                tokenizer=tokenizer,
+                batch_size=batch_size,
+                max_length=max_len,
+                modalities=["dna"],
+                model_config=model_config,
+                world_size=world_size,
+                rank=rank,
+                is_sft=True,
+                task="bioreason_sft",
+                model_name="dna-llm",
+            )
+            source_loaders[source_key] = DataLoader(
+                ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
+            )
+        else:
+            raise ValueError(f"Unsupported omnimodal source {source_key!r}")
+
+    return HomogeneousJointLoader(
+        source_loaders,
+        weights,
+        seed=seed,
+        grad_accum_steps=grad_accum,
+        sample_every=sample_every,
+    )

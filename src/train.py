@@ -952,7 +952,38 @@ def main(cfg: DictConfig):
         os.environ.get("USE_BUCKETED_COLLATOR", "1") == "1" and not is_vla_task
     )
 
-    if is_vla_task:
+    omnimodal_preset = (
+        cfg.data.get("mixture_preset", None)
+        if cfg.get("data", None) is not None
+        else None
+    )
+    train_loader: Any = None
+    dataset: Any = None
+
+    if omnimodal_preset:
+        from src.data.omnimodal_builder import build_omnimodal_joint_loader
+
+        _rprint(
+            f"[Rank {rank}] Initializing Omnimodal HomogeneousJointLoader (preset={omnimodal_preset})...",
+            flush=True,
+        )
+        train_config.use_omnimodal_freeze_policy = True
+        collator = MultimodalCollator(
+            tokenizer,
+            max_seq_length=None,
+            passthrough_time_series=model_config.ts_projector in DYNAMIC_LENGTH_TS_PROJECTORS,
+        )
+        train_loader = build_omnimodal_joint_loader(
+            cfg,
+            model_config,
+            train_config,
+            tokenizer,
+            collator,
+            rank=rank,
+            world_size=world_size,
+            num_workers=0,
+        )
+    elif is_vla_task:
         # Select map-style (legacy CalvinVLADataset) vs webdataset
         # (ModalityAwareWebDatasetWrapper over shards from
         # applications/vla/shard_calvin_vla.py). VLA is Accelerate-only either way —
@@ -1396,25 +1427,27 @@ def main(cfg: DictConfig):
                 f"using default n_workers={n_workers}",
                 flush=True,
             )
-    _rprint(
-        f"[Rank {rank}] Creating DataLoader: num_workers={n_workers}, pin_memory={use_pin_memory}",
-        flush=True,
-    )
-    train_loader = DataLoader(
-        dataset,
-        batch_size=train_config.batch_size,
-        collate_fn=collator,
-        num_workers=n_workers,
-        persistent_workers=True if n_workers > 0 else False,
-        prefetch_factor=2 if n_workers > 0 else None,
-        pin_memory=use_pin_memory,
-    )
-    _rprint(f"[Rank {rank}] DataLoader created successfully", flush=True)
+    if train_loader is None:
+        _rprint(
+            f"[Rank {rank}] Creating DataLoader: num_workers={n_workers}, pin_memory={use_pin_memory}",
+            flush=True,
+        )
+        train_loader = DataLoader(
+            dataset,
+            batch_size=train_config.batch_size,
+            collate_fn=collator,
+            num_workers=n_workers,
+            persistent_workers=True if n_workers > 0 else False,
+            prefetch_factor=2 if n_workers > 0 else None,
+            pin_memory=use_pin_memory,
+        )
+        _rprint(f"[Rank {rank}] DataLoader created successfully", flush=True)
 
     # Critical: Attach tokenizer to model for Evaluators/Trainer usage
     setattr(model, "tokenizer", tokenizer)  # noqa: B010 — nn.Module attr typed as Tensor|Module
 
-    analyze_dataset(dataset, train_config)
+    if dataset is not None:
+        analyze_dataset(dataset, train_config)
 
 
     # --- Resume from checkpoint (model weights only, for stage transitions) ---

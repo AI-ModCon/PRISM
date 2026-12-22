@@ -2,6 +2,7 @@ import os
 
 import torch
 import torch.optim as optim
+from torch.utils.data import DataLoader
 from accelerate import (
     Accelerator,
     DataLoaderConfiguration,
@@ -245,10 +246,47 @@ class ZoneATrainer:
         params_llm = []
         params_lora = []
         params_new_tokens = []
+        params_decoders = []
 
-        # A. Backbone (LLM)
+        use_omnimodal_policy = bool(getattr(config, "use_omnimodal_freeze_policy", False))
         lora_enabled = getattr(config, "lora_enabled", False)
-        if self.model.backbone:
+
+        if use_omnimodal_policy:
+            from src.training.freeze_policy import (
+                resolve_omnimodal_freeze_policy,
+                summarize_freeze_policy,
+            )
+
+            self.model.encoders.to(dtype=target_dtype)
+            if "dna" in self.model.encoders and hasattr(self.model.encoders["dna"], "model"):
+                self.model.encoders["dna"].model.float()
+            self.model.projectors.to(dtype=target_dtype)
+            crystal_dec = self.model.decoders.get("crystal") if hasattr(self.model, "decoders") else None
+            if crystal_dec is not None and hasattr(crystal_dec, "backend") and hasattr(crystal_dec.backend, "ensure_loaded"):
+                crystal_dec.backend.ensure_loaded()
+            frozen_projectors = getattr(config, "frozen_projectors", None) or []
+            groups = resolve_omnimodal_freeze_policy(
+                self.model,
+                regime="lora" if lora_enabled else "maximal_frozen",
+                frozen_projectors=frozen_projectors,
+                apply_lora=lora_enabled,
+                lora_kwargs={
+                    "rank": config.lora_r,
+                    "alpha": config.lora_alpha,
+                    "dropout": config.lora_dropout,
+                    "target_modules": config.lora_target_modules,
+                },
+            )
+            summary = summarize_freeze_policy(self.model, groups)
+            self.accelerator.print(f"[Omnimodal Freeze Policy] {summary}")
+            params_connector = groups["projectors"]
+            params_decoders = groups["decoders"]
+            params_lora = groups["lora"]
+            params_new_tokens = groups["new_token_embeddings"]
+            self._projectors_intentionally_frozen = bool(frozen_projectors) and not params_connector
+
+        # A. Backbone (LLM) — legacy path when use_omnimodal_policy is False.
+        if not use_omnimodal_policy and self.model.backbone:
             # Freeze check (Config overrides ModelConfig default if present)
             freeze_llm = getattr(config, "freeze_llm", True)
             # Note: ModelConfig has freeze_backbone, we should respect the toggle
@@ -303,77 +341,65 @@ class ZoneATrainer:
                     f"{len(self.model._trainable_token_id_list)} new token(s)."
                 )
 
-        # B. Encoders (ViT / Others)
-        # Cast to target dtype first
-        self.model.encoders.to(dtype=target_dtype)
+        # B. Encoders (ViT / Others) — legacy path.
+        if not use_omnimodal_policy:
+            # Cast to target dtype first
+            self.model.encoders.to(dtype=target_dtype)
 
-        # DNA/NT encoders produce NaN in bf16/fp16 due to attention overflow;
-        # keep the NT backbone itself in float32 regardless of the blanket
-        # dtype cast above (matches DNAEncoder._apply()'s own float32 pin in
-        # src/encoders/dna.py — belt-and-suspenders). No-op for non-DNA models.
-        if "dna" in self.model.encoders and hasattr(self.model.encoders["dna"], "model"):
-            self.model.encoders["dna"].model.float()
-            self.accelerator.print("DNA encoder backbone kept in float32 (NT bfloat16 instability guard)")
+            # DNA/NT encoders produce NaN in bf16/fp16 due to attention overflow;
+            # keep the NT backbone itself in float32 regardless of the blanket
+            # dtype cast above (matches DNAEncoder._apply()'s own float32 pin in
+            # src/encoders/dna.py — belt-and-suspenders). No-op for non-DNA models.
+            if "dna" in self.model.encoders and hasattr(self.model.encoders["dna"], "model"):
+                self.model.encoders["dna"].model.float()
+                self.accelerator.print("DNA encoder backbone kept in float32 (NT bfloat16 instability guard)")
 
-        # These are already frozen in model.py
-        freeze_vit = getattr(config, "freeze_vit", True)
-        if freeze_vit:
-            self.accelerator.print("Freezing Encoders...")
-            for param in self.model.encoders.parameters():
-                param.requires_grad = False
-        else:
-            self.accelerator.print("Unfreezing Encoders...")
-            for param in self.model.encoders.parameters():
-                param.requires_grad = True
-            params_vit.extend([p for p in self.model.encoders.parameters() if p.requires_grad])
-
-
-
-        # PATRICK: Is commenting this out breaking? 
-        #self.accelerator.print("Training Projectors Only (Freezing Non-Projector Params)...")
-        # Letting the freeze logic handle parameters allows experimentation with unfreezing encoders/backbones.
-        
-        # Zone A is projector warmup: freeze everything except projectors.
-        #for name, param in self.model.named_parameters():
-        #    param.requires_grad = name.startswith("projectors.")
-
-        # Cast projectors to target_dtype
-        self.model.projectors.to(dtype=target_dtype)
-
-        active_mods = getattr(self.train_loader.dataset, "active_modalities", None)
-        # BioReason Stage 2 SFT loads a pretrained projector from Stage 1 and
-        # keeps it frozen while only LoRA trains — freeze_connector overrides
-        # active_mods-based training for every projector, not just inactive ones.
-        freeze_connector = getattr(config, "freeze_connector", False)
-        frozen_projectors = getattr(config, "frozen_projectors", None) or []
-        if not isinstance(frozen_projectors, list) or not all(
-            isinstance(name, str) for name in frozen_projectors
-        ):
-            raise TypeError("frozen_projectors must be a list of projector names")
-        unknown = set(frozen_projectors) - set(self.model.projectors)
-        if unknown:
-            raise ValueError(f"Unknown frozen projectors: {sorted(unknown)}")
-        frozen_names = set(frozen_projectors)
-
-        for name, submodule in self.model.projectors.items():
-            if freeze_connector or name in frozen_names or (active_mods and name not in active_mods):
-                for param in submodule.parameters():
+            # These are already frozen in model.py
+            freeze_vit = getattr(config, "freeze_vit", True)
+            if freeze_vit:
+                self.accelerator.print("Freezing Encoders...")
+                for param in self.model.encoders.parameters():
                     param.requires_grad = False
-                continue
+            else:
+                self.accelerator.print("Unfreezing Encoders...")
+                for param in self.model.encoders.parameters():
+                    param.requires_grad = True
+                params_vit.extend([p for p in self.model.encoders.parameters() if p.requires_grad])
 
-            for param in submodule.parameters():
-                param.requires_grad = True
-                params_connector.append(param)
+            # Cast projectors to target_dtype
+            self.model.projectors.to(dtype=target_dtype)
 
-        self._projectors_intentionally_frozen = bool(frozen_names) and not params_connector
+            active_mods = getattr(getattr(self.train_loader, "dataset", None), "active_modalities", None)
+            freeze_connector = getattr(config, "freeze_connector", False)
+            frozen_projectors = getattr(config, "frozen_projectors", None) or []
+            if not isinstance(frozen_projectors, list) or not all(
+                isinstance(name, str) for name in frozen_projectors
+            ):
+                raise TypeError("frozen_projectors must be a list of projector names")
+            unknown = set(frozen_projectors) - set(self.model.projectors)
+            if unknown:
+                raise ValueError(f"Unknown frozen projectors: {sorted(unknown)}")
+            frozen_names = set(frozen_projectors)
 
-        if lora_enabled:
-            params_lora = [
-                p for n, p in self.model.named_parameters() if "lora_" in n and p.requires_grad
-            ]
-            self.accelerator.print(
-                f"LoRA trainable params: {sum(p.numel() for p in params_lora):,}"
-            )
+            for name, submodule in self.model.projectors.items():
+                if freeze_connector or name in frozen_names or (active_mods and name not in active_mods):
+                    for param in submodule.parameters():
+                        param.requires_grad = False
+                    continue
+
+                for param in submodule.parameters():
+                    param.requires_grad = True
+                    params_connector.append(param)
+
+            self._projectors_intentionally_frozen = bool(frozen_names) and not params_connector
+
+            if lora_enabled:
+                params_lora = [
+                    p for n, p in self.model.named_parameters() if "lora_" in n and p.requires_grad
+                ]
+                self.accelerator.print(
+                    f"LoRA trainable params: {sum(p.numel() for p in params_lora):,}"
+                )
 
         # --- Optimizer Construction with Groups ---
         # LRs
@@ -401,7 +427,11 @@ class ZoneATrainer:
         if params_lora:
             param_groups.append({"params": params_lora, "lr": lr_lora, "name": "lora"})
 
-        # Group 4: Row-masked new-token embeddings (zero weight decay so
+        # Group 4: Unpretrained decoder heads & bridge adapters.
+        if params_decoders:
+            param_groups.append({"params": params_decoders, "lr": lr_conn, "name": "decoders"})
+
+        # Group 5: Row-masked new-token embeddings (zero weight decay so
         # masked base-vocabulary rows remain bit-identical across AdamW steps).
         if params_new_tokens:
             param_groups.append({
@@ -495,9 +525,16 @@ class ZoneATrainer:
         # batch_size. This makes data loading ~12x slower on a 12-tile node.
         # DeepSpeed needs train_micro_batch_size_per_gpu set explicitly when no
         # dataloader is passed to prepare().
+        self._manual_batch_device = use_deepspeed or not isinstance(self.train_loader, DataLoader)
         if use_deepspeed:
             ds_plugin = self.accelerator.state.deepspeed_plugin
             ds_plugin.deepspeed_config["train_micro_batch_size_per_gpu"] = config.batch_size
+            self.model, self.optimizer = self.accelerator.prepare(
+                self.model, self.optimizer
+            )
+        elif not isinstance(self.train_loader, DataLoader):
+            # HomogeneousJointLoader is already rank-partitioned and seed-synchronized;
+            # passing it to accelerator.prepare() would attempt DataLoader re-sharding.
             self.model, self.optimizer = self.accelerator.prepare(
                 self.model, self.optimizer
             )
@@ -972,8 +1009,11 @@ class ZoneATrainer:
             # Non-DeepSpeed path: Accelerator's IterableDatasetShard auto-moves tensors.
             # send_to_device recurses into nested dicts/lists/tuples so non-image
             # modalities (graph adjacency lists, time-series covariates) reach xpu:0.
-            if self._use_deepspeed:
+            if self._manual_batch_device:
+                crystal_target = batch.pop("crystal_target", None)
                 batch = send_to_device(batch, self._device)
+                if crystal_target is not None:
+                    batch["crystal_target"] = crystal_target
 
             if "text" not in batch:
                 self.accelerator.print("Error: 'text' missing in batch for Zone A training.")
@@ -1023,7 +1063,29 @@ class ZoneATrainer:
                 # --- Forward Timing ---
                 t1 = time.perf_counter()
                 with self.accelerator.autocast():
-                    logits, loss = self.model(batch, labels=batch["text"])
+                    task_id = batch.get("_task_id")
+                    if task_id == "alm_edit":
+                        batch.pop("text_labels", None)
+                        crystal_targets = batch.pop("crystal_target")
+                        res = self.model(
+                            batch,
+                            targets={"crystal": crystal_targets},
+                            requested_outputs=["crystal"],
+                        )
+                        logits, loss = None, res.losses["crystal"]
+                    elif task_id == "dream_expr":
+                        batch.pop("text_labels", None)
+                        expr_targets = batch.pop("dna_expression_target")
+                        res = self.model(
+                            batch,
+                            targets={"dna_expression": expr_targets},
+                            requested_outputs=["dna_expression"],
+                        )
+                        logits, loss = None, res.losses["dna_expression"]
+                    elif "text_labels" in batch:
+                        logits, loss = self.model(batch)
+                    else:
+                        logits, loss = self.model(batch, labels=batch["text"])
                 # Sync for accurate timing on XPU (skipped under PRISM_PRODUCTION_MODE)
                 if not _production_mode and hasattr(torch, "xpu") and torch.xpu.is_available():
                     torch.xpu.synchronize()

@@ -28,3 +28,17 @@ system:
   seed: 42
   num_workers: 4
   pinned_memory: true
+
+# Optional omnimodal hierarchical mixture configuration (enabled when
+# data.mixture_preset is set; null defaults preserve all legacy paths).
+data:
+  mixture_config: null
+  mixture_preset: null
+  sample_every: "microbatch"
+  alm_root: null
+  alm_orb_cache: null
+  scits_root: null
+  kegg_root: null
+  dream_root: null
+  tulu3_root: null
+  orb_checkpoint_sha256: "5b8dcf334f0bd47a9a84b62f07cee1f819e2293cb665fe423213b23b5f9c3c49"
