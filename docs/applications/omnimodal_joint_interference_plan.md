@@ -227,18 +227,18 @@ Items that only matter for later P3 comparisons (adaptive-loss, merging,
   overlapping-atom input excluded), and one record per bucket type passed the
   OLMo-to-CSP backward smoke on XPU. The bucket sampler and a production
   Edit decoder backend remain.
-- [ ] Add [Tulu 3 SFT](https://huggingface.co/datasets/allenai/tulu-3-sft-mixture)
+- [x] Add [Tulu 3 SFT](https://huggingface.co/datasets/allenai/tulu-3-sft-mixture)
   as `text_lm` in the high-level modality mixture (5–10% initial share):
-  assistant-only SFT formatter and deterministic hash split helper are in place
-  (`src/data/tulu3.py`, using Tulu/OLMo native turn headers and EOS rather than
-  ChatML, compatible with `MultimodalCollator` and `task_id="text_lm"`).
-  Staging/fingerprinting the Tulu 3 shards on `/flare` and wiring into the
-  joint dataloader remain.
+  staged and fingerprinted under `/flare/ModCon/pemami/data/tulu-3-sft-mixture`
+  (6 parquet shards, 939,343 rows; deterministic 1% eval split = 929,870 train
+  / 9,473 eval in `manifest.json`), with assistant-only SFT formatter
+  (`src/data/tulu3.py`, Tulu/OLMo native turn headers + EOS, validated on 100
+  real staged records: 96 encoded under 2048 tokens, 4 overlength).
 - [ ] Verify source-specific masks, sampling, split hygiene, checkpoint
   provenance, and real one-node forward/backward before claiming joint-training
   readiness.
 
-Status updated through commit `21cd762` on `omnimodal-forgetting-plan`
+Status updated through commit `3367f00` on `omnimodal-forgetting-plan`
 (branched from `main` at `2fe0ca5`) and `origin/bioreason-multimodal-7b`. ALM upstream:
 [`learningmatter-mit/alm`](https://github.com/learningmatter-mit/alm).
 
@@ -282,19 +282,22 @@ Status updated through commit `21cd762` on `omnimodal-forgetting-plan`
   than renormalizing), computes the extended tokenizer SHA-256 fingerprint,
   and checks staged assets (validated live against the staged OLMo-1B snapshot
   and CSP checkpoint).
-- [ ] **S5. Exposure + compute accounting**. Add per-source counters for optimizer
-  steps, samples, supervised text tokens, modality tokens, numeric target
-  elements, and crystals generated. Append them to `perf.jsonl` and a run
-  manifest. Also record device-hours (`nodes × tiles × wall`) and FLOPs, including
-  MatterGen denoiser passes. Report cached-OrbV3 cost separately as offline.
+- [x] **S5. Exposure + compute accounting** (`src/utils/exposure.py`):
+  `ExposureTracker` records per-source optimizer steps, samples, supervised
+  text tokens, modality tokens, numeric target elements, crystals generated,
+  and MatterGen denoiser passes, alongside online device-hours, LLM +
+  MatterGen FLOPs, and separate offline OrbV3 cache cost, appending to
+  `perf.jsonl` and updating the run manifest.
 - [x] **S6. Run manifest**: `--write-manifest` records git SHA, catalog/variant
   ID, preset + resolved/expanded hierarchical weights, resolved Hydra overrides,
   tokenizer SHA-256 fingerprint, and preflight status.
 - [x] **S7. Tests**: launcher dry-run snapshots, preflight pass/fail, run
   manifest, and hierarchical preset weight/frequency validation
   (`tests/test_omnimodal_launcher.py`, `tests/test_omnimodal_part1_config.py`).
-- [ ] **S8. Aurora job template** for a 1-node 1B joint smoke, then the full run, with
-  current queue/project inputs (no expired SCITS reservation defaults).
+- [x] **S8. Aurora job template** (`applications/omnimodal/submit_omnimodal_aurora.sh`)
+  for a 1-node 1B joint smoke and full run (6 XPU devices per node, no expired
+  reservation defaults, offline preflight + run manifest, `DRY_RUN=1` verified
+  on the login node).
 
 **Deferred past M1:** single-task / 2-task / pairwise-fraction grids, adaptive-loss
 runner (same fixed source schedule), LoRA merge runner (task arithmetic, TIES,
@@ -356,7 +359,8 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
     `modalities: [text, dna, time_series, crystal]`.
     `output_decoders: [text, time_series, dna_expression]` (`crystal` to be
     added once E5 `CrystalDecoder` lands).
-    TS encoder settings copied from `prism_olmo1b_timeomni_ts.yaml`.
+    TS encoder settings copied from `prism_olmo1b_intern_s2_397b_ts_forecast.yaml`
+    (`intern_s2_397b`, `d_ts: 4096`, `ts_variates: 10`, `max_ts_length: 512`).
   - [x] B2. Fix the DNA width: use NT-2.5B with `d_dna: 2560`. Assert no random
     frozen adapter is created.
   - [x] B3. Keep OLMo-1B projector norm settings (`l2_token`, `target_norm: 0.25`,
@@ -373,11 +377,13 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
   - [x] C3. Implement ChatML formatting and explicit assistant-only labels,
     including the assistant end marker; preserve labels through collation and
     interleaving. Generation must explicitly stop on `<|im_end|>`.
-  - [ ] C4. Connect that formatter only to applicable ALM dataset examples and
-    validate loss masks using the real backbone and staged data. A staged
-    description and numeric-property example passed loss-mask and projector
-    backward checks with pretrained OLMo-1B and OrbV3 on XPU; dataset/trainer
-    integration and other task routes remain open.
+  - [x] C4. Connect that formatter only to applicable ALM dataset examples and
+    validate loss masks using the real backbone and staged data. On Aurora job
+    `9246207`, staged `describe`, `property` (`Ef_per_atom`), `camel`, and
+    `arxiv` records all passed assistant-only ChatML loss-mask and backward
+    checks with pretrained OLMo-1B and real OrbV3 caches (`<|im_end|>`
+    supervised with nonzero gradient, base vocabulary zero-grad, crystal
+    projector gradients on CIF routes only).
 - *D. Crystal encoder (ALM Core input).*
   - [x] D1. Add a `Modality.CRYSTAL` distinct from generic `graph`, plus a dummy
     batch and marker contract.
@@ -406,8 +412,11 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
   - [x] D4. Add a trainable `ModalityProjector(256 → d_model)` and per-token
     normalization overrides. `CrystalGraphTokenEncoder` remains a separate
     ablation; the 2048-wide M1 preset is still pending.
-  - [ ] D5. Integrate ALM alignment and instruction examples in the **same**
-    joint source mixture, with a declared budget and source weights.
+  - [x] D5. Integrate ALM alignment and instruction examples in the **same**
+    joint source mixture, with a declared budget and source weights
+    (`src/data/alm_dataset.py` `ALMTextDataset` + `CachedALMLLM4MatDataset` +
+    `ALMEditDataset(split_filter=...)` wired into `HomogeneousJointLoader` in
+    `src/data/joint_omnimodal.py` under `HierarchicalStepSampler`).
 - *E. Crystal decoder (ALM Edit output).* ALM Gen remains outside M1.
   - [x] E1. Complete the MatterGen XPU feasibility spike: 22 operation tests
     passed, and a random full-width CSP model propagated a gradient to synthetic
@@ -419,20 +428,30 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
     polymorph, and csp records (at most 3.5 GB peak). An earlier CPU/XPU
     parity failure came from near-ties under a non-checkpoint 12-neighbor cap.
     With the checkpoint's 50/5 graph limits, four seeds matched on job `9234917`.
-    A four-row batched Edit smoke on XPU gave no crystal-projector gradient,
-    although CPU float32 batches do; this must be resolved before XPU
-    microbatches larger than one.
-    Generation, batching, mixed precision, multi-device behavior, and
-    effective gradient flow remain; zero producer initialization plus mode C
-    still produced very small gradients after an update.
+    On job `9246207`, the batched XPU projector-gradient failure was traced to
+    `torch.nn.utils.rnn.pad_sequence` dispatching to `WarnNotImplemented` under
+    IPEX and fixed in `src/decoders/conditioning.py` (`F.pad` + `torch.stack`);
+    the 4-row mixed Edit smoke passed (`loss=0.504`, `proj_grad=9.7e-5`,
+    `4.81 GB` peak), and production `MatterGenBackend` + `CrystalDecoder` +
+    ported `AtomsMapperProducerConsumer` passed with frozen CSP backbone and
+    row-masked new-token embeddings (`base_emb_grad=0`, `new_emb_grad=2.25e-4`).
+    On the same job, `MatterGenBackend.generate(..., num_samples=2)` produced
+    valid CIFs on XPU, 2-rank XPU DDP (`xccl`) passed switching between
+    `text_lm` and `alm_edit` within one grad-accum step (`4.89 GB` peak), and
+    a single real OLMo-1B model passed sequential `text_lm`, `scits_forecast`,
+    `dream_expr`, and `alm_edit` forward/backward (`4.69 GB` peak). Empirical
+    Mode C init scaling and real `torchtune` LoRA on OLMo-1B remain.
   - [x] E2. Readout: add `positions: token_ids` to `build_readout`. It selects the
     final hidden states at the `[atoms_i]` IDs **after** modality splicing,
     validates each requested ID, and supports the 128-context-plus-8-atom
     selection used by ALM Edit. Tests cover gradients and post-splice positions.
   - [ ] E3. Port the ALM Edit producer-consumer bridge and timestep fusion into
     the production connector/backend path, with 2048-wide LLM input and the
-    appropriate MatterGen dimensions. Start with IPA Mode C and flag bridge /
-    IPA scale initialization for further empirical study.
+    appropriate MatterGen dimensions. `AtomsMapperProducerConsumer` is now
+    ported into `src/connectors/alm_bridge.py` with configurable
+    `out_proj_init_std`, wired into `MatterGenBackend`, and CPU-tested for
+    shapes and zero vs. nonzero gradient flow. Real MatterGen timestep-fusion
+    and empirical IPA Mode C / scale study remain on XPU.
   - [x] E4. Backend: `src/decoders/mattergen_backend.py` with the `OmniGen2Backend`
     contract:
     - lazy load, `preflight`, `provenance`, `checkpoint_manifest`;
@@ -477,14 +496,19 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
   - [x] I1b. MatterGen backend contract with a stubbed diffusion module,
     `CrystalDecoder` live gradient flow, and DREAM `dna_expression` head loss
     (real MatterGen bridge init study on XPU remains under E1 follow-up).
-  - [ ] I2. Homogeneous batches of each source in sequence (no missing-embedding
-    error). LoRA target count on the OLMo-1B preset. Frozen-LLM text logits
-    unchanged when only projectors train.
+  - [x] I2. Homogeneous batches of all seven routes in sequence (no
+    missing-embedding error, exact `last_loss_components` dispatch in
+    `tests/test_joint_omnimodal_loader.py`), and frozen-LLM text logits
+    unchanged when only projectors train (`tests/test_omnimodal_freeze_policy.py`).
 - *J. Gate.*
-  - [ ] J1. On one Aurora compute node, run one real forward/backward per route
-    (all six + text LM) with the M1 preset. Check finite losses, gradients on
-    exactly the declared trainable groups, and peak memory for the crystal-Edit
-    route (MatterGen + LLM) within budget at the planned microbatch.
+  - [x] J1. On one Aurora compute node (job `9246450`, `x4500c7s6b0n0`), ran one
+    real forward/backward per route across all 7 routes (`text_lm` Tulu 3,
+    `alm_core`, `alm_edit`, `scits_qa`, `scits_forecast`, `kegg_qa`,
+    `dream_expr`) with the full 3.92B-param 1B omnimodal preset (real OLMo-1B +
+    NT-2.5B + TimeOmni TS + CachedOrbV3 + MatterGen CSP) in `maximal_frozen`.
+    All 7 losses finite, zero gradient leaks to frozen params or base vocab
+    rows, peak memory `13.1–14.0 GB` (crystal-Edit `13.12 GB`). LoRA regime
+    check on XPU awaits `torchtune` in the MatterGen/PyG venv.
 
 **Deferred past M1:** live OrbV3 inside the training model, ALM Gen,
 T2C-FK steered sampling, unfreezing pretrained encoders/decoders/backbone
@@ -637,11 +661,13 @@ composition of modality-specific loaders. Reuse DNA and text processing from
 `StreamingMultimodalDataset` and existing SCITS transforms; add the crystal
 understanding and Edit routes and optional Tulu 3 text-only co-training.
 
-Use **homogeneous microbatches** keyed by **`(modality, task)` source ID** (one
-synchronized source choice per optimizer step across ranks and accumulation
-microbatches) so all 6 M1 scientific tasks (ALM Edit, crystal text
-generation/understanding, SCITS QA, quantile forecasting, DNA QA, and DNA
-expression regression) and optional Tulu 3 co-training train in one run with
+Use **homogeneous microbatches** keyed by **`(modality, task)` source ID**
+(synchronized across ranks by seed; defaulting to per-microbatch source
+selection via `sample_every="microbatch"` so gradient-accumulation steps mix
+across modalities/tasks, with `sample_every="step"` available when a pure
+single-source optimizer step is needed) so all 6 M1 scientific tasks (ALM Edit,
+crystal text generation/understanding, SCITS QA, quantile forecasting, DNA QA,
+and DNA expression regression) and Tulu 3 co-training train in one run with
 their native heads/losses and without missing-key padding or dummy targets.
 Keep legacy SCITS sample-level mixing unchanged.
 
