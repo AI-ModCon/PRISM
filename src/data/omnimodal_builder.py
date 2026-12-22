@@ -247,6 +247,7 @@ def build_omnimodal_joint_loader(
                 max_merged_length=max_len,
                 rank=rank,
                 world_size=world_size,
+                skip_overlength=True,
             )
             source_loaders[source_key] = DataLoader(
                 ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers

@@ -23,7 +23,7 @@ def test_dry_run_overrides_snapshot_for_frozen_and_lora():
     assert variant == "PRISM-OMNIMODAL-1B-FROZEN"
     assert overrides["model"] == "prism_olmo_1b_omnimodal"
     assert overrides["data.mixture_preset"] == "joint_6task_tulu3"
-    assert overrides["training.seed"] == 7
+    assert overrides["system.seed"] == 7
     assert "training.lora_enabled=false" in cli
 
     lora_variant, lora_overrides, lora_cli = build_hydra_overrides(

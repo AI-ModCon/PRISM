@@ -82,6 +82,7 @@ class CachedALMLLM4MatDataset(IterableDataset):
     def __init__(
         self, shard_pairs, tokenizer, *, task, checkpoint_sha256,
         max_crystal_atoms, max_merged_length, rank, world_size, property_name=None,
+        skip_overlength: bool = False,
     ):
         super().__init__()
         pairs = _resolve_pairs(shard_pairs)
@@ -92,6 +93,8 @@ class CachedALMLLM4MatDataset(IterableDataset):
             raise ValueError("property task requires an explicitly selected property_name")
         if task == "describe" and property_name is not None:
             raise ValueError("property_name is only valid for a property task")
+        if not isinstance(skip_overlength, bool):
+            raise ValueError("skip_overlength must be bool")
         self.shard_pairs = pairs
         self.tokenizer = tokenizer
         self.task = task
@@ -101,6 +104,7 @@ class CachedALMLLM4MatDataset(IterableDataset):
         self.rank = rank
         self.world_size = world_size
         self.property_name = property_name
+        self.skip_overlength = skip_overlength
 
     def __iter__(self):
         kwargs = dict(
@@ -120,6 +124,8 @@ class CachedALMLLM4MatDataset(IterableDataset):
                             sample["record"], self.property_name, crystal, self.tokenizer, **kwargs,
                         )
                 except ValueError as exc:
+                    if self.skip_overlength and "exceeds max_merged_length" in str(exc):
+                        continue
                     raise ValueError(f"{source} sample {key}: {exc}") from exc
                 yield formatted
 

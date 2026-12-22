@@ -29,6 +29,7 @@ experiments:
       data.tulu3_root: "${oc.env:PRISM_TULU3_ROOT,/flare/ModCon/pemami/data/tulu-3-sft-mixture}"
 
       # ALM Edit MatterGen bridge initialization (Mode C; flagged for study)
+      model.decoder_configs.crystal.checkpoint_dir: "${oc.env:PRISM_CSP_DIR,/flare/ModCon/pemami/data/alm-edit-csp-2400b987372f50c2d61c3cc88a48cadda4e622b7}"
       model.decoder_configs.crystal.ipa_init_mode: "C"
       model.decoder_configs.crystal.ipa_c_scale: 0.001
 
@@ -38,7 +39,7 @@ experiments:
       training.learning_rate: 5e-5
       training.lr_connector: 1e-4
       training.weight_decay: 0.01
-      training.seed: 42
+      system.seed: 42
       training.device: "xpu"
       training.eval_every_n_steps: 250
       training.save_every_n_steps: 500

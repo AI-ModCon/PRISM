@@ -105,5 +105,7 @@ decoder_configs:
   crystal:
     atom_token_ids: [50298, 50299, 50300, 50301, 50302, 50303, 50304, 50305]
     context_tokens: 128
+    checkpoint_dir: "${oc.env:PRISM_CSP_DIR,/flare/ModCon/pemami/data/alm-edit-csp-2400b987372f50c2d61c3cc88a48cadda4e622b7}"
     ipa_init_mode: "C"
     ipa_c_scale: 0.001
+    bridge_out_proj_init_std: 0.0

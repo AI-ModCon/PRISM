@@ -35,6 +35,14 @@ lr_llm: null
 # Freezing
 freeze_llm: true
 freeze_vit: true
+freeze_connector: false
+
+# LoRA (disabled by default; matches TrainingConfig defaults)
+lora_enabled: false
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_target_modules: null
 
 # Data
 data_num_workers: 4

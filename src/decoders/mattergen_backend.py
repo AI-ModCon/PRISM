@@ -203,8 +203,18 @@ class MatterGenBackend(nn.Module):
         os.environ["IPA_C_SCALE"] = str(self.ipa_c_scale)
 
         config_dir = self.checkpoint_dir.resolve()
-        with hydra.initialize_config_dir(config_dir=str(config_dir), version_base="1.1"):
-            cfg = hydra.compose(config_name="config")
+        # src/train.py runs under @hydra.main, so GlobalHydra is already
+        # initialized. Temporarily swap it out and restore after composing.
+        gh = hydra.core.global_hydra.GlobalHydra.instance()
+        saved_hydra = gh.hydra
+        gh.clear()
+        try:
+            with hydra.initialize_config_dir(config_dir=str(config_dir), version_base="1.1"):
+                cfg = hydra.compose(config_name="config")
+        finally:
+            gh.clear()
+            if saved_hydra is not None:
+                gh.initialize(saved_hydra)
         dm = cfg.lightning_module.diffusion_module
         with open_dict(cfg):
             # Preserve the checkpoint's trained graph limits (max_neighbors=50,

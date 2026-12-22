@@ -84,7 +84,7 @@ def build_hydra_overrides(
     _, _, overrides = lookup_experiment(catalog_path, variant_id)
     merged = dict(overrides)
     merged["data.mixture_preset"] = preset
-    merged["training.seed"] = int(seed)
+    merged["system.seed"] = int(seed)
     cli = [f"{key}={_format_override_value(merged[key])}" for key in sorted(merged)]
     return variant_id, merged, cli
 

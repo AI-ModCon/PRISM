@@ -261,8 +261,18 @@ class ZoneATrainer:
             if "dna" in self.model.encoders and hasattr(self.model.encoders["dna"], "model"):
                 self.model.encoders["dna"].model.float()
             self.model.projectors.to(dtype=target_dtype)
-            crystal_dec = self.model.decoders.get("crystal") if hasattr(self.model, "decoders") else None
-            if crystal_dec is not None and hasattr(crystal_dec, "backend") and hasattr(crystal_dec.backend, "ensure_loaded"):
+            decoders = getattr(self.model, "decoders", None)
+            crystal_dec = decoders["crystal"] if decoders is not None and "crystal" in decoders else None
+            active_sources = getattr(getattr(self.train_loader, "sampler", None), "sources", None)
+            needs_crystal = active_sources is None or any(
+                s == "alm_edit" or s.startswith("alm_edit/") for s in active_sources
+            )
+            if (
+                needs_crystal
+                and crystal_dec is not None
+                and hasattr(crystal_dec, "backend")
+                and hasattr(crystal_dec.backend, "ensure_loaded")
+            ):
                 crystal_dec.backend.ensure_loaded()
             frozen_projectors = getattr(config, "frozen_projectors", None) or []
             groups = resolve_omnimodal_freeze_policy(
@@ -1344,7 +1354,7 @@ class ZoneATrainer:
                 )
 
                 # Log timing metrics to WandB
-                if wandb is not None and self.accelerator.is_main_process:
+                if wandb is not None and wandb.run is not None and self.accelerator.is_main_process:
                     wandb.log(
                         {
                             "perf/iter_per_sec": iter_per_sec,
