@@ -24,9 +24,9 @@ experiments:
       data.alm_root: "${oc.env:PRISM_ALM_ROOT,/flare/ModCon/pemami/data/webdataset/alm-complete}"
       data.alm_orb_cache: "${oc.env:PRISM_ALM_ORB_CACHE,/flare/ModCon/pemami/data/webdataset/alm-orbv3-cache}"
       data.scits_root: "${oc.env:PRISM_SCITS_ROOT,/flare/ModCon/pemami/data/SciTS-task-split}"
-      data.kegg_root: "${oc.env:PRISM_KEGG_ROOT}"
-      data.dream_root: "${oc.env:PRISM_DREAM_ROOT}"
-      data.tulu3_root: "${oc.env:PRISM_TULU3_ROOT}"
+      data.kegg_root: "${oc.env:PRISM_KEGG_ROOT,/flare/ModCon/prism-data/dna_local_shards/kegg}"
+      data.dream_root: "${oc.env:PRISM_DREAM_ROOT,/flare/ModCon/pemami/data/dream-promoter-2022}"
+      data.tulu3_root: "${oc.env:PRISM_TULU3_ROOT,/flare/ModCon/pemami/data/tulu-3-sft-mixture}"
 
       # ALM Edit MatterGen bridge initialization (Mode C; flagged for study)
       model.decoder_configs.crystal.ipa_init_mode: "C"
