@@ -196,6 +196,7 @@ class MatterGenBackend(nn.Module):
         self.checkpoint_manifest()
         import hydra
         from hydra.utils import instantiate
+        from mattergen.common.utils import globals as _mattergen_globals  # noqa: F401
         from omegaconf import open_dict
 
         os.environ["IPA_INIT_MODE"] = self.ipa_init_mode

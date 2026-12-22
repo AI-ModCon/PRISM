@@ -175,24 +175,30 @@ These prompts are shorter than 128 tokens, so the context readout repeats its
 first valid position as padding. This is a single-example connectivity check:
 it does not validate training, generation, mixed precision or multiple devices.
 
-### Batched Edit: open XPU failure
+### Batched Edit (resolved)
 
 `--source` and `--cache` can be repeated (use `--cache none` for buckets
-without inputs) to batch the first record of each source. A four-row batch
-(doping, csp, polymorph, atomtxt) was run on job `9234917`:
+without inputs) to batch the first record of each source. An earlier run on
+job `9234917` gave `grad is None` on the crystal projector for `batch_size > 1`
+because `torch.nn.utils.rnn.pad_sequence` (`torch._C._nn.pad_sequence`)
+dispatches to `torch::autograd::WarnNotImplemented` on Aurora XPU when IPEX is
+imported. Replacing `pad_sequence` in `src/decoders/conditioning.py` with
+`F.pad` + `torch.stack` fixed the issue.
 
-- Every row's batched readout selected the same merged positions as that row run
-  alone. Readout states differed by bf16 rounding (mean per-token relative
-  error about 1.6%, maximum 7%), so the smoke bounds the per-token relative
-  error at 0.1.
-- Every row's conditioning tensor and the bridge received gradients, but the
-  crystal projector received **no gradient** (`grad is None` for all
-  parameters). The same smoke at microbatch 1 does give projector gradients.
-- On CPU with the real float32 OLMo backbone, `_output_condition` gives
-  projector gradients for batches of 1, 2 (with and without an empty crystal),
-  and 4 from the same records. The batching and splicing logic is therefore
-  not implicated; the failure is specific to the batched bf16 XPU run and is
-  unresolved.
+On job `9246207`, the four-row mixed batch (`doping`, `csp`, `polymorph`,
+`atomtxt`) passed end-to-end on XPU:
+- Every row's batched readout matched its single-row positions (bf16 per-token
+  relative error ≤ 7%, bounded at 0.1).
+- `atoms_in=[2, 0, 24, 3]`, `atoms_out=[28, 8, 24, 4]`, `merged=[78, 73, 92, 71]`,
+  `loss=0.504`, `projector_grad_max=9.7e-5`, `bridge_grad_max=6.76e-4`,
+  `peak_mem_gb=4.81`.
 
-Do not train the Edit route with microbatches larger than one on XPU until this
-is understood.
+The production `MatterGenBackend` + `CrystalDecoder` + ported
+`src.connectors.alm_bridge.AtomsMapperProducerConsumer` (without `$ALM/src/alm`
+on `PYTHONPATH`) also passed on job `9246207` (15.84M trainable bridge/adapter
+params, 44.56M frozen CSP backbone params, `loss=0.161`, `proj_grad=2.24e-6`,
+`base_emb_grad=0`, `new_emb_grad=2.25e-4`). Measured conditioning gradient
+magnitudes at the checkpoint's `50/5` graph limits:
+- Mode C `0.001` + zero bridge: step 0 `0`, step 1 `1.43e-13`.
+- Mode C `0.1` + zero bridge: step 0 `0`, step 1 `5.22e-10`.
+- Mode C `0.1` + `out_proj_init_std=0.02`: step 0 `3.97e-8`, step 1 `1.15e-7`.

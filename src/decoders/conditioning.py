@@ -1,7 +1,7 @@
 """Prompt-only input compilation; supervision never enters the input sequence."""
 
 import torch
-from torch.nn.utils.rnn import pad_sequence
+import torch.nn.functional as F
 
 from ..encoders.orb import cached_orb_lengths
 
@@ -160,7 +160,14 @@ def compile_inputs(model, inputs, embeddings):
                 f"Merged sequence length {offset} exceeds max_merged_seq_length={limit}"
             )
         rows.append(torch.cat(row, dim=0))
-    x = pad_sequence(rows, batch_first=True)
+    # Right-pad with F.pad + stack instead of nn.utils.rnn.pad_sequence: on
+    # Aurora XPU with IPEX imported, torch._C._nn.pad_sequence dispatches to a
+    # WarnNotImplemented autograd node for batch_size > 1 and drops gradients.
+    max_len = max(len(row) for row in rows)
+    x = torch.stack(
+        [F.pad(row, (0, 0, 0, max_len - len(row))) if len(row) < max_len else row for row in rows],
+        dim=0,
+    )
     lengths = torch.tensor([len(row) for row in rows], device=x.device)
     mask = torch.arange(x.shape[1], device=x.device)[None, :] < lengths[:, None]
     return x, mask, spans, text_positions
