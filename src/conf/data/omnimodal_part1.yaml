@@ -84,6 +84,20 @@ presets:
     within_modality:
       dna: {dream_expr: 1.0}
 
+  # Within-modality 2-task PRISM baselines (1 projector per modality, ALM Edit)
+  pair_crystal:
+    modality_weights: {crystal: 1.0}
+    within_modality:
+      crystal: {alm_core: 0.5, alm_edit: 0.5}
+  pair_time_series:
+    modality_weights: {time_series: 1.0}
+    within_modality:
+      time_series: {scits_qa: 0.5, scits_forecast: 0.5}
+  pair_dna:
+    modality_weights: {dna: 1.0}
+    within_modality:
+      dna: {kegg_qa: 0.5, dream_expr: 0.5}
+
   # Uniform 6-task scientific joint mixture (no text_lm)
   joint_6task_uniform:
     modality_weights:
