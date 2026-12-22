@@ -37,6 +37,7 @@ class CrystalDecoder(OutputDecoder):
         checkpoint_sha256: str | None = None,
         ipa_init_mode: str = "C",
         ipa_c_scale: float = 0.001,
+        bridge_out_proj_init_std: float = 0.0,
         readout: Mapping | None = None,
     ) -> None:
         super().__init__()
@@ -65,6 +66,7 @@ class CrystalDecoder(OutputDecoder):
                 "num_atom_tokens": num_atom_tokens,
                 "ipa_init_mode": ipa_init_mode,
                 "ipa_c_scale": ipa_c_scale,
+                "bridge_out_proj_init_std": bridge_out_proj_init_std,
             }
             if checkpoint_sha256 is not None:
                 backend_kwargs["checkpoint_sha256"] = checkpoint_sha256

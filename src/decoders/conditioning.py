@@ -71,8 +71,9 @@ def compile_inputs(model, inputs, embeddings):
                 for b in range(batch)
             ]
         else:
+            encoder_key = "dna" if name in ("dna_reference", "dna_variant") else name
             tokens_per = (
-                int(model.encoders[name].tokens_per_instance())
+                int(model.encoders[encoder_key].tokens_per_instance())
                 if model.config.is_interleaved_qa and name != "image"
                 else embedding.shape[1]
             )

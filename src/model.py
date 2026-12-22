@@ -971,8 +971,10 @@ class UnifiedTransformer(nn.Module):
                 # _merge_text_input_ids_with_modality_embeds).
                 if modality == Modality.DNA and isinstance(inputs[modality], dict):
                     raw_features = inputs[modality]
-                    if "dna_reference" in raw_features and "dna_variant" in raw_features:
+                    if "dna_reference" in raw_features or "dna_variant" in raw_features:
                         for sub_modality in ("dna_reference", "dna_variant"):
+                            if sub_modality not in raw_features:
+                                continue
                             feature = raw_features[sub_modality]
                             if (
                                 isinstance(feature, list | tuple)

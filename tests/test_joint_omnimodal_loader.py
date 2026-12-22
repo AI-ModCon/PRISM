@@ -192,3 +192,62 @@ def test_homogeneous_batches_of_all_seven_routes_run_in_sequence(offline_hf):
             _, loss = model(batch, task_id=task_id)
             assert torch.isfinite(loss), f"{task_id} produced non-finite loss"
             assert list(model.last_loss_components) == expected_components
+
+
+def test_compile_inputs_supports_single_dna_reference_for_dream(offline_hf):
+    class _StubDNA(nn.Module):
+        def forward(self, x):
+            ids = x["input_ids"] if isinstance(x, dict) else x
+            return torch.ones(ids.shape[0], ids.shape[1], 8)
+
+        def tokens_per_instance(self):
+            return 3
+
+    class _StubBackbone(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self._embed = nn.Embedding(64, 8)
+            self.config = MagicMock(hidden_size=8)
+            self.dtype = torch.float32
+
+        def get_input_embeddings(self):
+            return self._embed
+
+        def forward(self, inputs_embeds, attention_mask=None, output_hidden_states=False, **_kw):
+            out = MagicMock()
+            out.logits = torch.zeros(inputs_embeds.shape[0], inputs_embeds.shape[1], 64)
+            out.hidden_states = (inputs_embeds,) if output_hidden_states else None
+            return out
+
+    tok = MagicMock()
+    tok.__len__ = lambda self=None: 64
+    tok.pad_token_id = 0
+    cfg = ModelConfig(
+        d_model=8,
+        llm_backbone_id="fixture",
+        modalities=["text"],
+        is_interleaved_qa=True,
+        modality_start_end_token_indices={"dna_reference": (50, 51)},
+        output_decoders=["text", "dna_expression"],
+        decoder_configs={"dna_expression": {"pool": "dna_span"}},
+    )
+    with (
+        patch("transformers.AutoModelForCausalLM.from_pretrained", return_value=_StubBackbone()),
+        patch("transformers.AutoTokenizer.from_pretrained", return_value=tok),
+    ):
+        model = UnifiedTransformer(cfg).eval()
+    model.config.modalities = ["text", "dna"]
+    model.encoders["dna"] = _StubDNA()
+    model.projectors["dna"] = nn.Linear(8, 8)
+
+    batch = {
+        "text": torch.tensor([[5, 50, 51, 6]]),
+        "dna": {"dna_reference": (torch.ones(1, 3, dtype=torch.long), torch.ones(1, 3, dtype=torch.long))},
+    }
+    with patch.object(UnifiedTransformer, "_resolve_pad_id", lambda self: 0):
+        res = model.forward_outputs(
+            batch,
+            targets={"dna_expression": torch.tensor([[1.5]])},
+            requested_outputs=["dna_expression"],
+        )
+    assert torch.isfinite(res.losses["dna_expression"])

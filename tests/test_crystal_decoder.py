@@ -88,6 +88,13 @@ def test_crystal_decoder_live_gradient_flow_freeze_and_generate():
         context_tokens=2,
         backend=backend,
     )
+    default_dec = CrystalDecoder(
+        d_model=8,
+        atom_token_ids=[10, 11, 12, 13],
+        context_tokens=2,
+        bridge_out_proj_init_std=0.02,
+    )
+    assert default_dec.backend.bridge_out_proj_init_std == pytest.approx(0.02)
     decoder.configure_training(train_diffusion=False)
     # CSP backbone frozen; bridge & conditioning adapters trainable.
     assert not any(p.requires_grad for p in stub.model.csp_core.parameters())
