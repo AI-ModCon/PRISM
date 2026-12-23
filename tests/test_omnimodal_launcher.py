@@ -87,3 +87,84 @@ def test_aurora_pbs_job_template_syntax_and_defaults():
     assert 'NUM_XPUS="${NUM_XPUS:-6}"' in text
     res = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, check=False)
     assert res.returncode == 0, res.stderr
+
+
+@pytest.mark.parametrize(
+    ("mpi_env", "expected"),
+    [
+        ({"PALS_RANKID": "3", "PALS_LOCAL_RANKID": "3", "PALS_LOCAL_SIZE": "6"}, (3, 6, 3, 6)),
+        ({"PMI_RANK": "1", "PMI_SIZE": "2", "MPI_LOCALRANKID": "1", "MPI_LOCALNRANKS": "2"}, (1, 2, 1, 2)),
+    ],
+)
+def test_aurora_rank_wrapper_maps_mpi_environment(mpi_env, expected):
+    import os
+    import subprocess
+
+    env = {"PATH": os.environ["PATH"], "NUM_XPUS": "6", **mpi_env}
+    result = subprocess.run(
+        ["bash", "applications/omnimodal/launch_aurora_rank.sh", "bash", "-c",
+         'printf "%s %s %s %s" "$RANK" "$WORLD_SIZE" "$LOCAL_RANK" "$LOCAL_WORLD_SIZE"'],
+        env=env, capture_output=True, text=True, check=True,
+    )
+    assert tuple(map(int, result.stdout.split())) == expected
+
+
+def test_aurora_rank_wrapper_rejects_missing_rank():
+    import os
+    import subprocess
+
+    result = subprocess.run(
+        ["bash", "applications/omnimodal/launch_aurora_rank.sh", "true"],
+        env={"PATH": os.environ["PATH"], "NUM_XPUS": "2"},
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert "did not supply rank" in result.stderr
+
+
+def test_aurora_launcher_forwards_runtime_settings(tmp_path):
+    import os
+    import subprocess
+
+    python = tmp_path / "python"
+    python.write_text(
+        """#!/bin/bash
+case "$1" in
+  applications/omnimodal/launch_part1.py)
+    while [ "$1" != "--write-manifest" ]; do shift; done
+    printf '{"hydra_cli": []}' > "$2" ;;
+  -c) ;;
+  src/train.py)
+    printf '%s\\n' "$FI_PROVIDER" "$RANK" "$WORLD_SIZE" "$LOCAL_RANK" "$@" > "$AUDIT_FILE" ;;
+  *) exit 1 ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    mpi = tmp_path / "mpiexec"
+    mpi.write_text(
+        """#!/bin/bash
+shift 4
+export PALS_RANKID=0 PALS_LOCAL_RANKID=0 PALS_LOCAL_SIZE=2
+exec "$@"
+""",
+        encoding="utf-8",
+    )
+    python.chmod(0o755)
+    mpi.chmod(0o755)
+    audit = tmp_path / "launch.txt"
+    env = {
+        **os.environ,
+        "PRISM_PYTHON": str(python), "PRISM_MPIEXEC": str(mpi),
+        "PRISM_FI_PROVIDER": "test-provider", "WANDB_MODE": "offline",
+        "NUM_XPUS": "2", "RUN_DIR": str(tmp_path / "run"), "AUDIT_FILE": str(audit),
+    }
+    for key in ("PMI_RANK", "PMI_SIZE", "MPI_LOCALRANKID", "PALS_SIZE"):
+        env.pop(key, None)
+    subprocess.run(
+        ["bash", "applications/omnimodal/submit_omnimodal_aurora.sh"],
+        env=env, capture_output=True, text=True, check=True,
+    )
+    lines = audit.read_text(encoding="utf-8").splitlines()
+    assert lines[:4] == ["test-provider", "0", "2", "0"]
+    assert "wandb.mode=offline" in lines

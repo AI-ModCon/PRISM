@@ -56,6 +56,13 @@ export PRISM_PYTHON="${PRISM_PYTHON:-/flare/ModCon/${USER}/prism-envs/py3.12-int
 cd "${PROJ_DIR}"
 mkdir -p "${RUN_DIR}"
 
+# Preserve the site's MPI launcher: oneAPI setvars can prepend a different mpiexec.
+MPIEXEC="${PRISM_MPIEXEC:-$(command -v mpiexec)}"
+MPIEXEC_ARGS=()
+case "${MPIEXEC}" in
+  /opt/cray/pals/*/bin/mpiexec)
+    MPIEXEC_ARGS=(--cpu-bind depth --depth "${MPI_CPU_DEPTH:-8}") ;;
+esac
 if [ -f /opt/aurora/26.26.0/oneapi/setvars.sh ]; then
   # shellcheck disable=SC1091
   source /opt/aurora/26.26.0/oneapi/setvars.sh --force >/dev/null 2>&1
@@ -74,6 +81,13 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
 export MKL_NUM_THREADS="${MKL_NUM_THREADS:-4}"
 export CCL_PROCESS_LAUNCHER="${CCL_PROCESS_LAUNCHER:-none}"
 export CCL_ATL_TRANSPORT="${CCL_ATL_TRANSPORT:-ofi}"
+# This is a one-node launcher. The framework's oneAPI libfabric exposes tcp;
+# Aurora's inherited FI_PROVIDER can instead name providers from another stack.
+export FI_PROVIDER="${PRISM_FI_PROVIDER:-tcp}"
+export MASTER_ADDR="${MASTER_ADDR:-127.0.0.1}"
+export MASTER_PORT="${MASTER_PORT:-$((20000 + RANDOM % 20000))}"
+export NUM_XPUS
+export PYTHONUNBUFFERED=1
 export PRISM_MATTERGEN_PYTHONPATH="${PRISM_MATTERGEN_PYTHONPATH:-}"
 export PYTHONPATH="${PROJ_DIR}${PRISM_MATTERGEN_PYTHONPATH:+:${PRISM_MATTERGEN_PYTHONPATH}}:${PYTHONPATH:-}"
 
@@ -100,8 +114,9 @@ for item in json.load(open(sys.argv[1]))['hydra_cli']:
     print(item)
 " "${MANIFEST_PATH}")
 
-mpiexec -n "${NUM_XPUS}" --ppn "${NUM_XPUS}" \
-  "${PRISM_PYTHON}" src/train.py \
+"${MPIEXEC}" -n "${NUM_XPUS}" --ppn "${NUM_XPUS}" "${MPIEXEC_ARGS[@]}" \
+  bash applications/omnimodal/launch_aurora_rank.sh "${PRISM_PYTHON}" src/train.py \
   "hydra.run.dir=${RUN_DIR}" \
   "${HYDRA_OVERRIDES[@]}" \
+  "wandb.mode=${WANDB_MODE}" \
   ${EXTRA_HYDRA:-}

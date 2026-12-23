@@ -297,7 +297,11 @@ Status updated through commit `3367f00` on `omnimodal-forgetting-plan`
 - [x] **S8. Aurora job template** (`applications/omnimodal/submit_omnimodal_aurora.sh`)
   for a 1-node 1B joint smoke and full run (6 XPU devices per node, no expired
   reservation defaults, offline preflight + run manifest, `DRY_RUN=1` verified
-  on the login node).
+  on the login node). The launcher maps PALS/Intel MPI ranks for Accelerate,
+  uses the pre-oneAPI MPI launcher, and defaults oneCCL to the framework's
+  TCP OFI provider on this single node. Override with `PRISM_MPIEXEC` or
+  `PRISM_FI_PROVIDER` as needed; `MPI_CPU_DEPTH` controls PALS CPU binding.
+  `WANDB_MODE` is also passed into the Hydra configuration.
 
 **Deferred past M1:** single-task / 2-task / pairwise-fraction grids, adaptive-loss
 runner (same fixed source schedule), LoRA merge runner (task arithmetic, TIES,
