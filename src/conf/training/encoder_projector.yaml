@@ -40,3 +40,4 @@ verbosity: "INFO"
 # IsoFLOP launches flip this to true to emit per-family eval-loss perf records.
 eval_enabled: false
 validation_batches: 8
+validation_per_source: false

@@ -1,0 +1,27 @@
+# Paths are relative to the --dataset-root produced by split_scits_tasks.py.
+groups:
+  scits_tasks:
+    datasets:
+      scits_text:
+        path: text
+        weight: 1.0
+      scits_numerical:
+        path: numerical
+        weight: 1.0
+
+presets:
+  scits_text0:
+    groups: [scits_tasks]
+    weight_overrides: {scits_text: 0.0, scits_numerical: 1.0}
+  scits_text25:
+    groups: [scits_tasks]
+    weight_overrides: {scits_text: 0.25, scits_numerical: 0.75}
+  scits_text50:
+    groups: [scits_tasks]
+    weight_overrides: {scits_text: 0.5, scits_numerical: 0.5}
+  scits_text75:
+    groups: [scits_tasks]
+    weight_overrides: {scits_text: 0.75, scits_numerical: 0.25}
+  scits_text100:
+    groups: [scits_tasks]
+    weight_overrides: {scits_text: 1.0, scits_numerical: 0.0}

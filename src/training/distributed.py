@@ -807,15 +807,21 @@ def _resolve_find_unused(
     is_composite: bool,
     is_interleaved: bool,
     env_override: str | None,
+    num_output_decoders: int = 1,
 ) -> tuple[bool, bool, bool, bool]:
     """Decide whether DDP needs `find_unused_parameters=True`.
 
-    Three auto-detect signals; an env override wins over all:
+    Four auto-detect signals; an env override wins over all:
     - COMPOSITE mode (XCCL allreduce hangs with static_graph=True)
     - Multi-modality projector-only (heterogeneous batches → empty bucket crash)
     - Interleaved-QA E2E training (per-batch modality routing → graph changes
       across microbatches; only surfaces at scale where sampling variance is
       large enough that some ranks see one modality first and others another)
+    - Multiple output decoders (e.g. ["text", "time_series"]): a micro-batch
+      without targets for a decoder skips that head, so its parameters get no
+      grad on that step. With static_graph=True this crashes at the next
+      forward ("Expected to have finished reduction in the prior iteration").
+      Hit by E2E SciTS task-mixture runs mixing text and numerical tasks.
 
     Returns: (find_unused, is_multimodal_projector_auto, is_composite_auto,
     is_interleaved_auto). The three diagnostic booleans report which
@@ -826,7 +832,12 @@ def _resolve_find_unused(
     is_multimodal_projector = (
         trainable_mb < _PROJECTOR_ONLY_TRAINABLE_MB_THRESHOLD and num_modalities > 1
     )
-    default_find_unused = is_composite or is_multimodal_projector or is_interleaved
+    default_find_unused = (
+        is_composite
+        or is_multimodal_projector
+        or is_interleaved
+        or num_output_decoders > 1
+    )
     if env_override is not None:
         find_unused = env_override == "1"
     else:
@@ -909,12 +920,14 @@ def _wrap_ddp(model, config, ddp_device_id, is_main):
     model_cfg = getattr(model, "config", None)
     model_modalities = getattr(model_cfg, "modalities", None) or []
     is_interleaved = bool(getattr(model_cfg, "is_interleaved_qa", False))
+    num_output_decoders = len(getattr(model_cfg, "output_decoders", None) or [])
     find_unused, is_multimodal_projector, _, _ = _resolve_find_unused(
         trainable_mb=trainable_mb,
         num_modalities=len(model_modalities),
         is_composite=is_composite,
         is_interleaved=is_interleaved,
         env_override=os.environ.get("PRISM_DDP_FIND_UNUSED"),
+        num_output_decoders=num_output_decoders,
     )
 
     # gradient_as_bucket_view=True reduces memory copies; safe in both modes.
@@ -956,6 +969,8 @@ def _wrap_ddp(model, config, ddp_device_id, is_main):
                     f"multi-modality projector "
                     f"({len(model_modalities)} modalities, {trainable_mb:.0f}MB trainable)"
                 )
+            if num_output_decoders > 1:
+                active.append(f"multi-decoder ({num_output_decoders} output decoders)")
             if active:
                 auto_note = f" ({' + '.join(active)} auto-detect)"
             else:

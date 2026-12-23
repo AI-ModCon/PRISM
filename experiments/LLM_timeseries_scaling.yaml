@@ -268,6 +268,247 @@ experiments:
       training.device: "xpu"
       training.verbosity: "DEBUG"
 
+  # Study 1: task exposure versus adaptation, at fixed optimizer-step budget.
+  # TEXT0 and TEXT100 are single-task controls; TEXT25/50/75 are mixtures.
+  # Split existing shards with applications/timeseries/split_scits_tasks.py:
+  # numerical = gt_ts.npy present (forecasting, imputation, synthesis, etc.).
+  # Launch with applications/timeseries/launch_scits_task_mixture.py, which maps these fractions
+  # to weighted presets in src/conf/data/scits_task_mixture.yaml.
+  # exp.scits_*_fraction records sampling; the wrapper enforces preset selection.
+  # Every cell uses the same original held-out shards, independent of mixture.
+  # Repeat cells with system.seed and unique --id values; keep exp.sweep_id shared.
+  # This grid matches total steps, not task exposure or FLOPs. For transfer
+  # comparisons, also match each single-task control's task-specific exposure.
+  - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE
+    name: "Qwen3-0.6B SciTS text/numerical task mixture and adaptation study"
+    resources:
+      ngpus: 12
+      topology: "12xpu_aurora"
+      walltime: "12:00:00"
+    common_overrides: &scits_task_mixture_common
+      model: prism_qwen3_0_6b_intern_s2_397b_ts_forecast
+      training: projector_only
+      training.freeze_llm: true
+      model.freeze_backbone: true
+      model.freeze_encoders: true
+      model.decoder_loss_weights.time_series: 1.0
+      training.eval_enabled: true
+      # Log held-out loss for scits_text and scits_numerical separately.
+      training.validation_per_source: true
+      # Micro-batch 2 (not 4): at 4 x seq 2048, Qwen3's 152k-vocab logits and
+      # 28 layers peaked at 43-54 GB (60 GB reserved) per 64 GB tile, and 6/16
+      # runs died with a GPU write page-fault — XPU near-OOM under DDP+oneCCL
+      # (see #120). 2 x 16 keeps the same effective batch (32 per rank).
+      training.batch_size: 2
+      training.gradient_accumulation_steps: 16
+      training.max_steps: 5000
+      training.weight_decay: 0.0
+      training.learning_rate: 2e-5
+      training.lr_connector: 1e-3
+      ++training.lr_vit: 6e-6
+      training.scheduler_type: "cosine"
+      training.warmup_steps: 500
+      training.eval_every_n_steps: 250
+      training.save_every_n_steps: 500
+      training.viz_every_n_steps: 0
+      training.device: "xpu"
+      training.verbosity: "INFO"
+      +training.data_num_workers: 1
+      system.seed: 0
+      exp.sweep_id: scits-task-mixture-v1
+      +exp.scits_text_fraction: 0.5
+      +exp.scits_numerical_fraction: 0.5
+    variants:
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT0
+        overrides:
+          +exp.scits_text_fraction: 0.0
+          +exp.scits_numerical_fraction: 1.0
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT25
+        overrides:
+          +exp.scits_text_fraction: 0.25
+          +exp.scits_numerical_fraction: 0.75
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT50
+        overrides: {}
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT75
+        overrides:
+          +exp.scits_text_fraction: 0.75
+          +exp.scits_numerical_fraction: 0.25
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT100
+        overrides:
+          +exp.scits_text_fraction: 1.0
+          +exp.scits_numerical_fraction: 0.0
+
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT0
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.0
+          +exp.scits_numerical_fraction: 1.0
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT25
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.25
+          +exp.scits_numerical_fraction: 0.75
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT50
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT75
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.75
+          +exp.scits_numerical_fraction: 0.25
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-ENCODER-TEXT100
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 1.0
+          +exp.scits_numerical_fraction: 0.0
+
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT0
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.0
+          +exp.scits_numerical_fraction: 1.0
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT25
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.25
+          +exp.scits_numerical_fraction: 0.75
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT50
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT75
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.75
+          +exp.scits_numerical_fraction: 0.25
+      - id: PRISM-QWEN3-0-6B-SCITS-TASK-MIXTURE-BACKBONE-TEXT100
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 1.0
+          +exp.scits_numerical_fraction: 0.0
+
+  # Same Study 1 matrix with OLMo-1B, at the same 2 x 16 microbatch/accumulation
+  # as Qwen (effective batch 32 per rank).
+  - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE
+    name: "OLMo-1B SciTS text/numerical task mixture and adaptation study"
+    resources:
+      ngpus: 12
+      topology: "12xpu_aurora"
+      walltime: "12:00:00"
+    common_overrides:
+      <<: *scits_task_mixture_common
+      model: prism_olmo1b_intern_s2_397b_ts_forecast
+      training.batch_size: 2
+      training.gradient_accumulation_steps: 16
+      # Match Qwen for new training; this is not the released OLMo checkpoint.
+      model.mask_padded_modality_tokens: true
+    variants:
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT0
+        overrides:
+          +exp.scits_text_fraction: 0.0
+          +exp.scits_numerical_fraction: 1.0
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT25
+        overrides:
+          +exp.scits_text_fraction: 0.25
+          +exp.scits_numerical_fraction: 0.75
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT50
+        overrides: {}
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT75
+        overrides:
+          +exp.scits_text_fraction: 0.75
+          +exp.scits_numerical_fraction: 0.25
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-PROJECTOR-TEXT100
+        overrides:
+          +exp.scits_text_fraction: 1.0
+          +exp.scits_numerical_fraction: 0.0
+
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT0
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.0
+          +exp.scits_numerical_fraction: 1.0
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT25
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.25
+          +exp.scits_numerical_fraction: 0.75
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT50
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT75
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.75
+          +exp.scits_numerical_fraction: 0.25
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-ENCODER-TEXT100
+        overrides:
+          training: encoder_projector
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 1.0
+          +exp.scits_numerical_fraction: 0.0
+
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT0
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.0
+          +exp.scits_numerical_fraction: 1.0
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT25
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.25
+          +exp.scits_numerical_fraction: 0.75
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT50
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT75
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 0.75
+          +exp.scits_numerical_fraction: 0.25
+      - id: PRISM-OLMO-1B-SCITS-TASK-MIXTURE-BACKBONE-TEXT100
+        overrides:
+          training: encoder_projector
+          training.freeze_llm: false
+          model.freeze_backbone: false
+          model.freeze_encoders: false
+          +exp.scits_text_fraction: 1.0
+          +exp.scits_numerical_fraction: 0.0
+
   - id: PRISM-OLMO-1B-SCITS-FORECAST
     name: "OLMo-1B SciTS forecast head + projector"
     default_dataset_groups: scits
