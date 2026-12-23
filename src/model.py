@@ -27,6 +27,7 @@ import torch.nn as nn
 from .config import ModelConfig
 from .decoders import (
     DECODERS,
+    CrystalDecoder,
     GeometryDecoder,
     GraphDecoder,
     ImageDecoder,
@@ -38,6 +39,7 @@ from .decoders.conditioning import align_text_targets, compile_inputs
 from .decoders.types import DecoderCondition, DecoderResult
 from .hf_cache import load_cached_tokenizer
 from .modalities import Modality
+from .encoders.orb import CachedOrbV3Encoder, cached_orb_lengths
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +209,8 @@ class UnifiedTransformer(nn.Module):
     def __init__(self, config: ModelConfig):
         super().__init__()
         self.config = config
+        if Modality.CRYSTAL in config.modalities and not config.is_interleaved_qa:
+            raise ValueError("Crystal input currently requires interleaved QA mode")
         self.is_vla = config.is_vla
         self._backbone_load_error = None
 
@@ -452,6 +456,11 @@ class UnifiedTransformer(nn.Module):
                             )
                         config.modality_start_end_token_indices = resolved
 
+                self._embedding_grad_hook_handles = []
+                self._trainable_token_id_list = ()
+                if config.freeze_backbone and config.trainable_token_ids:
+                    self.configure_trainable_token_embeddings()
+
             except Exception as e:
                 logger.error(f"Error loading Backbone {config.llm_backbone_id}: {e}")
                 self._backbone_load_error = e
@@ -487,6 +496,33 @@ class UnifiedTransformer(nn.Module):
         proj_hidden_mult = getattr(config, "projector_hidden_mult", 1)
         proj_num_layers = getattr(config, "projector_num_layers", 2)
 
+        projector_overrides = getattr(config, "projector_overrides", None) or {}
+        supported_overrides = {"text", "time_series", "image", "dna", "crystal"}
+        invalid_overrides = set(projector_overrides) - supported_overrides
+        if invalid_overrides:
+            raise ValueError(f"Unsupported projector overrides: {sorted(invalid_overrides)}")
+
+        def make_projector(name, input_dim, *, time_series=False):
+            kwargs = {"hidden_mult": proj_hidden_mult, "num_layers": proj_num_layers}
+            if not time_series:
+                kwargs.update(
+                    norm_mode=proj_norm_mode,
+                    target_norm=proj_target_norm,
+                    modality_embed_pos=proj_embed_pos,
+                    modality_embed_scale=proj_embed_scale,
+                    text_norm_mean=proj_text_norm_mean,
+                    text_norm_std=proj_text_norm_std,
+                    text_elem_mean=proj_text_elem_mean,
+                    text_elem_std=proj_text_elem_std,
+                    norm_clip_min=proj_norm_clip_min,
+                    norm_clip_max=proj_norm_clip_max,
+                )
+            overrides = projector_overrides.get(name, {})
+            if not isinstance(overrides, dict):
+                raise TypeError(f"Projector overrides for {name!r} must be a mapping")
+            kwargs.update(overrides)
+            return ModalityProjector(input_dim, target_dim, **kwargs)
+
         logger.info(
             f"Projector config: norm_mode={proj_norm_mode}, target_norm={proj_target_norm}, embed_pos={proj_embed_pos}, embed_scale={proj_embed_scale}, hidden_mult={proj_hidden_mult}, num_layers={proj_num_layers}"
         )
@@ -502,22 +538,7 @@ class UnifiedTransformer(nn.Module):
         if Modality.TEXT in config.modalities and self.backbone is None:
             logger.info("Initializing External Text Encoder...")
             self.encoders["text"] = TextEncoder(d_text=config.d_text)
-            self.projectors["text"] = ModalityProjector(
-                config.d_text,
-                target_dim,
-                norm_mode=proj_norm_mode,
-                target_norm=proj_target_norm,
-                modality_embed_pos=proj_embed_pos,
-                modality_embed_scale=proj_embed_scale,
-                text_norm_mean=proj_text_norm_mean,
-                text_norm_std=proj_text_norm_std,
-                text_elem_mean=proj_text_elem_mean,
-                text_elem_std=proj_text_elem_std,
-                norm_clip_min=proj_norm_clip_min,
-                norm_clip_max=proj_norm_clip_max,
-                hidden_mult=proj_hidden_mult,
-                num_layers=proj_num_layers,
-            )
+            self.projectors["text"] = make_projector("text", config.d_text)
 
         # Table
         if Modality.TABLE in config.modalities:
@@ -553,11 +574,8 @@ class UnifiedTransformer(nn.Module):
             # Use actual encoder output dim if available (Moirai might be 1024, config 512)
             ts_input_dim = getattr(self.encoders["time_series"], "hidden_dim", config.d_ts)
 
-            self.projectors["time_series"] = ModalityProjector(
-                ts_input_dim,
-                target_dim,
-                hidden_mult=proj_hidden_mult,
-                num_layers=proj_num_layers,
+            self.projectors["time_series"] = make_projector(
+                "time_series", ts_input_dim, time_series=True
             )
 
         # Image
@@ -566,22 +584,7 @@ class UnifiedTransformer(nn.Module):
                 d_img=config.d_img,
                 model_name=config.image_encoder_id,
             )
-            self.projectors["image"] = ModalityProjector(
-                config.d_img,
-                target_dim,
-                norm_mode=proj_norm_mode,
-                target_norm=proj_target_norm,
-                modality_embed_pos=proj_embed_pos,
-                modality_embed_scale=proj_embed_scale,
-                text_norm_mean=proj_text_norm_mean,
-                text_norm_std=proj_text_norm_std,
-                text_elem_mean=proj_text_elem_mean,
-                text_elem_std=proj_text_elem_std,
-                norm_clip_min=proj_norm_clip_min,
-                norm_clip_max=proj_norm_clip_max,
-                hidden_mult=proj_hidden_mult,
-                num_layers=proj_num_layers,
-            )
+            self.projectors["image"] = make_projector("image", config.d_img)
 
         # Geometry
         if Modality.GEOMETRY in config.modalities:
@@ -602,6 +605,14 @@ class UnifiedTransformer(nn.Module):
                 input_dim=config.d_graph, d_model=target_dim, num_latents=32, num_layers=2
             )
 
+        if Modality.CRYSTAL in config.modalities:
+            self.encoders["crystal"] = CachedOrbV3Encoder(config.max_crystal_atoms)
+            self.projectors["crystal"] = make_projector("crystal", 256)
+            if self.projectors["crystal"].norm_mode in (
+                "l2_sequence", "match_text_stats", "match_text_elemstats"
+            ):
+                raise ValueError("Crystal projectors require per-token normalization")
+
         # DNA (Nucleotide Transformer / Evo2)
         if Modality.DNA in config.modalities:
             dna_model_name = getattr(
@@ -617,25 +628,21 @@ class UnifiedTransformer(nn.Module):
                 dna_is_evo2=dna_is_evo2,
                 max_dna_length=getattr(config, "max_dna_length", None),
             )
+            if config.freeze_encoders and not isinstance(
+                getattr(self.encoders["dna"], "proj", nn.Identity()), nn.Identity
+            ):
+                raise ValueError(
+                    f"DNAEncoder created a random adapter ({self.encoders['dna'].model_hidden_dim} "
+                    f"-> {config.d_dna}) while freeze_encoders=True; set d_dna="
+                    f"{self.encoders['dna'].model_hidden_dim} to match {dna_model_name!r}."
+                )
             # Output dimension from the encoder (d_dna after its internal projection)
             dna_input_dim = getattr(self.encoders["dna"], "hidden_dim", config.d_dna)
 
-            self.projectors["dna"] = ModalityProjector(
-                dna_input_dim,
-                target_dim,
-                norm_mode=proj_norm_mode,
-                target_norm=proj_target_norm,
-                modality_embed_pos=proj_embed_pos,
-                modality_embed_scale=proj_embed_scale,
-                text_norm_mean=proj_text_norm_mean,
-                text_norm_std=proj_text_norm_std,
-                text_elem_mean=proj_text_elem_mean,
-                text_elem_std=proj_text_elem_std,
-                norm_clip_min=proj_norm_clip_min,
-                norm_clip_max=proj_norm_clip_max,
-                hidden_mult=proj_hidden_mult,
-                num_layers=proj_num_layers,
-            )
+            self.projectors["dna"] = make_projector("dna", dna_input_dim)
+        unused_overrides = set(projector_overrides) - set(self.projectors)
+        if unused_overrides:
+            raise ValueError(f"Overrides provided for absent projectors: {sorted(unused_overrides)}")
         # === Output decoders (Phase 1) ===
         # self.decoders is the config-driven home for output decoders owned by
         # this module (currently just text; Phase 2+ adds time_series, etc.).
@@ -654,6 +661,34 @@ class UnifiedTransformer(nn.Module):
                 # Owned by the VLA block as self.action_head — skip here to
                 # avoid double-registering parameters.
                 continue
+            elif _dec_name == "dna_expression":
+                dna_expr_cfg = dict(decoder_cfgs.get("dna_expression", {}))
+                extra = set(dna_expr_cfg) - {"output_dim", "pool", "target_mean", "target_std"}
+                if extra:
+                    raise ValueError(
+                        f"Unknown dna_expression decoder configuration fields: {sorted(extra)}"
+                    )
+                output_dim = dna_expr_cfg.pop("output_dim", 1)
+                if type(output_dim) is not int or output_dim != 1:
+                    raise ValueError(
+                        f"dna_expression decoder requires output_dim=1, got {output_dim!r}"
+                    )
+                dna_expr_cfg.setdefault("pool", "dna_span")
+                self.decoders["dna_expression"] = RegressionDecoder(
+                    input_dim=target_dim, output_dim=1, **dna_expr_cfg
+                )
+            elif _dec_name == "crystal":
+                crystal_cfg = dict(decoder_cfgs.get("crystal", {}))
+                if "atom_token_ids" not in crystal_cfg and "readout" not in crystal_cfg:
+                    tok = getattr(self, "backbone_tokenizer", None) or getattr(self, "tokenizer", None)
+                    if tok is not None and hasattr(tok, "get_vocab"):
+                        vocab = tok.get_vocab()
+                        atom_names = [f"[atoms_{i}]" for i in range(8)]
+                        if all(name in vocab for name in atom_names):
+                            crystal_cfg["atom_token_ids"] = [int(vocab[name]) for name in atom_names]
+                self.decoders["crystal"] = CrystalDecoder(
+                    d_model=target_dim, **crystal_cfg
+                )
             elif _dec_name == "time_series":
                 # Direct multi-horizon quantile forecaster. Reads pooled
                 # backbone hidden states; defaults pull from the time-series
@@ -801,6 +836,92 @@ class UnifiedTransformer(nn.Module):
                     return pad_id
         return None
 
+    def _project_modality_features(self, modality, features):
+        projector = self.projectors[modality]
+        parameter = next(projector.parameters(), None)
+        if parameter is not None and features.is_floating_point():
+            features = features.to(dtype=parameter.dtype)
+        return projector(features)
+
+    def configure_trainable_token_embeddings(
+        self, token_ids: list[int | str] | tuple[int | str, ...] | None = None
+    ) -> list[nn.Parameter]:
+        """Keep selected token-embedding rows trainable while masking all other rows.
+
+        Idempotent: removes any prior row-mask hooks before installing new ones,
+        so callers can safely re-invoke after ``apply_lora_torchtune`` or resume.
+        Callers building AdamW parameter groups should pass ``weight_decay=0.0``
+        for the returned weights so masked base-vocabulary rows stay unchanged.
+        """
+        for handle in getattr(self, "_embedding_grad_hook_handles", []):
+            handle.remove()
+        self._embedding_grad_hook_handles = []
+        self._trainable_token_id_list = ()
+
+        specs = self.config.trainable_token_ids if token_ids is None else token_ids
+        if not specs:
+            return []
+        if self.backbone is None or not hasattr(self.backbone, "get_input_embeddings"):
+            raise RuntimeError("trainable_token_ids requires a backbone with get_input_embeddings()")
+        input_emb = self.backbone.get_input_embeddings()
+        if input_emb is None or not hasattr(input_emb, "weight"):
+            raise RuntimeError("Backbone input embeddings have no weight parameter")
+        embed_weight = input_emb.weight
+        vocab_size = embed_weight.shape[0]
+        tokenizer = getattr(self, "backbone_tokenizer", None) or getattr(self, "tokenizer", None)
+        vocab = tokenizer.get_vocab() if tokenizer is not None and hasattr(tokenizer, "get_vocab") else None
+
+        resolved: list[int] = []
+        seen: set[int] = set()
+        for entry in specs:
+            if isinstance(entry, bool):
+                raise TypeError("trainable_token_ids entries must be int IDs or token strings")
+            if isinstance(entry, int):
+                tid = entry
+            elif isinstance(entry, str):
+                if vocab is None or entry not in vocab:
+                    raise ValueError(f"Unknown trainable token {entry!r} not in tokenizer vocabulary")
+                tid = int(vocab[entry])
+            else:
+                raise TypeError(
+                    f"trainable_token_ids entries must be int or str, got {type(entry).__name__}"
+                )
+            if not (0 <= tid < vocab_size):
+                raise ValueError(
+                    f"trainable token ID {tid} out of range for embedding table size {vocab_size}"
+                )
+            if tid not in seen:
+                seen.add(tid)
+                resolved.append(tid)
+
+        row_mask = torch.zeros(vocab_size, dtype=torch.bool)
+        row_mask[resolved] = True
+        self._trainable_token_id_list = tuple(resolved)
+
+        targets = [embed_weight]
+        if hasattr(self.backbone, "get_output_embeddings"):
+            output_emb = self.backbone.get_output_embeddings()
+            if (
+                output_emb is not None
+                and hasattr(output_emb, "weight")
+                and output_emb.weight is not embed_weight
+                and output_emb.weight.shape[0] == vocab_size
+            ):
+                targets.append(output_emb.weight)
+
+        def _make_hook(mask_cpu: torch.Tensor):
+            def _hook(grad: torch.Tensor) -> torch.Tensor:
+                mask = mask_cpu.to(device=grad.device)
+                return grad * mask.unsqueeze(1).to(dtype=grad.dtype)
+            return _hook
+
+        for weight in targets:
+            weight.requires_grad = True
+            self._embedding_grad_hook_handles.append(
+                weight.register_hook(_make_hook(row_mask))
+            )
+        return targets
+
     def _process_multimodal_embeddings(self, inputs):
         """Encodes and projects all modalities into a list of (name, tensor).
 
@@ -850,8 +971,10 @@ class UnifiedTransformer(nn.Module):
                 # _merge_text_input_ids_with_modality_embeds).
                 if modality == Modality.DNA and isinstance(inputs[modality], dict):
                     raw_features = inputs[modality]
-                    if "dna_reference" in raw_features and "dna_variant" in raw_features:
+                    if "dna_reference" in raw_features or "dna_variant" in raw_features:
                         for sub_modality in ("dna_reference", "dna_variant"):
+                            if sub_modality not in raw_features:
+                                continue
                             feature = raw_features[sub_modality]
                             if (
                                 isinstance(feature, list | tuple)
@@ -872,7 +995,7 @@ class UnifiedTransformer(nn.Module):
                                 sub_encoded = sub_encoded.detach()
 
                             try:
-                                projected = self.projectors[modality](sub_encoded)
+                                projected = self._project_modality_features(modality, sub_encoded)
                             except Exception as e:
                                 logger.error(f"Error projecting {sub_modality}: {e}")
                                 logger.error(f"Feature Shape: {sub_encoded.shape}")
@@ -915,7 +1038,7 @@ class UnifiedTransformer(nn.Module):
 
                 # 2. Project
                 try:
-                    projected = self.projectors[modality](features)
+                    projected = self._project_modality_features(modality, features)
                 except Exception as e:
                     logger.error(f"Error projecting {modality}: {e}")
                     logger.error(f"Feature Shape: {features.shape}")
@@ -967,6 +1090,7 @@ class UnifiedTransformer(nn.Module):
         metadata,
         pad_id=None,
         modality_pad_masks=None,
+        text_labels=None,
     ):
         """
         Replaces the special modality tokens in input_ids with the corresponding
@@ -974,7 +1098,8 @@ class UnifiedTransformer(nn.Module):
 
         Args:
             embeddings_list: List of (modality_name, embedding_tensor) tuples. Includes text modality embeddings.
-            labels: Optional labels aligned with input_ids (text tokens only).
+            text_labels: Optional labels aligned with input_ids. Non-target
+                positions, including padding and modality markers, must be -100.
             pad_id: Optional pad token id used to drop padding from the merge.
         Returns:
             final_embedding: (B, T_total, D_model)
@@ -985,6 +1110,8 @@ class UnifiedTransformer(nn.Module):
         embeddings_by_modality = {m: e for m, e in embeddings_list}
         if "text" not in embeddings_by_modality:
             raise ValueError("Interleaving requires text embeddings to be present.")
+        if metadata is None and text_labels is None:
+            raise ValueError("Interleaving requires metadata or text_labels")
 
         batch_size, sequence_length = input_ids.shape
         embed_dim = input_embeds.shape[-1]
@@ -1009,7 +1136,9 @@ class UnifiedTransformer(nn.Module):
             if parent_modality not in self.config.modalities or modality == "text":
                 continue
             if modality not in embeddings_by_modality:
-                raise ValueError(f"Missing embeddings for modality '{modality}'.")
+                if ((input_ids == start_idx) | (input_ids == end_idx)).any():
+                    raise ValueError(f"Missing embeddings for modality '{modality}'.")
+                continue
 
             start_mask = input_ids == start_idx
             end_mask = input_ids == end_idx
@@ -1030,12 +1159,34 @@ class UnifiedTransformer(nn.Module):
         slot_size[end_any] = 0
         slot_size[pad_mask] = 0  # Padding tokens don't occupy output slots
 
+        variable_lengths = {}
+        if "crystal" in embeddings_by_modality and "crystal" not in modalities:
+            crystal_lengths = cached_orb_lengths(
+                embeddings_by_modality["crystal"], (modality_pad_masks or {}).get("crystal")
+            )
+            if crystal_lengths.any():
+                raise ValueError("Crystal features require configured crystal marker tokens")
+        if "crystal" in modalities:
+            crystal_lengths = cached_orb_lengths(
+                embeddings_by_modality["crystal"], (modality_pad_masks or {}).get("crystal")
+            )
+            if crystal_lengths.device != input_ids.device:
+                raise ValueError("Crystal features and input_ids must be on the same device")
+            crystal_index = modalities.index("crystal")
+            crystal_markers = (start_modality_idx == crystal_index).sum(dim=1)
+            if not torch.equal(crystal_markers, (crystal_lengths > 0).long()):
+                raise ValueError("Each nonempty crystal needs exactly one marker pair, and empty rows need none")
+            variable_lengths["crystal"] = crystal_lengths
+
         for i, modality in enumerate(modalities):
             start_mask = start_modality_idx == i
             if start_mask.any():
-                encoder_key = _PARENT_MODALITY.get(modality, modality)
-                tokens_per = int(self.encoders[encoder_key].tokens_per_instance())
-                slot_size[start_mask] = tokens_per
+                if modality == "crystal":
+                    slot_size[start_mask] = variable_lengths[modality][torch.where(start_mask)[0]]
+                else:
+                    encoder_key = _PARENT_MODALITY.get(modality, modality)
+                    tokens_per = int(self.encoders[encoder_key].tokens_per_instance())
+                    slot_size[start_mask] = tokens_per
 
         # sanity checks
         for modality, (start_idx, end_idx) in (
@@ -1079,7 +1230,8 @@ class UnifiedTransformer(nn.Module):
                 f"max_merged_seq_length={merged_limit}. Oversized merged sequences "
                 f"drive O(T^2) attention memory; on XPU this surfaces as a silent "
                 f"GPU page-fault (issue #120/#123). Modalities present: {modalities}. "
-                f"Sample metadata (prompt_len target_len): {metadata[worst]!r}."
+                f"Sample metadata (prompt_len target_len): "
+                f"{metadata[worst] if metadata is not None else None!r}."
             )
             if self.config.merged_seq_length_guard == "warn":
                 logger.warning(msg + " Proceeding anyway (guard mode='warn').")
@@ -1105,9 +1257,12 @@ class UnifiedTransformer(nn.Module):
                 self.encoders[_PARENT_MODALITY.get(modality, modality)].tokens_per_instance()
             )
             for modality in modalities
+            if modality != "crystal"
         }
         expected_tokens = {
-            modality: (start_modality_idx == i).sum(dim=-1) * tokens_per_instance[modality]
+            modality: variable_lengths[modality] if modality == "crystal" else (
+                (start_modality_idx == i).sum(dim=-1) * tokens_per_instance[modality]
+            )
             for i, modality in enumerate(modalities)
         }
 
@@ -1128,6 +1283,18 @@ class UnifiedTransformer(nn.Module):
         full_labels = torch.full(
             (batch_size, T_total), -100, dtype=labels.dtype, device=labels.device
         )
+        if text_labels is not None:
+            if (
+                not isinstance(text_labels, torch.Tensor)
+                or text_labels.shape != input_ids.shape
+                or text_labels.dtype != torch.long
+            ):
+                raise ValueError("text_labels must be int64 and match input_ids shape")
+            text_labels = text_labels.to(input_ids.device)
+            supervised = text_labels != -100
+            if (supervised & (~text_mask | (text_labels != input_ids))).any():
+                raise ValueError("text_labels may supervise only matching non-padding text tokens")
+            full_labels[batch_indices, text_positions] = text_labels[batch_indices, text_indices]
 
         # for each element of the batch, copy in the modality features
         for b_idx in range(batch_size):
@@ -1142,33 +1309,36 @@ class UnifiedTransformer(nn.Module):
             # loss over every text token in the merged sequence (question +
             # answer). DNA slot positions stay -100 (no discrete target exists
             # for a continuous embedding).
-            if metadata[b_idx] == "[dna_bioreason]":
-                text_positions_b = new_token_positions[b_idx][text_mask[b_idx]]
-                text_ids_b = input_ids[b_idx][text_mask[b_idx]]
-                full_labels[b_idx, text_positions_b] = text_ids_b
-            else:
-                prompt_len, target_len = metadata[b_idx].split(" ")
-                prompt_len = int(prompt_len)
-                target_len = int(target_len)
-                old_len = prompt_len + target_len
-                # calculate new prompt len
-                prompt_growth = total_len[b_idx] - old_len
-                new_prompt_len = prompt_len + prompt_growth
-                labels[b_idx, new_prompt_len : new_prompt_len + target_len] = (
-                    1  # Mark label positions (after prompt)
-                )
-                # copy in answer tokens where labels == 1
-
-                full_labels[b_idx, labels[b_idx] == 1] = input_ids[
-                    b_idx, prompt_len : prompt_len + target_len
-                ]
+            if text_labels is None:
+                if metadata[b_idx] == "[dna_bioreason]":
+                    text_positions_b = new_token_positions[b_idx][text_mask[b_idx]]
+                    text_ids_b = input_ids[b_idx][text_mask[b_idx]]
+                    full_labels[b_idx, text_positions_b] = text_ids_b
+                else:
+                    prompt_len, target_len = metadata[b_idx].split(" ")
+                    prompt_len = int(prompt_len)
+                    target_len = int(target_len)
+                    old_len = prompt_len + target_len
+                    # calculate new prompt len
+                    prompt_growth = total_len[b_idx] - old_len
+                    new_prompt_len = prompt_len + prompt_growth
+                    labels[b_idx, new_prompt_len : new_prompt_len + target_len] = (
+                        1  # Mark label positions (after prompt)
+                    )
+                    # copy in answer tokens where labels == 1
+                    full_labels[b_idx, labels[b_idx] == 1] = input_ids[
+                        b_idx, prompt_len : prompt_len + target_len
+                    ]
 
             for pos in span_positions:
                 modality_index = int(start_modality_idx[b_idx, pos].item())
                 if modality_index < 0:
                     continue
                 modality = modalities[modality_index]
-                tokens_per = tokens_per_instance[modality]
+                tokens_per = (
+                    int(variable_lengths[modality][b_idx])
+                    if modality == "crystal" else tokens_per_instance[modality]
+                )
                 # indices in the final_embedding tensor for copying to
                 start_out = int(new_token_positions[b_idx, pos].item())
                 end_out = start_out + tokens_per
@@ -1201,24 +1371,65 @@ class UnifiedTransformer(nn.Module):
         return final_embedding, final_attention_mask, position_ids, full_labels
 
     # ------------------------------------------------------------------
-    # Auxiliary (non-text) output decoders
+    # Auxiliary (non-text) output decoders and task-routed loss dispatch
     # ------------------------------------------------------------------
     # Targets are passed in `inputs` under "<decoder_name>_target", e.g.
     # inputs["time_series_target"] of shape (B, H, V). text/action are handled
     # by their own paths and never treated as auxiliary here.
-    _AUX_DECODER_NAMES = ("time_series", "geometry", "graph")
+    _AUX_DECODER_NAMES = ("time_series", "geometry", "graph", "dna_expression", "crystal")
+    TASK_DECODER_ROUTES: dict[str, tuple[str, ...]] = {
+        "text_lm": ("text",),
+        "alm_core": ("text",),
+        "scits_qa": ("text",),
+        "kegg_qa": ("text",),
+        "scits_forecast": ("time_series",),
+        "dream_expr": ("dna_expression",),
+        "alm_edit": ("crystal",),
+    }
+
+    def _resolve_task_decoders(
+        self, inputs: dict[str, torch.Tensor], task_id: str | None
+    ) -> set[str] | None:
+        batch_task = inputs.get("_task_id")
+        if task_id is not None and batch_task is not None and task_id != batch_task:
+            raise ValueError(f"Conflicting task_id={task_id!r} and inputs['_task_id']={batch_task!r}")
+        resolved = batch_task if task_id is None else task_id
+        if resolved is None:
+            return None
+        if resolved not in self.TASK_DECODER_ROUTES:
+            raise ValueError(
+                f"Unknown task_id {resolved!r}; expected one of {sorted(self.TASK_DECODER_ROUTES)}"
+            )
+        decoders = set(self.TASK_DECODER_ROUTES[resolved])
+        missing = decoders - set(self.decoders)
+        if missing:
+            raise ValueError(
+                f"Task {resolved!r} requires unconfigured decoder(s): {sorted(missing)}"
+            )
+        return decoders
 
     def _collect_aux_decoder_targets(
-        self, inputs: dict[str, torch.Tensor]
+        self, inputs: dict[str, torch.Tensor], allowed: set[str] | None = None
     ) -> dict[str, torch.Tensor]:
         """Return {decoder_name: target} for built aux decoders with a target."""
         found: dict[str, torch.Tensor] = {}
         for name in self._AUX_DECODER_NAMES:
             if name not in self.decoders:
                 continue
+            if allowed is not None and name not in allowed:
+                continue
             target = inputs.get(f"{name}_target")
             if target is not None:
                 found[name] = target
+        if allowed is not None:
+            missing_targets = [
+                name for name in sorted(allowed)
+                if name != "text" and name not in found
+            ]
+            if missing_targets:
+                raise ValueError(
+                    f"Task route requires target key(s): {[f'{n}_target' for n in missing_targets]}"
+                )
         return found
 
     def _aux_decoder_loss(
@@ -1251,7 +1462,7 @@ class UnifiedTransformer(nn.Module):
                 count = (
                     mask.flatten(1).any(dim=1).sum()
                     if mask is not None
-                    else torch.tensor(target.shape[0], device=dec_loss.device)
+                    else torch.tensor(len(target), device=dec_loss.device)
                 )
                 components[name] = (dec_loss.detach(), count)
             total = dec_loss if total is None else total + dec_loss
@@ -1354,8 +1565,8 @@ class UnifiedTransformer(nn.Module):
     ):
         if "text" not in inputs:
             raise ValueError("Interleaved QA requires 'text' input_ids.")
-        if "_metadata" not in inputs:
-                raise ValueError("Interleaved QA requires '_metadata' input.")
+        if "_metadata" not in inputs and "text_labels" not in inputs:
+            raise ValueError("Interleaved QA requires '_metadata' or 'text_labels' input.")
         
         embeddings_by_modality = {m: e for m, e in embeddings}
         input_ids = inputs["text"]
@@ -1368,9 +1579,10 @@ class UnifiedTransformer(nn.Module):
                 input_ids=input_ids,
                 input_embeds=input_embeds,
                 embeddings_list=embeddings,
-                metadata=inputs["_metadata"],
+                metadata=inputs.get("_metadata"),
                 pad_id=pad_id,
                 modality_pad_masks=modality_pad_masks,
+                text_labels=inputs.get("text_labels"),
             )
         )
         return x, attention_mask, position_ids, full_labels
@@ -1389,16 +1601,26 @@ class UnifiedTransformer(nn.Module):
             inputs_embeds=x, attention_mask=mask, position_ids=position_ids,
             output_hidden_states=True, return_dict=True, use_cache=False,
         )
+        text_positions = text_positions.to(weight.device)
+        merged_token_ids = torch.full(mask.shape, -1, dtype=torch.long, device=weight.device)
+        valid_text = text_positions >= 0
+        batch_indices = torch.arange(mask.shape[0], device=weight.device)[:, None].expand_as(text_positions)
+        merged_token_ids[batch_indices[valid_text], text_positions[valid_text]] = (
+            inputs["text"].to(weight.device)[valid_text]
+        )
         condition = DecoderCondition(
             hidden_states=outputs.hidden_states[-1], attention_mask=mask,
             modality_spans=spans,
             provenance={"backbone": self.config.llm_backbone_id, "fusion": "interleave" if self.config.is_interleaved_qa else "prefix"},
+            token_ids=merged_token_ids,
         )
-        return condition, outputs.logits, text_positions.to(weight.device), x
+        return condition, outputs.logits, text_positions, x
 
     def _route_outputs(self, inputs, targets=None, requested_outputs=None,
                        output_specs=None, native_context=None, decoder_kwargs=None,
                        generate=False):
+        if "text_labels" in inputs:
+            raise ValueError("Structured decoding uses explicit targets, not text_labels")
         names = list(self.config.output_decoders if requested_outputs is None else requested_outputs)
         if not names or len(set(names)) != len(names):
             raise ValueError("requested_outputs must contain distinct decoder names")
@@ -1440,6 +1662,7 @@ class UnifiedTransformer(nn.Module):
                     native_context=dict((native_context or {}).get(name, {})),
                     output_spec=dict((output_specs or {}).get(name, {})),
                     provenance=condition.provenance,
+                    token_ids=condition.token_ids,
                 )
                 if generate:
                     result.predictions[name] = self.decoders[name].generate_condition(decoder_condition, **kwargs)
@@ -1473,7 +1696,7 @@ class UnifiedTransformer(nn.Module):
     def forward(
         self, inputs: dict[str, torch.Tensor], labels: torch.Tensor | None = None,
         *, requested_outputs=None, targets=None, output_specs=None,
-        native_context=None, decoder_kwargs=None,
+        native_context=None, decoder_kwargs=None, task_id: str | None = None,
     ):
         """
         Args:
@@ -1482,6 +1705,10 @@ class UnifiedTransformer(nn.Module):
         Returns:
             logits: (B, T_total, Vocab_Size) OR Loss object if labels provided to backbone
         """
+        if "text_labels" in inputs and (
+            self.is_vla or not self.config.is_interleaved_qa
+        ):
+            raise ValueError("text_labels currently require interleaved QA mode")
         if requested_outputs is not None:
             if labels is not None:
                 raise ValueError("Use explicit targets with requested_outputs, not legacy labels")
@@ -1714,10 +1941,11 @@ class UnifiedTransformer(nn.Module):
                     if mask_padded
                     else torch.ones(B_fwd, T_fwd, device=x.device, dtype=torch.long)
                 )
+            active_decoders = self._resolve_task_decoders(inputs, task_id)
             # Only request hidden states when an auxiliary (non-text) decoder
             # actually has a target in this batch — keeps the default text
             # path allocation-identical to before.
-            aux_targets = self._collect_aux_decoder_targets(inputs)
+            aux_targets = self._collect_aux_decoder_targets(inputs, allowed=active_decoders)
             aux_target_masks = {
                 name: inputs[f"{name}_target_mask"]
                 for name in aux_targets
@@ -1742,11 +1970,24 @@ class UnifiedTransformer(nn.Module):
                 full_labels[:, 1:] = full_labels[:, 1:].masked_fill(
                     ~attention_mask[:, :-1].to(device=full_labels.device, dtype=torch.bool), -100
                 )
-            ts_target_mask = inputs.get("time_series_target_mask")
-            if full_labels is not None and ts_target_mask is not None and "time_series" in self.decoders:
-                # Forecast captions are pure prompts; the forecast decoder is their only loss.
-                forecast_rows = ts_target_mask.flatten(1).any(dim=1).to(full_labels.device)
-                full_labels = full_labels.masked_fill(forecast_rows[:, None], -100)
+            if full_labels is not None:
+                if active_decoders is not None and "text" not in active_decoders:
+                    full_labels = full_labels.new_full(full_labels.shape, -100)
+                else:
+                    ts_target_mask = inputs.get("time_series_target_mask")
+                    if ts_target_mask is not None and "time_series" in self.decoders:
+                        # Forecast captions are pure prompts; the forecast decoder is their only loss.
+                        forecast_rows = ts_target_mask.flatten(1).any(dim=1).to(full_labels.device)
+                        full_labels = full_labels.masked_fill(forecast_rows[:, None], -100)
+                    for non_text_name in ("dna_expression", "crystal"):
+                        if non_text_name not in self.decoders or inputs.get(f"{non_text_name}_target") is None:
+                            continue
+                        row_mask = inputs.get(f"{non_text_name}_target_mask")
+                        if row_mask is not None:
+                            rows = row_mask.flatten(1).any(dim=1).to(full_labels.device)
+                            full_labels = full_labels.masked_fill(rows[:, None], -100)
+                        else:
+                            full_labels = full_labels.new_full(full_labels.shape, -100)
             # Guard against empty text loss NaN
             if full_labels is not None and not (full_labels[:, 1:] != -100).any():
                 loss = logits[:, 0, 0].sum() * 0.0

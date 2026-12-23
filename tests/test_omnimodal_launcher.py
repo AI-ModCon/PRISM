@@ -1,0 +1,170 @@
+"""Unit tests for the Part 1 omnimodal launcher, preflight gate, and run manifest."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from applications.omnimodal.launch_part1 import (
+    build_hydra_overrides,
+    build_run_manifest,
+    main,
+    run_preflight,
+)
+
+pytestmark = pytest.mark.unit
+
+
+def test_dry_run_overrides_snapshot_for_frozen_and_lora():
+    variant, overrides, cli = build_hydra_overrides(
+        preset="joint_6task_tulu3", regime="maximal_frozen", seed=7
+    )
+    assert variant == "PRISM-OMNIMODAL-1B-FROZEN"
+    assert overrides["model"] == "prism_olmo_1b_omnimodal"
+    assert overrides["data.mixture_preset"] == "joint_6task_tulu3"
+    assert overrides["system.seed"] == 7
+    assert "training.lora_enabled=false" in cli
+
+    lora_variant, lora_overrides, lora_cli = build_hydra_overrides(
+        preset="joint_6task_uniform", regime="lora", seed=11
+    )
+    assert lora_variant == "PRISM-OMNIMODAL-1B-LORA"
+    assert lora_overrides["training.lora_r"] == 32
+    assert lora_overrides["training.lora_alpha"] == 64
+    assert "training.lora_target_modules=null" in lora_cli
+
+    with pytest.raises(ValueError, match="Unsupported scale"):
+        build_hydra_overrides(preset="joint_6task_tulu3", regime="lora", seed=1, scale="7b")
+
+
+def test_offline_preflight_validates_tokenizer_and_flags_missing_assets(tmp_path):
+    ok = run_preflight(preset="joint_6task_tulu3")
+    assert ok["ok"] is True
+    assert isinstance(ok["tokenizer_sha256"], str) and len(ok["tokenizer_sha256"]) == 64
+    assert ok["resolved_weights"]["text_lm"] == pytest.approx(0.10)
+
+    bad = run_preflight(
+        preset="joint_6task_tulu3",
+        source_roots={"text_lm": str(tmp_path / "missing_tulu")},
+        backbone_dir=tmp_path / "missing_olmo",
+        csp_dir=tmp_path / "missing_csp",
+    )
+    assert bad["ok"] is False
+    assert len(bad["errors"]) == 3
+
+
+def test_cli_dry_run_writes_run_manifest(tmp_path, capsys):
+    manifest_path = tmp_path / "run_manifest.json"
+    rc = main([
+        "--preset", "joint_6task_tulu3",
+        "--regime", "lora",
+        "--seed", "99",
+        "--dry-run",
+        "--write-manifest", str(manifest_path),
+    ])
+    assert rc == 0
+    captured = capsys.readouterr().out
+    assert "variant=PRISM-OMNIMODAL-1B-LORA" in captured
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["variant_id"] == "PRISM-OMNIMODAL-1B-LORA"
+    assert manifest["seed"] == 99
+    assert manifest["preflight_ok"] is True
+    assert len(manifest["tokenizer_sha256"]) == 64
+    assert manifest["expanded_weights"]["alm_edit/atomtxt"] == pytest.approx(0.15 * 0.40)
+
+
+def test_aurora_pbs_job_template_syntax_and_defaults():
+    import subprocess
+    from pathlib import Path
+
+    script = Path("applications/omnimodal/submit_omnimodal_aurora.sh")
+    text = script.read_text(encoding="utf-8")
+    assert "#PBS -l select=1" in text
+    assert "#PBS -l filesystems=home:flare" in text
+    # No expired reservation defaults.
+    assert "-q R" not in text and "reservation" not in text.lower() or "not hardcoded to any reservation" in text
+    assert 'NUM_XPUS="${NUM_XPUS:-6}"' in text
+    res = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stderr
+
+
+@pytest.mark.parametrize(
+    ("mpi_env", "expected"),
+    [
+        ({"PALS_RANKID": "3", "PALS_LOCAL_RANKID": "3", "PALS_LOCAL_SIZE": "6"}, (3, 6, 3, 6)),
+        ({"PMI_RANK": "1", "PMI_SIZE": "2", "MPI_LOCALRANKID": "1", "MPI_LOCALNRANKS": "2"}, (1, 2, 1, 2)),
+    ],
+)
+def test_aurora_rank_wrapper_maps_mpi_environment(mpi_env, expected):
+    import os
+    import subprocess
+
+    env = {"PATH": os.environ["PATH"], "NUM_XPUS": "6", **mpi_env}
+    result = subprocess.run(
+        ["bash", "applications/omnimodal/launch_aurora_rank.sh", "bash", "-c",
+         'printf "%s %s %s %s" "$RANK" "$WORLD_SIZE" "$LOCAL_RANK" "$LOCAL_WORLD_SIZE"'],
+        env=env, capture_output=True, text=True, check=True,
+    )
+    assert tuple(map(int, result.stdout.split())) == expected
+
+
+def test_aurora_rank_wrapper_rejects_missing_rank():
+    import os
+    import subprocess
+
+    result = subprocess.run(
+        ["bash", "applications/omnimodal/launch_aurora_rank.sh", "true"],
+        env={"PATH": os.environ["PATH"], "NUM_XPUS": "2"},
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert "did not supply rank" in result.stderr
+
+
+def test_aurora_launcher_forwards_runtime_settings(tmp_path):
+    import os
+    import subprocess
+
+    python = tmp_path / "python"
+    python.write_text(
+        """#!/bin/bash
+case "$1" in
+  applications/omnimodal/launch_part1.py)
+    while [ "$1" != "--write-manifest" ]; do shift; done
+    printf '{"hydra_cli": []}' > "$2" ;;
+  -c) ;;
+  src/train.py)
+    printf '%s\\n' "$FI_PROVIDER" "$RANK" "$WORLD_SIZE" "$LOCAL_RANK" "$@" > "$AUDIT_FILE" ;;
+  *) exit 1 ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    mpi = tmp_path / "mpiexec"
+    mpi.write_text(
+        """#!/bin/bash
+shift 4
+export PALS_RANKID=0 PALS_LOCAL_RANKID=0 PALS_LOCAL_SIZE=2
+exec "$@"
+""",
+        encoding="utf-8",
+    )
+    python.chmod(0o755)
+    mpi.chmod(0o755)
+    audit = tmp_path / "launch.txt"
+    env = {
+        **os.environ,
+        "PRISM_PYTHON": str(python), "PRISM_MPIEXEC": str(mpi),
+        "PRISM_FI_PROVIDER": "test-provider", "WANDB_MODE": "offline",
+        "NUM_XPUS": "2", "RUN_DIR": str(tmp_path / "run"), "AUDIT_FILE": str(audit),
+    }
+    for key in ("PMI_RANK", "PMI_SIZE", "MPI_LOCALRANKID", "PALS_SIZE"):
+        env.pop(key, None)
+    subprocess.run(
+        ["bash", "applications/omnimodal/submit_omnimodal_aurora.sh"],
+        env=env, capture_output=True, text=True, check=True,
+    )
+    lines = audit.read_text(encoding="utf-8").splitlines()
+    assert lines[:4] == ["test-provider", "0", "2", "0"]
+    assert "wandb.mode=offline" in lines

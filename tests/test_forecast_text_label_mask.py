@@ -118,6 +118,71 @@ def test_no_forecast_decoder_leaves_text_labels_untouched(offline_hf):
     assert (labels != -100).any(dim=1).all()
 
 
+def test_task_routed_loss_dispatch_masks_non_text_routes_and_supports_text_only(offline_hf):
+    from src.decoders import RegressionDecoder
+
+    backbone = _StubBackbone(vocab_size=64, hidden_size=8)
+    tokenizer = MagicMock()
+    tokenizer.__len__ = lambda self=None: 64
+    tokenizer.pad_token_id = PAD_ID
+    config = ModelConfig(
+        d_model=8,
+        llm_backbone_id="Qwen/Qwen3-0.6B",
+        modalities=["text", "crystal"],
+        is_interleaved_qa=True,
+        modality_start_end_token_indices={"crystal": (60, 61)},
+        max_crystal_atoms=4,
+    )
+    with (
+        patch("transformers.AutoModelForCausalLM.from_pretrained", return_value=backbone),
+        patch("transformers.AutoTokenizer.from_pretrained", return_value=tokenizer),
+    ):
+        model = UnifiedTransformer(config).eval()
+    model.decoders["time_series"] = _StubForecastDecoder()
+    model.decoders["dna_expression"] = RegressionDecoder(8, 1, pool="last")
+    model.decoders["crystal"] = _StubForecastDecoder()
+
+    text = torch.tensor([[5, 6, 7, 8], [9, 10, 11, 12]], dtype=torch.long)
+    text_labels = torch.tensor([[-100, -100, 7, 8], [-100, -100, 11, 12]], dtype=torch.long)
+
+    with patch.object(UnifiedTransformer, "_resolve_pad_id", lambda self: PAD_ID):
+        # 1. Pure text-only batch with crystal modality configured (no crystal input).
+        _, loss_text = model({"text": text, "text_labels": text_labels}, task_id="text_lm")
+        assert torch.isfinite(loss_text)
+        assert list(model.last_loss_components) == ["text"]
+
+        # 2. dream_expr routes only to dna_expression and masks text labels, ignoring ts target.
+        _, loss_dna = model(
+            {
+                "text": text,
+                "text_labels": text_labels,
+                "dna_expression_target": torch.tensor([[1.0], [2.0]]),
+                "time_series_target": torch.zeros(2, 4, 1),
+                "_task_id": "dream_expr",
+            }
+        )
+        assert torch.isfinite(loss_dna)
+        assert list(model.last_loss_components) == ["dna_expression"]
+
+        # 3. alm_edit routes only to crystal (list target) and keeps prompt unsupervised.
+        _, loss_edit = model(
+            {
+                "text": text,
+                "text_labels": text_labels,
+                "crystal_target": [{"atomic_numbers": [11, 17]}, {"atomic_numbers": [26, 8]}],
+            },
+            task_id="alm_edit",
+        )
+        assert loss_edit.item() == pytest.approx(AUX_LOSS)
+        assert list(model.last_loss_components) == ["crystal"]
+
+        # 4. Unknown task_id and missing required target fail explicitly.
+        with pytest.raises(ValueError, match="Unknown task_id"):
+            model({"text": text, "text_labels": text_labels}, task_id="bogus")
+        with pytest.raises(ValueError, match="dna_expression_target"):
+            model({"text": text, "text_labels": text_labels}, task_id="dream_expr")
+
+
 def test_mixed_batch_reports_text_and_forecast_components(offline_hf):
     model = _build_model()
     labels, loss = _run(model, target_rows=[True, False])

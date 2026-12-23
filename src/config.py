@@ -119,6 +119,8 @@ class TrainingConfig:
     freeze_llm: bool = True
     freeze_vit: bool = True
     freeze_connector: bool = False  # If True, projector is loaded but not updated (Stage 2)
+    frozen_projectors: list[str] = field(default_factory=list)
+    use_omnimodal_freeze_policy: bool = False
     data_num_workers: int = 4
     calvin_root: str | None = os.environ.get(
         "PRISM_CALVIN_ROOT", "/flare/<project>/<user>/vla_training/calvin_dataset"
@@ -242,6 +244,10 @@ class ModelConfig:
     )
     freeze_backbone: bool = True  # If True, freezes the backbone weights
     freeze_encoders: bool = True  # If True, freezes all modality encoders (Zone 1)
+    # Token IDs or literal special-token names whose embedding rows stay
+    # trainable (via gradient row-masking) even when the backbone is frozen
+    # or LoRA-adapted. Base vocabulary rows receive zero gradient.
+    trainable_token_ids: list[int | str] | None = None
     text_dropout: float = 0.0  # Text-Only Dropout (Input Masking)
     is_vla: bool = False
     pose_dim: int = 15
@@ -274,7 +280,11 @@ class ModelConfig:
     # strings are coerced to Modality in __post_init__. Because
     # Modality(str, Enum), comparisons like `Modality.IMAGE in modalities`
     # work whether elements are enum members or plain strings.
-    modalities: list[Modality] = field(default_factory=lambda: list(ALL_MODALITIES))
+    modalities: list[Modality] = field(
+        default_factory=lambda: [m for m in ALL_MODALITIES if m is not Modality.CRYSTAL]
+    )
+    # ALM reserves 256 of its 2048 tokens for text.
+    max_crystal_atoms: int = 1792
 
     # Timeseries specific
     is_timeseries: bool = False
@@ -373,6 +383,7 @@ class ModelConfig:
     # depth = num_layers). Variants documented in ModalityProjector.VARIANT_MAP.
     projector_hidden_mult: int = 1
     projector_num_layers: int = 2
+    projector_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         # Coerce YAML / CLI / preset strings (and OmegaConf ListConfig elements)

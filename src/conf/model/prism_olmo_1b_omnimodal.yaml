@@ -1,0 +1,121 @@
+# Common 1B omnimodal preset (OLMo-1B July 2024).
+# Covers ALM Core, ALM Edit (input path; crystal decoder added separately),
+# SCITS QA + quantile forecasting, KEGG DNA QA, DREAM expression regression,
+# and Tulu 3 text-only SFT co-training.
+
+backbone_id: "allenai/OLMo-1B-0724-hf"
+backbone_revision: "d7cbab742d80589e714b1a2d7f838dcd21cbe143"
+tokenizer_id: "tokenizers/prism-olmo-1b-omnimodal"
+
+freeze_backbone: true
+freeze_encoders: true
+is_vla: false
+pose_dim: 15
+action_dim: 7
+
+# Keep newly added omnimodal + DNA splice token rows trainable (row-masked,
+# zero weight decay) across both maximal-frozen and LoRA regimes.
+trainable_token_ids:
+  - "<crystal_start>"
+  - "<crystal_end>"
+  - "[atoms_0]"
+  - "[atoms_1]"
+  - "[atoms_2]"
+  - "[atoms_3]"
+  - "[atoms_4]"
+  - "[atoms_5]"
+  - "[atoms_6]"
+  - "[atoms_7]"
+  - "<|im_start|>"
+  - "<|im_end|>"
+  - "<dna_ref_start>"
+  - "<dna_ref_end>"
+  - "<dna_var_start>"
+  - "<dna_var_end>"
+
+# OLMo-1B projector normalization (matches text token norm ~0.25-0.3).
+projector_norm_mode: "l2_token"
+projector_target_norm: 0.25
+projector_modality_embed_pos: "after_norm"
+projector_modality_embed_scale: 0.0055
+projector_hidden_mult: 1
+projector_num_layers: 2
+projector_overrides:
+  crystal:
+    norm_mode: "l2_token"
+    target_norm: 0.25
+    modality_embed_pos: "after_norm"
+    modality_embed_scale: 0.0055
+
+# Per-modality raw encoder widths.
+d_text: 2048
+d_img: 768
+d_ts: 4096
+d_geo: 512
+d_table: 768
+d_dna: 2560  # NT-2.5B native hidden width; prevents a random frozen adapter
+d_graph: 0
+
+dna_model_name: "InstaDeepAI/nucleotide-transformer-2.5b-multi-species"
+dna_is_evo2: false
+
+# Cached OrbV3 crystal input cap.
+max_crystal_atoms: 1792
+max_merged_seq_length: 2048
+
+# Intern-S2-397B time-series encoder settings (from prism_olmo1b_intern_s2_397b_ts_forecast.yaml).
+is_timeseries: true
+ts_variates: 10
+max_ts_length: 512
+normalize_ts_in_encoder: true
+ts_projector: "intern_s2_397b"
+ts_encoder_id: "${oc.env:HF_HOME,/flare/ModCon/pemami}/intern-s2-preview-397b-timeseries/model.safetensors"
+ts_load_pretrained: true
+mask_padded_modality_tokens: false
+
+modalities:
+  - "text"
+  - "dna"
+  - "time_series"
+  - "crystal"
+
+is_interleaved_qa: true
+modality_start_end_token_indices:
+  time_series: [50280, 50281]
+  crystal: [50296, 50297]
+  dna_reference: ["<dna_ref_start>", "<dna_ref_end>"]
+  dna_variant: ["<dna_var_start>", "<dna_var_end>"]
+
+# Output decoders.
+output_decoders:
+  - "text"
+  - "time_series"
+  - "dna_expression"
+  - "crystal"
+
+decoder_configs:
+  time_series:
+    readout:
+      type: pool
+      layers: final
+      pool: last
+    bridge:
+      type: identity
+      output_dim: 2048
+    generator:
+      type: linear_quantile
+      horizon: 720
+      num_vars: 10
+      quantiles: [0.1, 0.5, 0.9]
+  dna_expression:
+    output_dim: 1
+    pool: "dna_span"
+    target_mean: 11.146762
+    target_std: 2.370940
+  crystal:
+    atom_token_ids: [50298, 50299, 50300, 50301, 50302, 50303, 50304, 50305]
+    context_tokens: 128
+    checkpoint_dir: "${oc.env:PRISM_CSP_DIR,/flare/ModCon/pemami/data/alm-edit-csp-2400b987372f50c2d61c3cc88a48cadda4e622b7}"
+    ipa_init_mode: "C"
+    ipa_c_scale: 0.001
+    bridge_out_proj_init_std: 0.0

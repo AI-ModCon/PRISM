@@ -27,6 +27,8 @@ class DecoderCondition:
             these. Default: ``{}``.
         provenance: free-form record of where the condition came from, carried
             through to the decoder context and result. Default: ``{}``.
+        token_ids: merged-sequence text token IDs, with -1 for modality and
+            padding positions, or None when unavailable.
 
     Raises:
         ValueError: if ``hidden_states`` is not 3-D, if ``attention_mask`` does
@@ -41,6 +43,7 @@ class DecoderCondition:
     native_context: dict = field(default_factory=dict)
     output_spec: dict = field(default_factory=dict)
     provenance: dict = field(default_factory=dict)
+    token_ids: torch.Tensor | None = None
 
     def __post_init__(self):
         if self.hidden_states.ndim != 3:
@@ -51,6 +54,12 @@ class DecoderCondition:
             raise ValueError("attention_mask must be binary")
         if not self.attention_mask.bool().any(dim=1).all():
             raise ValueError("Every condition must contain at least one valid token")
+        if self.token_ids is not None and (
+            self.token_ids.shape != self.hidden_states.shape[:2]
+            or self.token_ids.dtype != torch.long
+            or self.token_ids.device != self.hidden_states.device
+        ):
+            raise ValueError("token_ids must be an int64 (B, L) tensor on the hidden-state device")
 
 
 @dataclass

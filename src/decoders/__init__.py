@@ -6,11 +6,13 @@ ModuleDict from ``DECODERS``.
 """
 
 from .base import OutputDecoder
+from .crystal import CrystalDecoder
 from .geometry import GeometryDecoder
 from .graph import GraphDecoder
 from .image import ImageDecoder
 from .lm_head import LMHeadDecoder
-from .regression import RegressionDecoder
+from .mattergen_backend import MatterGenBackend
+from .regression import RegressionDecoder, regression_metrics
 from .time_series import TimeSeriesDecoder
 from .types import DecoderCondition, DecoderResult
 
@@ -20,6 +22,8 @@ DECODERS: dict[str, type[OutputDecoder]] = {
     "text": LMHeadDecoder,
     "action": RegressionDecoder,
     "regression": RegressionDecoder,
+    "dna_expression": RegressionDecoder,
+    "crystal": CrystalDecoder,
     "time_series": TimeSeriesDecoder,
     "geometry": GeometryDecoder,
     "graph": GraphDecoder,
@@ -54,8 +58,11 @@ def remap_legacy_decoder_keys(state_dict: dict) -> dict:
 
 __all__ = [
     "OutputDecoder",
+    "CrystalDecoder",
+    "MatterGenBackend",
     "LMHeadDecoder",
     "RegressionDecoder",
+    "regression_metrics",
     "TimeSeriesDecoder",
     "GeometryDecoder",
     "GraphDecoder",

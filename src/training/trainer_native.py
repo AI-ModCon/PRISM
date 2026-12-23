@@ -281,6 +281,8 @@ def compute_loss_components(summed, names) -> dict[str, dict[str, float]]:
 
 def train_native_ddp(model, config, train_loader, rank, world_size, local_rank, device):
     """Native DDP/FSDP training loop without Accelerate - for timing comparison."""
+    if getattr(config, "frozen_projectors", None):
+        raise ValueError("frozen_projectors is not supported by native DDP/FSDP")
     import signal
     import time
 

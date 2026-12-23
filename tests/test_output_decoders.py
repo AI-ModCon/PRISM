@@ -172,3 +172,56 @@ def test_regression_decoder_inference_returns_none_loss():
     pred, loss = dec(torch.randn(2, 6), targets=None)
     assert pred.shape == (2, 3)
     assert loss is None
+
+
+def test_dna_expression_decoder_pools_dna_span_and_standardizes():
+    from src.decoders import DecoderCondition, regression_metrics
+
+    assert DECODERS["dna_expression"] is RegressionDecoder
+    dec = RegressionDecoder(4, 1, pool="dna_span", target_mean=2.0, target_std=0.5)
+    hidden = torch.zeros(2, 5, 4, requires_grad=True)
+    with torch.no_grad():
+        hidden[0, 1:3] = torch.tensor([[1.0, 2.0, 3.0, 4.0], [3.0, 4.0, 5.0, 6.0]])
+        hidden[1, 2:4] = torch.tensor([[2.0, 0.0, 2.0, 0.0], [4.0, 2.0, 4.0, 2.0]])
+        hidden[:, 4] = 99.0  # outside DNA span; must not contribute
+    mask = torch.tensor([[True, True, True, True, False], [True, True, True, True, True]])
+    cond = DecoderCondition(
+        hidden_states=hidden,
+        attention_mask=mask,
+        modality_spans={"dna": [[(1, 3)], [(2, 4)]]},
+    )
+    targets = torch.tensor([[2.5], [1.5]])  # standardized: [[1.0], [-1.0]]
+    pred, loss = dec.forward_condition(cond, targets=targets)
+    expected_pooled = torch.tensor([[2.0, 3.0, 4.0, 5.0], [3.0, 1.0, 3.0, 1.0]])
+    torch.testing.assert_close(pred, dec.predict(expected_pooled))
+    torch.testing.assert_close(loss, F.mse_loss(pred, torch.tensor([[1.0], [-1.0]])))
+    loss.backward()
+    assert hidden.grad[0, 1:3].abs().sum() > 0
+    assert hidden.grad[0, 4].abs().sum() == 0
+
+    generated = dec.generate_condition(cond)
+    torch.testing.assert_close(generated, pred.detach() * 0.5 + 2.0)
+
+    metrics = regression_metrics(torch.tensor([1.0, 2.0, 3.0]), torch.tensor([2.0, 4.0, 6.0]))
+    assert metrics["mse"] == pytest.approx((1.0 + 4.0 + 9.0) / 3.0)
+    assert metrics["pearson_r"] == pytest.approx(1.0)
+
+
+def test_dna_expression_decoder_rejects_missing_dna_span_and_supports_last_pool():
+    from src.decoders import DecoderCondition
+
+    dec_span = RegressionDecoder(4, 1, pool="dna_span")
+    cond = DecoderCondition(
+        hidden_states=torch.randn(1, 3, 4),
+        attention_mask=torch.ones(1, 3, dtype=torch.bool),
+        modality_spans={"dna": [[]]},
+    )
+    with pytest.raises(ValueError, match="no valid DNA tokens"):
+        dec_span.forward_condition(cond)
+
+    dec_last = RegressionDecoder(4, 1, pool="last")
+    hidden = torch.arange(24, dtype=torch.float32).reshape(2, 3, 4)
+    mask = torch.tensor([[True, True, False], [True, True, True]])
+    pred, loss = dec_last.forward_condition(DecoderCondition(hidden, mask))
+    assert loss is None
+    torch.testing.assert_close(pred, dec_last.predict(torch.stack([hidden[0, 1], hidden[1, 2]])))

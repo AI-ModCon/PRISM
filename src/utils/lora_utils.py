@@ -25,14 +25,37 @@ def _load_adapter_meta(adapter_path: str) -> dict | None:
         return json.load(f)
 
 
+def _select_lora_targets(
+    backbone: nn.Module, exclude: tuple[str, ...], target_modules: list[str] | None
+) -> list[tuple[str, nn.Linear]]:
+    if isinstance(target_modules, str):
+        raise TypeError("target_modules must be a list of leaf module names, not a string")
+    targets = None if target_modules is None else set(target_modules)
+    if targets is not None and not targets:
+        raise ValueError("target_modules is empty; use None to adapt all eligible linear layers")
+    selected = [
+        (name, module) for name, module in backbone.named_modules()
+        if isinstance(module, nn.Linear) and name.split(".")[-1] not in exclude
+        and (targets is None or name.split(".")[-1] in targets)
+    ]
+    if targets is not None:
+        unmatched = targets - {name.split(".")[-1] for name, _ in selected}
+        if unmatched:
+            raise ValueError(f"LoRA target modules matched no eligible linear layer: {sorted(unmatched)}")
+    if not selected:
+        raise ValueError("No eligible linear layers found for LoRA")
+    return selected
+
+
 def apply_lora_torchtune(
     backbone: nn.Module,
     rank: int = 32,
     alpha: float = 64.0,
     dropout: float = 0.05,
     exclude: tuple[str, ...] = ("lm_head",),
+    target_modules: list[str] | None = None,
 ) -> nn.Module:
-    """Replace every nn.Linear in backbone (except exclusions) with torchtune LoRALinear.
+    """Replace eligible nn.Linear layers in backbone with torchtune LoRALinear.
 
     Base weights are copied from the original layer, then frozen via set_trainable_params.
     Only lora_a.weight and lora_b.weight remain trainable.
@@ -43,6 +66,7 @@ def apply_lora_torchtune(
         alpha: LoRA alpha scaling factor.
         dropout: Dropout applied to the LoRA path.
         exclude: Leaf module names to skip (default: lm_head).
+        target_modules: Optional leaf names to adapt; None selects all eligible layers.
 
     Returns:
         The modified backbone with LoRA layers.
@@ -57,12 +81,7 @@ def apply_lora_torchtune(
         return parent, parts[-1]
 
     # Collect replacements first to avoid mutating the module tree mid-iteration.
-    to_replace = []
-    for name, module in backbone.named_modules():
-        if isinstance(module, nn.Linear):
-            leaf = name.split(".")[-1]
-            if leaf not in exclude:
-                to_replace.append((name, module))
+    to_replace = _select_lora_targets(backbone, exclude, target_modules)
 
     replaced = 0
     for name, module in to_replace:
@@ -123,7 +142,8 @@ def save_lora_adapter(
     logger.info(f"LoRA adapter saved to {path} ({len(adapter_state)} tensors, {n:,} params)")
 
     if rank is not None or alpha is not None or target_modules is not None:
-        meta = {"rank": rank, "alpha": alpha, "target_modules": target_modules}
+        meta = {"rank": rank, "alpha": alpha,
+                "target_modules": None if target_modules is None else list(target_modules)}
         meta_path = _meta_path(path)
         with open(meta_path, "w") as f:
             json.dump(meta, f)
