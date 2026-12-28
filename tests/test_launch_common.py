@@ -1,4 +1,5 @@
 """Tests for tools/_launch_common.py."""
+import ast
 import os
 from pathlib import Path
 
@@ -126,6 +127,23 @@ def test_lookup_experiment_real_designs_file():
     for sid in sample_ids:
         target, _, _ = lookup_experiment(designs, sid)
         assert target["id"] == sid
+
+
+def test_train_modality_wrappers_forward_webdataset_partition_settings():
+    tree = ast.parse((REPO_ROOT / "src" / "train.py").read_text())
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "ModalityAwareWebDatasetWrapper"
+    ]
+
+    assert calls
+    for call in calls:
+        keywords = {keyword.arg for keyword in call.keywords if keyword.arg}
+        assert "partition_by" in keywords
+        assert "resampled" in keywords
 
 
 # ---------------------------------------------------------------------------

@@ -281,5 +281,6 @@ markers = [
   "gpu: tests requiring a GPU runtime",
   "aurora: tests specific to Aurora/XPU workflows",
   "perlmutter: tests specific to Perlmutter/CUDA workflows",
+  "kestrel: tests specific to Kestrel/CUDA workflows",
   "timeseries: tests specific to timeseries modality"
 ]

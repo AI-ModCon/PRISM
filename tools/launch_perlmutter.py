@@ -9,22 +9,7 @@ import os
 import subprocess
 from pathlib import Path
 
-import yaml
-
-
-def _find_design(data: dict, design_id: str) -> tuple[dict, dict]:
-    for exp in data.get("experiments", []):
-        if exp.get("id") == design_id:
-            common = exp.get("common_overrides", {}).copy()
-            common.update(exp.get("overrides", {}))
-            return exp, common
-        for variant in exp.get("variants", []):
-            if variant.get("id") == design_id:
-                common = exp.get("common_overrides", {}).copy()
-                common.update(exp.get("overrides", {}))
-                common.update(variant.get("overrides", {}))
-                return variant, common
-    raise ValueError(f"Experiment ID '{design_id}' not found")
+from _launch_common import lookup_experiment
 
 
 def main() -> int:
@@ -41,12 +26,9 @@ def main() -> int:
     args, unknown_args = parser.parse_known_args()
 
     design_id = args.design if args.design else args.id
-
-    with open(args.file) as f:
-        data = yaml.safe_load(f)
-
-    exp_cfg, overrides = _find_design(data, design_id)
-    resources = exp_cfg.get("resources", {})
+    target_exp, parent_exp, overrides = lookup_experiment(args.file, design_id)
+    resources = (parent_exp or {}).get("resources", {}).copy()
+    resources.update(target_exp.get("resources", {}))
 
     for item in unknown_args:
         if "=" in item and not item.startswith("--"):

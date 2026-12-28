@@ -6,7 +6,7 @@
 #
 # Everything else under requirements/ describes an HPC software stack that is
 # installed against a site-provided, ABI-patched torch (Aurora's XPU build,
-# Perlmutter's and Polaris' CUDA builds). Letting a resolver raise a version
+# Perlmutter's, Polaris' and Kestrel's CUDA builds). Letting a resolver raise a version
 # there is not a routine upgrade — it silently breaks the cluster install.
 # The failure mode is documented in requirements/base.txt: PyG's C++ extension
 # wheels (pyg_lib, torch_scatter, torch_sparse, torch_cluster) built against a
@@ -79,6 +79,8 @@ updates:
       - "deepspeed.lock.txt"
       - "deepspeed.txt"
       - "environment.yml"
+      - "kestrel-scits.txt"
+      - "kestrel.txt"
       - "materials.txt"
       - "perlmutter.txt"
       - "polaris.txt"
