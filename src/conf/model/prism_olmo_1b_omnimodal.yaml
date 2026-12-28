@@ -59,9 +59,10 @@ d_graph: 0
 dna_model_name: "InstaDeepAI/nucleotide-transformer-2.5b-multi-species"
 dna_is_evo2: false
 
-# Cached OrbV3 crystal input cap.
+# Cached OrbV3 crystal input cap; 4096 matches OLMo-1B's native context so
+# KEGG's two 1024-token DNA spans + prompt/reasoning/answer fit without overflow.
 max_crystal_atoms: 1792
-max_merged_seq_length: 2048
+max_merged_seq_length: 4096
 
 # Intern-S2-397B time-series encoder settings (from prism_olmo1b_intern_s2_397b_ts_forecast.yaml).
 is_timeseries: true

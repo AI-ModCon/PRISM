@@ -51,6 +51,11 @@ def test_edit_split_filter_blocks_eval_overlap_and_train_duplicates():
         "dropped_eval_target": 1,
         "dropped_train_dup": 1,
     }
+    # Resetting epoch allows clean train rows to replay while keeping eval blocks active.
+    filt.reset_epoch()
+    assert not filt.keep_train({"row_id": "eval-1", "atoms_struct": _struct("Si")})
+    assert filt.keep_train({"row_id": "train-ok", "atoms_struct": _struct("Na")})
+    assert not filt.keep_train({"row_id": "train-ok", "atoms_struct": _struct("Na")})
 
 
 def test_text_dedup_filter_deduplicates_exact_pairs_and_keeps_reasoning():

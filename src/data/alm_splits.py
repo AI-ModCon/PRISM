@@ -72,6 +72,10 @@ class EditSplitFilter:
             "dropped_train_dup": 0,
         }
 
+    def reset_epoch(self) -> None:
+        """Clear within-train dedup state so finite datasets can replay across epochs."""
+        self._seen_train_row_ids.clear()
+
     def keep_train(self, record: Mapping) -> bool:
         """Return True iff ``record`` is clean and non-duplicate for training."""
         rid = str(record.get("row_id", ""))

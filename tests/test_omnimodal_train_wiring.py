@@ -115,3 +115,93 @@ def test_build_omnimodal_joint_loader_instantiates_only_enabled_source(tmp_path,
     assert batch["_source_id"] == "dream_expr"
     assert batch["dna"]["dna_reference"][0].shape == (2, 8)
     assert batch["dna_expression_target"].shape == (2, 1)
+
+
+def test_build_omnimodal_joint_loader_kegg_qa_partitions_and_collates(tmp_path, monkeypatch):
+    import datasets
+
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    rows = [
+        {
+            "question": f"What disease is linked to variant {i}?",
+            "answer": "Parkinson's disease" if i % 2 == 0 else "Cushing syndrome",
+            "reasoning": f"Step 1: Variant {i} affects pathway.",
+            "reference_sequence": "ACGTACGTACGT",
+            "variant_sequence": "ACGTACGTACGG",
+        }
+        for i in range(6)
+    ]
+    kegg_dir = tmp_path / "kegg"
+    datasets.Dataset.from_list(rows).save_to_disk(str(kegg_dir))
+
+    class _StubDNATok:
+        def __call__(self, seq, return_tensors="pt", padding="max_length", truncation=True, max_length=16):
+            return {
+                "input_ids": torch.full((1, max_length), 7, dtype=torch.long),
+                "attention_mask": torch.ones(1, max_length, dtype=torch.long),
+            }
+
+    import transformers
+
+    monkeypatch.setattr(
+        transformers.AutoTokenizer, "from_pretrained", classmethod(lambda cls, *a, **kw: _StubDNATok())
+    )
+
+    cfg = OmegaConf.create({
+        "data": {
+            "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+            "mixture_preset": "single_kegg_qa",
+            "sample_every": "microbatch",
+            "kegg_root": str(kegg_dir),
+            "dream_root": None,
+            "alm_root": None,
+            "alm_orb_cache": None,
+            "scits_root": None,
+            "tulu3_root": None,
+            "orb_checkpoint_sha256": "a" * 64,
+        }
+    })
+    model_cfg = ModelConfig(
+        modalities=["text", "dna"],
+        modality_start_end_token_indices={
+            "dna_reference": ("<dna_ref_start>", "<dna_ref_end>"),
+            "dna_variant": ("<dna_var_start>", "<dna_var_end>"),
+        },
+        max_dna_length=16,
+    )
+    train_cfg = TrainingConfig(batch_size=2, gradient_accumulation_steps=1, seed=7)
+    r0 = build_omnimodal_joint_loader(
+        cfg, model_cfg, train_cfg, tokenizer, MultimodalCollator(tokenizer), rank=0, world_size=2
+    )
+    r1 = build_omnimodal_joint_loader(
+        cfg, model_cfg, train_cfg, tokenizer, MultimodalCollator(tokenizer), rank=1, world_size=2
+    )
+    b0 = next(iter(r0))
+    b1 = next(iter(r1))
+    assert b0["_task_id"] == "kegg_qa" and b0["_source_id"] == "kegg_qa"
+    assert b0["dna"]["dna_reference"]["input_ids"].shape == (2, 16)
+    assert b0["dna"]["dna_variant"]["input_ids"].shape == (2, 16)
+    # Prompt tokens (including DNA placeholders) are masked; assistant turn is supervised.
+    decoded_target = tokenizer.decode(b0["text_labels"][0][b0["text_labels"][0] != -100])
+    assert "<answer>parkinsons disease</answer>" in decoded_target
+    decoded_full = tokenizer.decode(b0["text"][0])
+    assert "<dna_ref_start><dna_ref_end>" in decoded_full
+    assert "<dna_var_start><dna_var_end>" in decoded_full
+    assert b0["answer"] != b1["answer"]
+    # Merged length (text + 2*max_dna_length - 4 placeholder tokens) stays within max_merged_seq_length.
+    assert int(b0["text"].shape[1]) + 2 * 16 - 4 <= 2048
+
+    # Guard against max_merged_seq_length too small for two DNA spans.
+    small_model_cfg = ModelConfig(
+        modalities=["text", "dna"],
+        modality_start_end_token_indices={
+            "dna_reference": ("<dna_ref_start>", "<dna_ref_end>"),
+            "dna_variant": ("<dna_var_start>", "<dna_var_end>"),
+        },
+        max_dna_length=1024,
+        max_merged_seq_length=2048,
+    )
+    with pytest.raises(ValueError, match="too small for two DNA spans"):
+        build_omnimodal_joint_loader(
+            cfg, small_model_cfg, train_cfg, tokenizer, MultimodalCollator(tokenizer), rank=0, world_size=1
+        )

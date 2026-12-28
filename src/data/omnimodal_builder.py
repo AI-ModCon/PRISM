@@ -138,6 +138,161 @@ class DreamExpressionDataset(IterableDataset):
                 }
 
 
+class KeggQADataset(IterableDataset):
+    """Rank/worker-partitioned local KEGG DNA QA SFT dataset."""
+
+    def __init__(
+        self,
+        root: str | Path,
+        tokenizer,
+        dna_tokenizer,
+        *,
+        dna_ref_tokens: tuple[int | str, int | str],
+        dna_var_tokens: tuple[int | str, int | str],
+        max_length: int,
+        max_dna_length: int,
+        rank: int,
+        world_size: int,
+        split: str = "train",
+        use_reasoning_traces: bool = True,
+    ) -> None:
+        super().__init__()
+        self.root = Path(root)
+        if not self.root.exists():
+            raise FileNotFoundError(f"KEGG dataset root not found: {self.root}")
+        self.tokenizer = tokenizer
+        self.dna_tokenizer = dna_tokenizer
+        self.max_length = int(max_length)
+        self.max_dna_length = int(max_dna_length)
+        self._text_budget = self.max_length - (2 * self.max_dna_length - 4)
+        if self._text_budget < 32:
+            raise ValueError(
+                f"max_length={self.max_length} is too small for two DNA spans of "
+                f"max_dna_length={self.max_dna_length} (text budget={self._text_budget})"
+            )
+        self.rank = rank
+        self.world_size = world_size
+        self.split = split
+        self.use_reasoning_traces = use_reasoning_traces
+
+        def _tag_str(tag: int | str) -> str:
+            if isinstance(tag, str):
+                return tag
+            return tokenizer.convert_ids_to_tokens(int(tag))
+
+        self._ref_tags = (_tag_str(dna_ref_tokens[0]), _tag_str(dna_ref_tokens[1]))
+        self._var_tags = (_tag_str(dna_var_tokens[0]), _tag_str(dna_var_tokens[1]))
+        self._eos = getattr(tokenizer, "eos_token", None) or "<|endoftext|>"
+
+    def _load_split(self):
+        import datasets
+
+        loaded = datasets.load_from_disk(str(self.root))
+        if isinstance(loaded, datasets.DatasetDict):
+            if self.split not in loaded:
+                raise KeyError(
+                    f"Split {self.split!r} not found in KEGG dataset at {self.root}; "
+                    f"available: {list(loaded.keys())}"
+                )
+            return loaded[self.split]
+        return loaded
+
+    def __iter__(self):
+        from .multimodal import clean_kegg_answer
+
+        ds = self._load_split()
+        part, total_parts = _worker_partition(self.rank, self.world_size)
+        ref_placeholder = f"Reference sequence: {self._ref_tags[0]}{self._ref_tags[1]}\n"
+        var_placeholder = f"Variant sequence: {self._var_tags[0]}{self._var_tags[1]}\n"
+
+        for idx in range(len(ds)):
+            if idx % total_parts != part:
+                continue
+            item = ds[idx]
+            ref_seq = item.get("reference_sequence") or ""
+            var_seq = item.get("variant_sequence") or ""
+            if not ref_seq or not var_seq:
+                continue
+            question = str(item.get("question") or "What disease does this DNA sequence exhibit?").strip()
+            answer = clean_kegg_answer(str(item["answer"]))
+            reasoning = str(item.get("reasoning") or "").strip() if self.use_reasoning_traces else ""
+
+            user_body = f"<|user|>\n{ref_placeholder}{var_placeholder}{question}\n"
+            prompt_text = f"{user_body}<|assistant|>\n"
+            answer_text = f"Answer: <answer>{answer}</answer>"
+
+            prompt_ids = self.tokenizer.encode(prompt_text, add_special_tokens=False)
+            if reasoning:
+                answer_overhead = len(
+                    self.tokenizer.encode(
+                        f"<think>\n\n</think>\n\n{answer_text}{self._eos}",
+                        add_special_tokens=False,
+                    )
+                )
+                reasoning_budget = self._text_budget - len(prompt_ids) - answer_overhead - 16
+                if reasoning_budget > 0:
+                    reasoning_ids = self.tokenizer.encode(reasoning, add_special_tokens=False)
+                    if len(reasoning_ids) > reasoning_budget:
+                        reasoning = self.tokenizer.decode(
+                            reasoning_ids[:reasoning_budget], skip_special_tokens=True
+                        )
+                else:
+                    reasoning = ""
+
+            if reasoning:
+                assistant_body = (
+                    f"<|assistant|>\n<think>\n{reasoning}\n</think>\n\n{answer_text}{self._eos}"
+                )
+            else:
+                assistant_body = f"<|assistant|>\n{answer_text}{self._eos}"
+            full_text = user_body + assistant_body
+
+            full_ids = self.tokenizer(
+                full_text,
+                return_tensors="pt",
+                padding=False,
+                truncation=True,
+                max_length=self._text_budget,
+                add_special_tokens=False,
+            ).input_ids.squeeze(0)
+            prompt_len = min(len(prompt_ids), int(full_ids.shape[0]))
+            text_labels = full_ids.clone()
+            text_labels[:prompt_len] = -100
+            if not (text_labels != -100).any():
+                continue
+
+            ref_enc = self.dna_tokenizer(
+                ref_seq,
+                return_tensors="pt",
+                padding="max_length",
+                truncation=True,
+                max_length=self.max_dna_length,
+            )
+            var_enc = self.dna_tokenizer(
+                var_seq,
+                return_tensors="pt",
+                padding="max_length",
+                truncation=True,
+                max_length=self.max_dna_length,
+            )
+            yield {
+                "text": full_ids,
+                "text_labels": text_labels,
+                "dna": {
+                    "dna_reference": {
+                        "input_ids": ref_enc["input_ids"].squeeze(0),
+                        "attention_mask": ref_enc["attention_mask"].squeeze(0),
+                    },
+                    "dna_variant": {
+                        "input_ids": var_enc["input_ids"].squeeze(0),
+                        "attention_mask": var_enc["attention_mask"].squeeze(0),
+                    },
+                },
+                "answer": answer,
+                "class_weight": torch.tensor(1.0, dtype=torch.float32),
+            }
+
+
 class _InterleavedSciTSDataset(IterableDataset):
     """Adapt prefix-style SciTS WebDataset samples to interleaved-QA text/text_labels."""
 
@@ -313,6 +468,7 @@ def build_omnimodal_joint_loader(
                 world_size=world_size,
                 skip_invalid_targets=True,
                 split_filter=eval_filter,
+                allow_record_sharding=True,
             )
             source_loaders[source_key] = DataLoader(
                 ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
@@ -375,19 +531,37 @@ def build_omnimodal_joint_loader(
             kegg_root = data_cfg.get("kegg_root")
             if not kegg_root or not Path(kegg_root).exists():
                 raise FileNotFoundError(f"KEGG dataset root not found: {kegg_root}")
-            from src.data.multimodal import StreamingMultimodalDataset
+            if dna_tokenizer is None:
+                from transformers import AutoTokenizer
 
-            ds = StreamingMultimodalDataset(
-                tokenizer=tokenizer,
-                batch_size=batch_size,
+                dna_model = getattr(
+                    model_config,
+                    "dna_model_name",
+                    "InstaDeepAI/nucleotide-transformer-2.5b-multi-species",
+                )
+                dna_tokenizer = AutoTokenizer.from_pretrained(
+                    dna_model, trust_remote_code=True, local_files_only=True
+                )
+            ref_tokens = tuple(
+                model_config.modality_start_end_token_indices.get(
+                    "dna_reference", ("<dna_ref_start>", "<dna_ref_end>")
+                )
+            )
+            var_tokens = tuple(
+                model_config.modality_start_end_token_indices.get(
+                    "dna_variant", ("<dna_var_start>", "<dna_var_end>")
+                )
+            )
+            ds = KeggQADataset(
+                kegg_root,
+                tokenizer,
+                dna_tokenizer,
+                dna_ref_tokens=ref_tokens,
+                dna_var_tokens=var_tokens,
                 max_length=max_len,
-                modalities=["dna"],
-                model_config=model_config,
-                world_size=world_size,
+                max_dna_length=int(getattr(model_config, "max_dna_length", None) or 1024),
                 rank=rank,
-                is_sft=True,
-                task="bioreason_sft",
-                model_name="dna-llm",
+                world_size=world_size,
             )
             source_loaders[source_key] = DataLoader(
                 ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers

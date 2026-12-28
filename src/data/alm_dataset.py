@@ -143,12 +143,15 @@ class ALMEditDataset(IterableDataset):
         self, shard_pairs, tokenizer, *, checkpoint_sha256, max_crystal_atoms,
         max_merged_length, rank, world_size, skip_invalid_targets,
         split_filter: EditSplitFilter | None = None,
+        allow_record_sharding: bool = False,
     ):
         super().__init__()
         pairs = _resolve_pairs(shard_pairs, cache_optional=True)
         _validate_rank(rank, world_size)
         if not isinstance(skip_invalid_targets, bool):
             raise ValueError("skip_invalid_targets must be explicitly True or False")
+        if not isinstance(allow_record_sharding, bool):
+            raise ValueError("allow_record_sharding must be bool")
         self.shard_pairs = pairs
         self.tokenizer = tokenizer
         self.checkpoint_sha256 = checkpoint_sha256
@@ -158,14 +161,34 @@ class ALMEditDataset(IterableDataset):
         self.world_size = world_size
         self.skip_invalid_targets = skip_invalid_targets
         self.split_filter = split_filter
+        self.allow_record_sharding = allow_record_sharding
 
     def __iter__(self):
-        for source, cache in _partition(self.shard_pairs, self.rank, self.world_size):
+        if self.split_filter is not None:
+            self.split_filter.reset_epoch()
+        worker = get_worker_info()
+        workers = worker.num_workers if worker else 1
+        worker_id = worker.id if worker else 0
+        partitions = self.world_size * workers
+        part = self.rank * workers + worker_id
+        record_sharded = self.allow_record_sharding and len(self.shard_pairs) < partitions
+        selected_pairs = (
+            self.shard_pairs
+            if record_sharded
+            else _partition(self.shard_pairs, self.rank, self.world_size)
+        )
+        record_idx = 0
+        for source, cache in selected_pairs:
             records = _iter_source_shard(source) if cache is None else iter_cached_shard(
                 source, cache, structure_field="input_atoms_struct",
                 checkpoint_sha256=self.checkpoint_sha256,
             )
             for key, sample, crystal in records:
+                if record_sharded:
+                    if record_idx % partitions != part:
+                        record_idx += 1
+                        continue
+                    record_idx += 1
                 record = sample["record"]
                 if self.split_filter is not None and not self.split_filter.keep_train(record):
                     continue

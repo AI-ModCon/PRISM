@@ -317,7 +317,12 @@ def build_model_config(cfg: DictConfig, rank: int = 0) -> ModelConfig:
         # by the same MAX_SEQ_LENGTH the collators use, so an over-length merge
         # from the interleaved-QA path fails loud instead of triggering a silent
         # XPU page-fault (#120). Overridable via MERGED_SEQ_LENGTH_GUARD=warn.
-        max_merged_seq_length=int(os.environ.get("MAX_SEQ_LENGTH", "2048")),
+        max_merged_seq_length=int(
+            os.environ.get(
+                "MAX_SEQ_LENGTH",
+                str(cfg.model.get("max_merged_seq_length", 2048)),
+            )
+        ),
         merged_seq_length_guard=os.environ.get("MERGED_SEQ_LENGTH_GUARD", "error"),
         # Dimensions overrides
         d_img=cfg.model.get("d_img", 1152),
