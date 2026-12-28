@@ -108,10 +108,24 @@ with `sbatch`. It uses:
 Start the venv Python directly with `srun --export=ALL`. Do not wrap it
 in `bash -lc`: on Kestrel the nested login shell reset the library path,
 and PyTorch could not load `libcudart.so.13` even though `nvidia-smi` worked.
-For SciTS scaling, set `DATASET_CONFIG` to the shared dataset YAML and
-`PRISM_DATA_ROOT` to the parent of `SciTS-forecast`. Use at least eight
-training shards so both topologies partition by shard rather than switching
-to sample-level striding at eight ranks.
+For SciTS scaling, set `PRISM_DATA_ROOT` to the shared parent of
+`SciTS-forecast`, then create the launcher's default dataset configuration:
+
+~~~bash
+mkdir -p "$PRISM_DIR/_local"
+cat > "$PRISM_DIR/_local/scits-health.yaml" <<'YAML'
+groups:
+  scits:
+    datasets:
+      scits_ts:
+        path: SciTS-forecast
+        weight: 1.0
+YAML
+export DATASET_CONFIG="$PRISM_DIR/_local/scits-health.yaml"
+~~~
+
+Use at least eight training shards so both topologies partition by shard
+rather than switching to sample-level striding at eight ranks.
 
 Generate and inspect a dry run:
 
