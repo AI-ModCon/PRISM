@@ -869,8 +869,18 @@ class ZoneATrainer:
             if os.path.exists(state_file):
                 with open(state_file) as f:
                     state_data = json.load(f)
-                    step = state_data.get("step", 0)
-                    self.model.global_step = step
+                    raw_step = state_data.get("step", 0)
+                    try:
+                        step = int(raw_step)
+                    except (TypeError, ValueError):
+                        fallback_step = state_data.get("global_step")
+                        if fallback_step is None:
+                            fallback_step = state_data.get("config", {}).get("max_steps", 0)
+                        step = int(fallback_step or 0)
+                        self.accelerator.print(
+                            f"Checkpoint step metadata was {raw_step!r}; inferred integer step {step}."
+                        )
+                    self._unwrap_model().global_step = step
                     self.accelerator.print(f"Resumed at Step {step}")
             else:
                 self.accelerator.print(
@@ -886,6 +896,22 @@ class ZoneATrainer:
                     self.accelerator.print(
                         "Could not infer step. Starting at 0 (Risk of LR schedule reset)."
                     )
+
+            if getattr(self.config, "use_omnimodal_freeze_policy", False):
+                from src.training.freeze_policy import (
+                    resolve_omnimodal_freeze_policy,
+                    summarize_freeze_policy,
+                )
+
+                resumed_groups = resolve_omnimodal_freeze_policy(
+                    self._unwrap_model(),
+                    regime="lora" if getattr(self.config, "lora_enabled", False) else "maximal_frozen",
+                    frozen_projectors=getattr(self.config, "frozen_projectors", None) or [],
+                    apply_lora=False,
+                )
+                self.accelerator.print(
+                    f"[Omnimodal Freeze Policy (resumed)] {summarize_freeze_policy(self._unwrap_model(), resumed_groups)}"
+                )
 
             # --- CRITICAL: Prepare Scheduler AFTER Loading State ---
             # This avoids FileNotFoundError if resuming from a checkpoint without scheduler.bin.
@@ -1463,7 +1489,7 @@ class ZoneATrainer:
                 progress_bar.update(1)
 
         # Save Final Checkpoint
-        self.save_checkpoint("final")
+        self.save_checkpoint("final", global_step=step)
         self.accelerator.print("Training Complete.")
         self.accelerator.print(f"Checkpoints saved to: {self.config.output_dir}")
         self.accelerator.end_training()
@@ -1646,7 +1672,7 @@ class ZoneATrainer:
         self.accelerator.print(f"[KEGG Eval] {log_data}")
         self.model.train()
 
-    def save_checkpoint(self, step):
+    def save_checkpoint(self, step, global_step: int | None = None):
         """Save model checkpoint via Accelerator, plus LoRA adapter weights when enabled."""
         output_dir = f"{self.config.output_dir}/step_{step}"
         self.accelerator.print(f"\n[Step {step}] Saving Checkpoint to {output_dir}...")
@@ -1670,11 +1696,26 @@ class ZoneATrainer:
                 )
                 self.accelerator.print(f"torchtune LoRA adapter saved to {lora_path}")
 
-        # Save Metadata for easy restart (Step, Config?)
-        import json
+        # Save numeric step metadata so resuming from `step_final` works cleanly.
+        if self.accelerator.is_main_process:
+            import json
 
-        with open(f"{output_dir}/training_state.json", "w") as f:
-            json.dump({"step": step, "config": self.config.__dict__}, f, default=str)
+            if global_step is not None:
+                numeric_step = int(global_step)
+            elif isinstance(step, int):
+                numeric_step = step
+            else:
+                try:
+                    numeric_step = int(step)
+                except (TypeError, ValueError):
+                    numeric_step = int(getattr(self._unwrap_model(), "global_step", 0))
+
+            with open(f"{output_dir}/training_state.json", "w") as f:
+                json.dump(
+                    {"step": numeric_step, "tag": str(step), "config": self.config.__dict__},
+                    f,
+                    default=str,
+                )
 
         self.accelerator.print("Checkpoint Saved.")
 

@@ -205,3 +205,39 @@ def test_build_omnimodal_joint_loader_kegg_qa_partitions_and_collates(tmp_path, 
         build_omnimodal_joint_loader(
             cfg, small_model_cfg, train_cfg, tokenizer, MultimodalCollator(tokenizer), rank=0, world_size=1
         )
+
+
+def test_zone_a_save_checkpoint_final_writes_numeric_step(tmp_path):
+    """save_checkpoint('final', global_step=N) must persist an integer step for resume."""
+    import json
+    from types import SimpleNamespace
+
+    from src.training.trainer_zone_a import ZoneATrainer
+
+    saved_dirs = []
+
+    class _StubAccelerator:
+        is_main_process = True
+
+        def print(self, *_args, **_kwargs):
+            pass
+
+        def save_state(self, path):
+            Path(path).mkdir(parents=True, exist_ok=True)
+            saved_dirs.append(path)
+
+        def unwrap_model(self, model):
+            return model
+
+    trainer = ZoneATrainer.__new__(ZoneATrainer)
+    trainer.config = SimpleNamespace(output_dir=str(tmp_path), lora_enabled=False)
+    trainer.accelerator = _StubAccelerator()
+    trainer.model = SimpleNamespace(global_step=6)
+
+    trainer.save_checkpoint("final", global_step=6)
+
+    state_file = tmp_path / "step_final" / "training_state.json"
+    assert state_file.exists()
+    data = json.loads(state_file.read_text(encoding="utf-8"))
+    assert data["step"] == 6
+    assert data["tag"] == "final"
