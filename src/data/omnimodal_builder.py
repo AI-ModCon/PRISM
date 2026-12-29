@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from .tulu3 import assign_tulu3_split, encode_tulu3_sft
 
 DEFAULT_ORB_SHA256 = "5b8dcf334f0bd47a9a84b62f07cee1f819e2293cb665fe423213b23b5f9c3c49"
 _EDIT_INPUT_BUCKETS = frozenset({"atomtxt", "polymorph", "doping"})
+logger = logging.getLogger(__name__)
 
 
 def _worker_partition(rank: int, world_size: int) -> tuple[int, int]:
@@ -197,13 +199,36 @@ class KeggQADataset(IterableDataset):
             return loaded[self.split]
         return loaded
 
+    def _render_prompt(self, item):
+        question = str(item.get("question") or "What disease does this DNA sequence exhibit?").strip()
+        return (
+            f"<|user|>\nReference sequence: {self._ref_tags[0]}{self._ref_tags[1]}\n"
+            f"Variant sequence: {self._var_tags[0]}{self._var_tags[1]}\n"
+            f"{question}\n<|assistant|>\n"
+        )
+
+    def build_eval_prompt(self, item, donor=None):
+        from .multimodal import clean_kegg_answer
+
+        prompt = self._render_prompt(item)
+        ids = self.tokenizer(prompt, return_tensors="pt", add_special_tokens=False).input_ids
+        if ids.shape[1] > self._text_budget:
+            raise ValueError("KEGG evaluation prompt exceeds the merged sequence budget")
+        dna = {}
+        for key, field in (("dna_reference", "reference_sequence"), ("dna_variant", "variant_sequence")):
+            if not item.get(field):
+                raise ValueError(f"KEGG evaluation record is missing {field}")
+            dna[key] = dict(self.dna_tokenizer(
+                item[field], return_tensors="pt", padding="max_length",
+                truncation=True, max_length=self.max_dna_length,
+            ))
+        return {"text": ids, "dna": dna, "_metadata": [f"{ids.shape[1]} 0"]}, clean_kegg_answer(str(item["answer"]))
+
     def __iter__(self):
         from .multimodal import clean_kegg_answer
 
         ds = self._load_split()
         part, total_parts = _worker_partition(self.rank, self.world_size)
-        ref_placeholder = f"Reference sequence: {self._ref_tags[0]}{self._ref_tags[1]}\n"
-        var_placeholder = f"Variant sequence: {self._var_tags[0]}{self._var_tags[1]}\n"
 
         for idx in range(len(ds)):
             if idx % total_parts != part:
@@ -213,15 +238,14 @@ class KeggQADataset(IterableDataset):
             var_seq = item.get("variant_sequence") or ""
             if not ref_seq or not var_seq:
                 continue
-            question = str(item.get("question") or "What disease does this DNA sequence exhibit?").strip()
             answer = clean_kegg_answer(str(item["answer"]))
             reasoning = str(item.get("reasoning") or "").strip() if self.use_reasoning_traces else ""
 
-            user_body = f"<|user|>\n{ref_placeholder}{var_placeholder}{question}\n"
-            prompt_text = f"{user_body}<|assistant|>\n"
+            prompt_text = self._render_prompt(item)
+            prompt_ids = self.tokenizer.encode(prompt_text, add_special_tokens=False)
+            user_body = prompt_text.removesuffix("<|assistant|>\n")
             answer_text = f"Answer: <answer>{answer}</answer>"
 
-            prompt_ids = self.tokenizer.encode(prompt_text, add_special_tokens=False)
             if reasoning:
                 answer_overhead = len(
                     self.tokenizer.encode(
@@ -296,10 +320,11 @@ class KeggQADataset(IterableDataset):
 class _InterleavedSciTSDataset(IterableDataset):
     """Adapt prefix-style SciTS WebDataset samples to interleaved-QA text/text_labels."""
 
-    def __init__(self, inner, ts_tokens: tuple[int, int]) -> None:
+    def __init__(self, inner, ts_tokens: tuple[int, int], *, text_budget: int) -> None:
         super().__init__()
         self.inner = inner
         self.ts_tokens = (int(ts_tokens[0]), int(ts_tokens[1]))
+        self.text_budget = text_budget
 
     def __iter__(self):
         start_id, end_id = self.ts_tokens
@@ -310,7 +335,14 @@ class _InterleavedSciTSDataset(IterableDataset):
             if not isinstance(text, torch.Tensor):
                 text = torch.tensor(text, dtype=torch.long)
             prompt_len = int(out.pop("_prompt_len", 0))
-            out.pop("_metadata", None)
+            metadata = out.pop("_metadata", None)
+            if text.numel() > self.text_budget:
+                logger.warning(
+                    "Skipping SciTS sample %s: text exceeds the %d-token multimodal budget",
+                    metadata,
+                    self.text_budget,
+                )
+                continue
             if not (text == start_id).any():
                 labels = text.clone()
                 if prompt_len > 0:
@@ -322,6 +354,9 @@ class _InterleavedSciTSDataset(IterableDataset):
                 if prompt_len > 0:
                     labels[:prompt_len] = -100
                 out["text_labels"] = labels
+            if out.get("time_series_target") is None and not (out["text_labels"] != -100).any():
+                logger.warning("Skipping SciTS QA example with no supervised answer tokens")
+                continue
             yield out
 
 
@@ -406,6 +441,7 @@ def build_omnimodal_joint_loader(
     rank: int,
     world_size: int,
     num_workers: int = 0,
+    ts_tokens_per_instance: int | None = None,
 ) -> HomogeneousJointLoader:
     """Resolve ``cfg.data.mixture_preset`` and build a ``HomogeneousJointLoader``.
 
@@ -503,6 +539,7 @@ def build_omnimodal_joint_loader(
                 skip_invalid_targets=True,
                 split_filter=eval_filter,
                 allow_record_sharding=True,
+                skip_overlength_text=True,
             )
             source_loaders[source_key] = DataLoader(
                 ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
@@ -545,19 +582,29 @@ def build_omnimodal_joint_loader(
                 shard_dir = shard_dir / "shards"
             if not shard_dir.is_dir():
                 raise FileNotFoundError(f"SCITS shard directory not found: {shard_dir}")
+            text_budget = max_len
+            if getattr(model_config, "is_interleaved_qa", False):
+                if ts_tokens_per_instance is None or ts_tokens_per_instance < 1:
+                    raise ValueError("SciTS interleaving requires the initialized time-series encoder token count")
+                text_budget = max_len - ts_tokens_per_instance
+                if text_budget < 1:
+                    raise ValueError(
+                        f"SciTS encoder reserves {ts_tokens_per_instance} tokens, "
+                        f"leaving no text budget within {max_len}"
+                    )
             ds = ModalityAwareWebDatasetWrapper(
                 tokenizer=tokenizer,
                 modalities=["time_series"],
                 local_shards_dir=str(shard_dir),
                 world_size=world_size,
                 rank=rank,
-                max_length=max_len,
+                max_length=text_budget + 1 if getattr(model_config, "is_interleaved_qa", False) else text_budget,
                 model_config=model_config,
                 resampled=True,
             )
             if getattr(model_config, "is_interleaved_qa", False):
                 ts_tokens = tuple(model_config.modality_start_end_token_indices["time_series"])
-                ds = _InterleavedSciTSDataset(ds, ts_tokens)
+                ds = _InterleavedSciTSDataset(ds, ts_tokens, text_budget=text_budget)
             source_loaders[source_key] = DataLoader(
                 ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
             )

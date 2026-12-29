@@ -9,6 +9,12 @@ import torch
 from .chatml import encode_chatml
 
 
+class ALMEditSequenceTooLong(ValueError):
+    def __init__(self, text_length, merged_length, limit):
+        self.text_length = text_length
+        super().__init__(f"ALM Edit merged length {merged_length} exceeds max_merged_length={limit}")
+
+
 def format_alm_camel(record, tokenizer, *, max_length):
     """Format one staged CAMEL question-answer record."""
     if not isinstance(record, dict):
@@ -257,7 +263,7 @@ def format_alm_edit_prompt(record, tokenizer, *, max_crystal_atoms, max_merged_l
     if has_input:
         merged_length += min(len(crystal), max_crystal_atoms) - len(markers)
     if merged_length > max_merged_length:
-        raise ValueError(f"ALM Edit merged length {merged_length} exceeds max_merged_length={max_merged_length}")
+        raise ALMEditSequenceTooLong(len(sample["text"]), merged_length, max_merged_length)
     result = {"text": sample["text"]}
     if has_input:
         result["crystal"] = crystal

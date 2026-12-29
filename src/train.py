@@ -481,6 +481,7 @@ def build_training_config(
         dna_truncation_per_side=cfg.training.get("dna_truncation_per_side", 1024),
         max_dna_length=cfg.training.get("max_dna_length", 1024),
         kegg_eval_max_examples=cfg.training.get("kegg_eval_max_examples", None),
+        kegg_eval_max_new_tokens=cfg.training.get("kegg_eval_max_new_tokens", 1024),
         use_reasoning_traces=cfg.training.get("use_reasoning_traces", True),
         use_class_weights=cfg.training.get("use_class_weights", False),
         class_weight_max=cfg.training.get("class_weight_max", 10.0),
@@ -987,6 +988,10 @@ def main(cfg: DictConfig):
             rank=rank,
             world_size=world_size,
             num_workers=0,
+            ts_tokens_per_instance=(
+                model.encoders["time_series"].tokens_per_instance()
+                if "time_series" in model.encoders else None
+            ),
         )
     elif is_vla_task:
         # Select map-style (legacy CalvinVLADataset) vs webdataset

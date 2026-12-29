@@ -127,6 +127,23 @@ def make_prompt_builder(model, cfg, dna_mode: str = "real"):
     """
     if dna_mode not in DNA_MODES:
         raise ValueError(f"dna_mode must be one of {DNA_MODES}, got {dna_mode!r}")
+    if cfg is not None and cfg.data.get("mixture_preset"):
+        if dna_mode != "real":
+            raise ValueError("Omnimodal KEGG evaluation currently supports only dna_mode='real'")
+        from src.data.omnimodal_builder import KeggQADataset
+        from transformers import AutoTokenizer
+
+        mc = model.config
+        helper = KeggQADataset(
+            cfg.data.kegg_root,
+            model.backbone_tokenizer,
+            AutoTokenizer.from_pretrained(mc.dna_model_name, trust_remote_code=True, local_files_only=True),
+            dna_ref_tokens=tuple(mc.modality_start_end_token_indices["dna_reference"]),
+            dna_var_tokens=tuple(mc.modality_start_end_token_indices["dna_variant"]),
+            max_length=mc.max_merged_seq_length, max_dna_length=mc.max_dna_length,
+            rank=0, world_size=1,
+        )
+        return helper.build_eval_prompt
     from src.data.multimodal import StreamingMultimodalDataset
     from src.train import (
         _resolve_dataset_overrides,
@@ -135,11 +152,18 @@ def make_prompt_builder(model, cfg, dna_mode: str = "real"):
     )
 
     mc = model.config
-    tc = build_training_config(cfg, mc, output_dir="/tmp", seed=0)
+    if cfg is None:
+        from src.config import TrainingConfig
+
+        tc = TrainingConfig()
+        dataset_overrides = None
+    else:
+        tc = build_training_config(cfg, mc, output_dir="/tmp", seed=0)
+        dataset_overrides = _resolve_dataset_overrides(cfg)
     helper = StreamingMultimodalDataset(
         tokenizer=model.backbone_tokenizer,
         model_config=mc,
-        dataset_overrides=_resolve_dataset_overrides(cfg),
+        dataset_overrides=dataset_overrides,
         **build_bio_dataset_kwargs("bioreason_grpo", tc, mc),
     )
     tok = model.backbone_tokenizer
@@ -218,14 +242,14 @@ def _force_answer(model, tok, device, batch, gen_ids, completion):
 
 
 def evaluate(model, cfg, dataset, limit: int | None = None, max_new_tokens: int = 1024, verbose=True,
-             dna_mode: str = "real"):
+             dna_mode: str = "real", prompt_builder=None):
     """Greedy-decode each KEGG item and score exact match on the <answer> span.
 
     Generation stops on OLMo's eos (<|endoftext|>, the token SFT supervises at the end of
     the assistant turn) or at max_new_tokens. KEGG reasoning traces are 331-649 tokens
     (+ answer), so 1024 leaves headroom; a smaller cap truncates before the answer.
     """
-    build = make_prompt_builder(model, cfg, dna_mode=dna_mode)
+    build = prompt_builder if prompt_builder is not None else make_prompt_builder(model, cfg, dna_mode=dna_mode)
     tok = model.backbone_tokenizer
     if "im_end" in (tok.eos_token or ""):
         raise ValueError(f"eos must be OLMo's <|endoftext|>, not a Qwen ChatML token: {tok.eos_token!r}")

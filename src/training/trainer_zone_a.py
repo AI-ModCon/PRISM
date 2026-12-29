@@ -689,7 +689,6 @@ class ZoneATrainer:
 
         # KEGG eval (run_kegg_eval): dataset/tokenizer are lazy-loaded on first call.
         self._kegg_eval_dataset = None
-        self._kegg_eval_logger = None
         self._kegg_eval_nt_tokenizer = None
 
     # Parameter-name keys -> label, shared by the gradient watchdog and its snapshot.
@@ -1472,7 +1471,9 @@ class ZoneATrainer:
             eval_enabled = getattr(self.config, "eval_enabled", False)
             eval_interval = getattr(self.config, "eval_every_n_steps", 0)
             if eval_enabled and eval_interval and step > 0 and step % eval_interval == 0:
-                if getattr(self.config, "bioreason_dataset", None) == "wanglab/kegg":
+                sources = getattr(getattr(self.train_loader, "sampler", None), "sources", ())
+                if (getattr(self.config, "bioreason_dataset", None) == "wanglab/kegg"
+                        or "kegg_qa" in sources):
                     self.run_kegg_eval(step)
                 else:
                     self.run_evaluation(step)
@@ -1567,110 +1568,92 @@ class ZoneATrainer:
             )
 
     def run_kegg_eval(self, step):
-        """
-        Run inference over the wanglab/kegg 'val' split and log accuracy.
-
-        Reuses eval_kegg.py's prefix-mode inference path (truncate_dna,
-        run_inference, compute_metrics) so periodic in-training numbers match
-        the offline `python eval_kegg.py` protocol exactly.
-        """
+        """Evaluate held-out KEGG records with the Aurora generation/metrics protocol."""
         if not self.accelerator.is_main_process:
             return
 
-        from eval_kegg import (  # noqa: F401 (truncate_dna used internally by run_inference)
-            compute_metrics,
-            run_inference,
-        )
+        from applications.bioreason.eval_kegg_aurora import evaluate
 
         unwrapped = self._unwrap_model()
 
         max_examples = getattr(self.config, "kegg_eval_max_examples", None)
         if self._kegg_eval_dataset is None:
-            import logging as _logging
-
-            from datasets import load_dataset
+            from datasets import DatasetDict, load_from_disk
             from transformers import AutoTokenizer
 
-            self.accelerator.print("[KEGG Eval] Loading wanglab/kegg 'val' split...")
-            ds = load_dataset("wanglab/kegg", "default")["val"]
+            root = os.environ.get("PRISM_KEGG_EVAL_ROOT") or os.environ.get(
+                "PRISM_KEGG_ROOT", "/flare/ModCon/prism-data/dna_local_shards/kegg"
+            )
+            self.accelerator.print(f"[KEGG Eval] Loading local validation data from {root}...")
+            loaded = load_from_disk(root)
+            if isinstance(loaded, DatasetDict) and "val" in loaded:
+                ds = loaded["val"]
+            elif not isinstance(loaded, DatasetDict) and os.environ.get("PRISM_KEGG_EVAL_ROOT"):
+                ds = loaded
+            else:
+                raise ValueError(
+                    "KEGG evaluation requires a 'val' split or PRISM_KEGG_EVAL_ROOT "
+                    "pointing to a separately staged held-out Dataset; training data is not a fallback"
+                )
+            if max_examples is not None and max_examples <= 0:
+                raise ValueError("kegg_eval_max_examples must be positive")
             if max_examples is not None:
                 ds = ds.select(range(min(max_examples, len(ds))))
             self._kegg_eval_dataset = ds
-            self._kegg_eval_logger = _logging.getLogger("kegg_eval")
 
-            # Mirrors eval_kegg.py's load_model(): DNAEncoder has no `.tokenizer`
-            # attribute in the current architecture (tokenization now happens in
-            # the dataset's dna_tokenizer, see multimodal.py) — getattr(..., None)
-            # keeps this safe and falls through to loading a fresh NT tokenizer,
-            # same as BioReason's own defensive pattern already did.
+            # DNA tokenization normally lives in the dataset, not the encoder.
             dna_encoder = unwrapped.encoders["dna"] if "dna" in unwrapped.encoders else None
             if dna_encoder is not None and getattr(dna_encoder, "tokenizer", None) is not None:
                 self._kegg_eval_nt_tokenizer = dna_encoder.tokenizer
             else:
-                # Same checkpoint as the encoder (see StreamingMultimodalDataset).
                 self._kegg_eval_nt_tokenizer = AutoTokenizer.from_pretrained(
                     unwrapped.config.dna_model_name,
                     trust_remote_code=True,
+                    local_files_only=True,
                 )
 
         self.accelerator.print(
             f"\n[Step {step}] Running KEGG Eval ({len(self._kegg_eval_dataset)} val examples)..."
         )
-        self.model.eval()
-        device = self.accelerator.device
-        dna_truncation_per_side = getattr(self.config, "dna_truncation_per_side", 1024)
-        max_dna_length = getattr(self.config, "max_dna_length", 1024)
-        interleaved = bool(getattr(unwrapped.config, "is_interleaved_qa", False))
+        if not len(self._kegg_eval_dataset):
+            raise ValueError("KEGG evaluation split is empty")
+        prompt_builder = None
+        if getattr(self.config, "use_omnimodal_freeze_policy", False):
+            from src.data.omnimodal_builder import KeggQADataset
 
-        results = []
-        for ex in self._kegg_eval_dataset:
-            try:
-                # Training steps run inside accelerator.autocast(), which
-                # transparently reconciles the fp32-kept DNA encoder .proj layer
-                # against the bf16 ModalityProjector/backbone. generate() has no
-                # such wrapper by default, so without this the DNA .proj -> fc1
-                # matmul raises a dtype mismatch on every example.
-                with self.accelerator.autocast():
-                    result = run_inference(
-                        ex,
-                        unwrapped,
-                        unwrapped.backbone_tokenizer,
-                        self._kegg_eval_nt_tokenizer,
-                        device,
-                        dna_truncation_per_side,
-                        max_dna_length,
-                        max_new_tokens=256,
-                        do_sample=False,
-                        interleaved=interleaved,
-                    )
-            except Exception as e:
-                self.accelerator.print(f"[KEGG Eval] Example failed: {e}")
-                continue
-            results.append(result)
-
-        if not results:
-            self.accelerator.print("[KEGG Eval] No examples produced a result; skipping metrics.")
-            self.model.train()
-            return
-
-        import pandas as pd
-
-        df = pd.DataFrame(results)
-        metrics = compute_metrics(df, self._kegg_eval_logger)
-
-        log_data = {"kegg_eval/accuracy": metrics["accuracy"], "kegg_eval/n": metrics["n"]}
-        if "f1" in metrics:
-            log_data.update(
-                {
-                    "kegg_eval/precision": metrics["precision"],
-                    "kegg_eval/recall": metrics["recall"],
-                    "kegg_eval/f1": metrics["f1"],
-                }
+            mc = unwrapped.config
+            helper = KeggQADataset(
+                os.environ.get("PRISM_KEGG_EVAL_ROOT") or os.environ.get(
+                    "PRISM_KEGG_ROOT", "/flare/ModCon/prism-data/dna_local_shards/kegg"
+                ),
+                unwrapped.backbone_tokenizer, self._kegg_eval_nt_tokenizer,
+                dna_ref_tokens=tuple(mc.modality_start_end_token_indices["dna_reference"]),
+                dna_var_tokens=tuple(mc.modality_start_end_token_indices["dna_variant"]),
+                max_length=mc.max_merged_seq_length,
+                max_dna_length=mc.max_dna_length, rank=0, world_size=1,
             )
+            prompt_builder = helper.build_eval_prompt
+        was_training = self.model.training
+        self.model.eval()
+        try:
+            metrics = evaluate(
+                unwrapped, None, self._kegg_eval_dataset,
+                max_new_tokens=getattr(self.config, "kegg_eval_max_new_tokens", 1024),
+                prompt_builder=prompt_builder,
+            )
+        finally:
+            self.model.train(was_training)
+        log_data = {
+            f"kegg_eval/{key}": metrics[key]
+            for key in ("accuracy", "n", "precision_macro", "recall_macro", "f1_macro",
+                        "f1_weighted", "format_rate", "forced_answer_rate", "majority_baseline")
+        }
+        log_data["kegg_eval/f1"] = metrics["f1_macro"]
+        log_data["kegg_eval/precision"] = metrics["precision_macro"]
+        log_data["kegg_eval/recall"] = metrics["recall_macro"]
         if wandb is not None and wandb.run is not None and self.accelerator.is_main_process:
             wandb.log(log_data, step=step)
         self.accelerator.print(f"[KEGG Eval] {log_data}")
-        self.model.train()
 
     def save_checkpoint(self, step, global_step: int | None = None):
         """Save model checkpoint via Accelerator, plus LoRA adapter weights when enabled."""

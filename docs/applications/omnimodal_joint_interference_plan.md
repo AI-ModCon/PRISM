@@ -239,6 +239,17 @@ Items that only matter for later P3 comparisons (adaptive-loss, merging,
   / 9,473 eval in `manifest.json`), with assistant-only SFT formatter
   (`src/data/tulu3.py`, Tulu/OLMo native turn headers + EOS, validated on 100
   real staged records: 96 encoded under 2048 tokens, 4 overlength).
+- Sequence-length exclusions for the current 1B tokenizer and 4,096-token
+  limit are documented in the
+  [training length audit](../../experiments/omnimodal_length_audit.md).
+  SciTS QA/forecast examples are skipped without truncating their text when
+  their text plus the configured time-series token reservation exceeds the
+  merged limit. The current 249-token reservation excludes 283 forecast rows
+  with text above 4,096 tokens and another 28 whose text fits but merged
+  sequence does not. ALM Core and Tulu already skip overlength examples;
+  ALM Edit now skips overlength text prompts when used in the joint loader.
+  The exclusions depend on tokenizer, encoder reservation, and dataset
+  fingerprints; regenerate the audit if those change.
 - [ ] Verify source-specific masks, sampling, split hygiene, checkpoint
   provenance, and real one-node forward/backward before claiming joint-training
   readiness.
@@ -307,6 +318,42 @@ Status updated through commit `3367f00` on `omnimodal-forgetting-plan`
   TCP OFI provider on this single node. Override with `PRISM_MPIEXEC` or
   `PRISM_FI_PROVIDER` as needed; `MPI_CPU_DEPTH` controls PALS CPU binding.
   `WANDB_MODE` is also passed into the Hydra configuration.
+
+#### KEGG evaluation integration (2026-12-29)
+
+`ZoneATrainer.run_kegg_eval` now uses the Aurora evaluator in
+[`applications/bioreason/eval_kegg_aurora.py`](../../applications/bioreason/eval_kegg_aurora.py),
+not the absent root-level `eval_kegg` module. Omnimodal evaluation shares
+`KeggQADataset`'s user prompt and DNA tokenization with training; the
+standalone evaluator selects that path when `data.mixture_preset` is set.
+BioReason's existing prompt and forced-answer scoring protocol are preserved.
+Metrics include exact-match accuracy, macro/weighted F1, natural answer-tag
+rate, forced-answer rate, and the majority-label baseline. Generation failures
+propagate rather than silently removing examples from the denominator.
+
+Periodic evaluation requires `training.eval_enabled=true` and a nonzero
+`training.eval_every_n_steps`. It runs when the joint loader includes `kegg_qa`.
+Set `PRISM_KEGG_EVAL_ROOT` to a separately staged validation Dataset
+(`datasets.save_to_disk`), or supply a local DatasetDict containing `val`
+through `PRISM_KEGG_ROOT`. A training-only Dataset is not a fallback.
+`training.kegg_eval_max_examples` limits records and
+`training.kegg_eval_max_new_tokens` defaults to 1024.
+
+Job `9283863` on `x4310c6s5b0n0` verified three optimizer steps on six XPUs
+with periodic generation/metrics on one real validation record, followed by
+standalone loading/evaluation of that run's `step_final` checkpoint.
+The eight-token generation cap was deliberately smoke-only; accuracy and
+full-split evaluation remain unqualified. Logs and standalone JSON are under
+`/flare/ModCon/pemami/outputs/kegg-eval-9283863/`.
+
+Standalone omnimodal evaluation example:
+
+```bash
+python applications/bioreason/eval_kegg_aurora.py \
+  --ckpt "$CHECKPOINT" --data "$KEGG_VALIDATION" --output "$RESULTS" \
+  model=prism_olmo_1b_omnimodal \
+  data.mixture_preset=single_kegg_qa data.kegg_root="$KEGG_VALIDATION"
+```
 
 **Deferred past M1:** single-task / 2-task / pairwise-fraction grids, adaptive-loss
 runner (same fixed source schedule), LoRA merge runner (task arithmetic, TIES,

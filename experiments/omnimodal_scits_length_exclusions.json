@@ -1,0 +1,2212 @@
+{
+  "format": "prism-scits-length-exclusions-v1",
+  "split": "train",
+  "tokenizer": "tokenizers/prism-olmo-1b-omnimodal",
+  "tokenizer_sha256": "3557b87c25173714d4422a0d738831656e98430d25d923f8aa1b419957e86c98",
+  "max_merged_tokens": 4096,
+  "ts_feature_tokens": 249,
+  "text_budget": 3847,
+  "coverage": {
+    "scits_qa_records": 28515,
+    "scits_forecast_records": 15847,
+    "text_over_4096": 283,
+    "text_within_4096_but_merged_over": 28
+  },
+  "forecast_training_shards_sha256": {
+    "scits-numerical-000000.tar": "cf4c4504bf695e65b55efcd351fb49c63cfdba77a3c8817905257a5b6dbd30bf",
+    "scits-numerical-000001.tar": "97061a92dae9ddfd8187935c756969415e4d4d8fb0cbfbb249de3d5e723a29d1",
+    "scits-numerical-000002.tar": "dc7b32fb35826b57a9488d7078c39216c09ed790770b8c58e2a45bf27518cf8e",
+    "scits-numerical-000003.tar": "73d74947767a9baedf4c21e4434629a98b90ee6204d07298b4665110781f42be",
+    "scits-numerical-000004.tar": "7fadad2a37e524defbf8f7262eee47629c49db6f2c96a8219190764f7c50ae15",
+    "scits-numerical-000005.tar": "c2e62907c86ffa60fa2ea7f9eb7c14c03c953d664163d59b87decd9747089499",
+    "scits-numerical-000006.tar": "c955fe417645f039130bb1259eb8d5d080ef8b291dd86a2964f49f3ad7730cb9",
+    "scits-numerical-000007.tar": "a8486aaeb4be2a52033b80ae55028d9e94f31919220297de20648c4c0feeaed4",
+    "scits-numerical-000008.tar": "37f8264d86d1972cc2a4eccd0227a080a4ed057f2e15aefff2de3cd8a1c13ec5",
+    "scits-numerical-000009.tar": "9fa18e65515857f614a776b9eb81ad844b973e6248142b44609277fe4b351b6c",
+    "scits-numerical-000010.tar": "bf6650f6c6302eb85e5110627c00ee313dc87f579db38c2379d9fdabc078a92f",
+    "scits-numerical-000011.tar": "8eb30db7635d8929c09ea5c55ab182a9888025099185fe19add6ffa74bd607a2",
+    "scits-numerical-000012.tar": "4b30472da770d9498e24dacf8db113428139de81c1931157fc2dc8222c274481",
+    "scits-numerical-000013.tar": "69fda58d6d6168cf9f98d1641a0b2e2349d49574aafb68ee4e28d56291753f75",
+    "scits-numerical-000014.tar": "d72a4335fb25f377d4843cdec01c38a871c802c137cbc3374bba4344c9116dac",
+    "scits-numerical-000015.tar": "c86df01a39b1375878dc225a6e1378dd7d1ba50fc2bf3dd6203be39ee353a038"
+  },
+  "excluded_samples": [
+    {
+      "shard": "scits-numerical-000000.tar",
+      "key": "MEG03__data/processed/weather/aligned_in14days_out3days/USW00013739_4",
+      "task_id": "MEG03",
+      "text_tokens": 4109,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000000.tar",
+      "key": "MEG03__data/processed/weather/aligned_in14days_out3days/USW00013874_0",
+      "task_id": "MEG03",
+      "text_tokens": 5836,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000000.tar",
+      "key": "MEG03__data/processed/weather/aligned_in14days_out3days/USW00014734_0",
+      "task_id": "MEG03",
+      "text_tokens": 4744,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000000.tar",
+      "key": "MEG03__data/processed/weather/aligned_in14days_out3days/USW00014734_1",
+      "task_id": "MEG03",
+      "text_tokens": 4566,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000000.tar",
+      "key": "MEG03__data/processed/weather/aligned_in7days_out1days/USW00013739_4",
+      "task_id": "MEG03",
+      "text_tokens": 4109,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000000.tar",
+      "key": "MEG03__data/processed/weather/aligned_in7days_out1days/USW00014734_0",
+      "task_id": "MEG03",
+      "text_tokens": 4744,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000000.tar",
+      "key": "MEG03__data/processed/weather/aligned_in7days_out1days/USW00014734_1",
+      "task_id": "MEG03",
+      "text_tokens": 4566,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2013-09-04",
+      "task_id": "ECG01",
+      "text_tokens": 4046,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2013-10-22",
+      "task_id": "ECG01",
+      "text_tokens": 4424,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2013-10-28",
+      "task_id": "ECG01",
+      "text_tokens": 4424,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2014-10-21",
+      "task_id": "ECG01",
+      "text_tokens": 4199,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2014-10-27",
+      "task_id": "ECG01",
+      "text_tokens": 4201,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2014-11-19",
+      "task_id": "ECG01",
+      "text_tokens": 4201,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2014-12-03",
+      "task_id": "ECG01",
+      "text_tokens": 4201,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2014-12-05",
+      "task_id": "ECG01",
+      "text_tokens": 4927,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2014-12-08",
+      "task_id": "ECG01",
+      "text_tokens": 4927,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2014-12-09",
+      "task_id": "ECG01",
+      "text_tokens": 4927,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2014-12-12",
+      "task_id": "ECG01",
+      "text_tokens": 4927,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2014-12-22",
+      "task_id": "ECG01",
+      "text_tokens": 4481,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2015-01-22",
+      "task_id": "ECG01",
+      "text_tokens": 4147,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2015-01-29",
+      "task_id": "ECG01",
+      "text_tokens": 4147,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2015-03-13",
+      "task_id": "ECG01",
+      "text_tokens": 4147,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2015-05-27",
+      "task_id": "ECG01",
+      "text_tokens": 4600,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2015-06-05",
+      "task_id": "ECG01",
+      "text_tokens": 4600,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2015-06-08",
+      "task_id": "ECG01",
+      "text_tokens": 4600,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-01-20",
+      "task_id": "ECG01",
+      "text_tokens": 4169,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-02-19",
+      "task_id": "ECG01",
+      "text_tokens": 4169,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-03-01",
+      "task_id": "ECG01",
+      "text_tokens": 4169,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-03-07",
+      "task_id": "ECG01",
+      "text_tokens": 4169,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-03-08",
+      "task_id": "ECG01",
+      "text_tokens": 4169,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-03-10",
+      "task_id": "ECG01",
+      "text_tokens": 4169,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-03-17",
+      "task_id": "ECG01",
+      "text_tokens": 4188,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-05-06",
+      "task_id": "ECG01",
+      "text_tokens": 4847,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-12-06",
+      "task_id": "ECG01",
+      "text_tokens": 4302,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-12-07",
+      "task_id": "ECG01",
+      "text_tokens": 4302,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-12-09",
+      "task_id": "ECG01",
+      "text_tokens": 4302,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-12-23",
+      "task_id": "ECG01",
+      "text_tokens": 4302,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2016-12-29",
+      "task_id": "ECG01",
+      "text_tokens": 4302,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2017-01-18",
+      "task_id": "ECG01",
+      "text_tokens": 4161,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2017-06-15",
+      "task_id": "ECG01",
+      "text_tokens": 4034,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2017-08-07",
+      "task_id": "ECG01",
+      "text_tokens": 3868,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2017-08-15",
+      "task_id": "ECG01",
+      "text_tokens": 3868,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2017-08-18",
+      "task_id": "ECG01",
+      "text_tokens": 3868,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2017-08-22",
+      "task_id": "ECG01",
+      "text_tokens": 3868,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2017-09-07",
+      "task_id": "ECG01",
+      "text_tokens": 3868,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-04-17",
+      "task_id": "ECG01",
+      "text_tokens": 5021,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-04-25",
+      "task_id": "ECG01",
+      "text_tokens": 5021,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-04-30",
+      "task_id": "ECG01",
+      "text_tokens": 4785,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-05-04",
+      "task_id": "ECG01",
+      "text_tokens": 9153,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-05-10",
+      "task_id": "ECG01",
+      "text_tokens": 9153,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-06-04",
+      "task_id": "ECG01",
+      "text_tokens": 9153,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-06-07",
+      "task_id": "ECG01",
+      "text_tokens": 9153,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-06-21",
+      "task_id": "ECG01",
+      "text_tokens": 7999,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-07-16",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-07-20",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-07-25",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-08-07",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-08-13",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-08-16",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-08-17",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-08-20",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-09-05",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-09-18",
+      "task_id": "ECG01",
+      "text_tokens": 16551,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-09-20",
+      "task_id": "ECG01",
+      "text_tokens": 16551,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-10-17",
+      "task_id": "ECG01",
+      "text_tokens": 4621,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-10-30",
+      "task_id": "ECG01",
+      "text_tokens": 4780,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-12-07",
+      "task_id": "ECG01",
+      "text_tokens": 4780,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-12-10",
+      "task_id": "ECG01",
+      "text_tokens": 4780,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2018-12-20",
+      "task_id": "ECG01",
+      "text_tokens": 10971,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-01-02",
+      "task_id": "ECG01",
+      "text_tokens": 10032,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-01-03",
+      "task_id": "ECG01",
+      "text_tokens": 10032,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-05-13",
+      "task_id": "ECG01",
+      "text_tokens": 8486,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-05-17",
+      "task_id": "ECG01",
+      "text_tokens": 8486,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-05-22",
+      "task_id": "ECG01",
+      "text_tokens": 8486,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-05-29",
+      "task_id": "ECG01",
+      "text_tokens": 8486,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-05-30",
+      "task_id": "ECG01",
+      "text_tokens": 8486,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-06-05",
+      "task_id": "ECG01",
+      "text_tokens": 8486,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-06-12",
+      "task_id": "ECG01",
+      "text_tokens": 14902,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-09-20",
+      "task_id": "ECG01",
+      "text_tokens": 4111,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-11-26",
+      "task_id": "ECG01",
+      "text_tokens": 9904,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2019-12-27",
+      "task_id": "ECG01",
+      "text_tokens": 10955,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-01-02",
+      "task_id": "ECG01",
+      "text_tokens": 10290,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-02-06",
+      "task_id": "ECG01",
+      "text_tokens": 11402,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-02-07",
+      "task_id": "ECG01",
+      "text_tokens": 11402,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-02-18",
+      "task_id": "ECG01",
+      "text_tokens": 9819,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-02-21",
+      "task_id": "ECG01",
+      "text_tokens": 10107,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-03-02",
+      "task_id": "ECG01",
+      "text_tokens": 10107,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-03-10",
+      "task_id": "ECG01",
+      "text_tokens": 9862,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-03-12",
+      "task_id": "ECG01",
+      "text_tokens": 9862,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-03-17",
+      "task_id": "ECG01",
+      "text_tokens": 9862,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-03-18",
+      "task_id": "ECG01",
+      "text_tokens": 9862,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-03-26",
+      "task_id": "ECG01",
+      "text_tokens": 3973,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-04-17",
+      "task_id": "ECG01",
+      "text_tokens": 5206,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-04-20",
+      "task_id": "ECG01",
+      "text_tokens": 5206,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-04-21",
+      "task_id": "ECG01",
+      "text_tokens": 5206,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-04-23",
+      "task_id": "ECG01",
+      "text_tokens": 5206,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-05-14",
+      "task_id": "ECG01",
+      "text_tokens": 9999,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-05-15",
+      "task_id": "ECG01",
+      "text_tokens": 9575,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-05-20",
+      "task_id": "ECG01",
+      "text_tokens": 9493,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-06-19",
+      "task_id": "ECG01",
+      "text_tokens": 10172,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-07-22",
+      "task_id": "ECG01",
+      "text_tokens": 4786,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-07-24",
+      "task_id": "ECG01",
+      "text_tokens": 4786,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-07-30",
+      "task_id": "ECG01",
+      "text_tokens": 5203,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-08-12",
+      "task_id": "ECG01",
+      "text_tokens": 5900,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-08-18",
+      "task_id": "ECG01",
+      "text_tokens": 5888,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-08-20",
+      "task_id": "ECG01",
+      "text_tokens": 5888,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-08-31",
+      "task_id": "ECG01",
+      "text_tokens": 15798,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-09-10",
+      "task_id": "ECG01",
+      "text_tokens": 15798,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-10-28",
+      "task_id": "ECG01",
+      "text_tokens": 8838,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-10-30",
+      "task_id": "ECG01",
+      "text_tokens": 9155,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-12-07",
+      "task_id": "ECG01",
+      "text_tokens": 9775,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-12-08",
+      "task_id": "ECG01",
+      "text_tokens": 9775,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-12-18",
+      "task_id": "ECG01",
+      "text_tokens": 9775,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2020-12-28",
+      "task_id": "ECG01",
+      "text_tokens": 9775,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-01-04",
+      "task_id": "ECG01",
+      "text_tokens": 9775,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-01-25",
+      "task_id": "ECG01",
+      "text_tokens": 10153,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-01-29",
+      "task_id": "ECG01",
+      "text_tokens": 10153,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-02-02",
+      "task_id": "ECG01",
+      "text_tokens": 10153,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-02-12",
+      "task_id": "ECG01",
+      "text_tokens": 9683,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-02-18",
+      "task_id": "ECG01",
+      "text_tokens": 9683,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-03-10",
+      "task_id": "ECG01",
+      "text_tokens": 9683,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-04-22",
+      "task_id": "ECG01",
+      "text_tokens": 9423,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-04-28",
+      "task_id": "ECG01",
+      "text_tokens": 9423,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-05-19",
+      "task_id": "ECG01",
+      "text_tokens": 9054,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-05-27",
+      "task_id": "ECG01",
+      "text_tokens": 8742,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-05-28",
+      "task_id": "ECG01",
+      "text_tokens": 8742,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-06-02",
+      "task_id": "ECG01",
+      "text_tokens": 8742,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-06-10",
+      "task_id": "ECG01",
+      "text_tokens": 8742,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-06-11",
+      "task_id": "ECG01",
+      "text_tokens": 8742,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-06-15",
+      "task_id": "ECG01",
+      "text_tokens": 8782,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-06-29",
+      "task_id": "ECG01",
+      "text_tokens": 4256,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-10-21",
+      "task_id": "ECG01",
+      "text_tokens": 9506,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-10-25",
+      "task_id": "ECG01",
+      "text_tokens": 9506,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-10-29",
+      "task_id": "ECG01",
+      "text_tokens": 9506,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-11-03",
+      "task_id": "ECG01",
+      "text_tokens": 9506,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-11-23",
+      "task_id": "ECG01",
+      "text_tokens": 9506,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-11-24",
+      "task_id": "ECG01",
+      "text_tokens": 9506,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-11-29",
+      "task_id": "ECG01",
+      "text_tokens": 9651,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-12-09",
+      "task_id": "ECG01",
+      "text_tokens": 9899,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-12-13",
+      "task_id": "ECG01",
+      "text_tokens": 9899,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2021-12-14",
+      "task_id": "ECG01",
+      "text_tokens": 9899,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-03-09",
+      "task_id": "ECG01",
+      "text_tokens": 4771,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-03-17",
+      "task_id": "ECG01",
+      "text_tokens": 4771,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-03-28",
+      "task_id": "ECG01",
+      "text_tokens": 4789,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-04-06",
+      "task_id": "ECG01",
+      "text_tokens": 4789,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-04-08",
+      "task_id": "ECG01",
+      "text_tokens": 4789,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-04-13",
+      "task_id": "ECG01",
+      "text_tokens": 4789,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-04-27",
+      "task_id": "ECG01",
+      "text_tokens": 6165,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-05-31",
+      "task_id": "ECG01",
+      "text_tokens": 11628,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-06-02",
+      "task_id": "ECG01",
+      "text_tokens": 11628,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-06-28",
+      "task_id": "ECG01",
+      "text_tokens": 4504,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-07-14",
+      "task_id": "ECG01",
+      "text_tokens": 4173,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-07-26",
+      "task_id": "ECG01",
+      "text_tokens": 4000,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-07-28",
+      "task_id": "ECG01",
+      "text_tokens": 4000,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-08-02",
+      "task_id": "ECG01",
+      "text_tokens": 5878,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-08-16",
+      "task_id": "ECG01",
+      "text_tokens": 5878,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-08-22",
+      "task_id": "ECG01",
+      "text_tokens": 8249,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-09-06",
+      "task_id": "ECG01",
+      "text_tokens": 10624,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-09-23",
+      "task_id": "ECG01",
+      "text_tokens": 4522,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-11-25",
+      "task_id": "ECG01",
+      "text_tokens": 9859,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-11-29",
+      "task_id": "ECG01",
+      "text_tokens": 10233,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2022-12-08",
+      "task_id": "ECG01",
+      "text_tokens": 9470,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-01-17",
+      "task_id": "ECG01",
+      "text_tokens": 4048,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-01-19",
+      "task_id": "ECG01",
+      "text_tokens": 4048,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-01-20",
+      "task_id": "ECG01",
+      "text_tokens": 4048,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-01-23",
+      "task_id": "ECG01",
+      "text_tokens": 4048,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-02-24",
+      "task_id": "ECG01",
+      "text_tokens": 6651,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-02-28",
+      "task_id": "ECG01",
+      "text_tokens": 6651,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-03-07",
+      "task_id": "ECG01",
+      "text_tokens": 6730,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-03-13",
+      "task_id": "ECG01",
+      "text_tokens": 6730,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-03-16",
+      "task_id": "ECG01",
+      "text_tokens": 5356,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-03-24",
+      "task_id": "ECG01",
+      "text_tokens": 10884,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-03-30",
+      "task_id": "ECG01",
+      "text_tokens": 4950,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-04-05",
+      "task_id": "ECG01",
+      "text_tokens": 5079,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-04-06",
+      "task_id": "ECG01",
+      "text_tokens": 5079,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-04-10",
+      "task_id": "ECG01",
+      "text_tokens": 5079,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-04-20",
+      "task_id": "ECG01",
+      "text_tokens": 5079,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-04-21",
+      "task_id": "ECG01",
+      "text_tokens": 5079,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-05-03",
+      "task_id": "ECG01",
+      "text_tokens": 6644,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-05-08",
+      "task_id": "ECG01",
+      "text_tokens": 6644,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-05-19",
+      "task_id": "ECG01",
+      "text_tokens": 6411,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-05-24",
+      "task_id": "ECG01",
+      "text_tokens": 6411,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-06-15",
+      "task_id": "ECG01",
+      "text_tokens": 3878,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-06-26",
+      "task_id": "ECG01",
+      "text_tokens": 4695,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-06-28",
+      "task_id": "ECG01",
+      "text_tokens": 5086,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-07-03",
+      "task_id": "ECG01",
+      "text_tokens": 8976,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-07-13",
+      "task_id": "ECG01",
+      "text_tokens": 9112,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-07-25",
+      "task_id": "ECG01",
+      "text_tokens": 9112,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-08-01",
+      "task_id": "ECG01",
+      "text_tokens": 9112,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-08-29",
+      "task_id": "ECG01",
+      "text_tokens": 9551,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-08-30",
+      "task_id": "ECG01",
+      "text_tokens": 9551,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-09-06",
+      "task_id": "ECG01",
+      "text_tokens": 4352,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-09-07",
+      "task_id": "ECG01",
+      "text_tokens": 4352,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-09-12",
+      "task_id": "ECG01",
+      "text_tokens": 10360,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-09-18",
+      "task_id": "ECG01",
+      "text_tokens": 5122,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-09-25",
+      "task_id": "ECG01",
+      "text_tokens": 4405,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-09-26",
+      "task_id": "ECG01",
+      "text_tokens": 4405,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-10-03",
+      "task_id": "ECG01",
+      "text_tokens": 4405,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-10-13",
+      "task_id": "ECG01",
+      "text_tokens": 6141,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-10-18",
+      "task_id": "ECG01",
+      "text_tokens": 6141,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-10-23",
+      "task_id": "ECG01",
+      "text_tokens": 6141,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-10-26",
+      "task_id": "ECG01",
+      "text_tokens": 6141,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-11-16",
+      "task_id": "ECG01",
+      "text_tokens": 7091,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-11-20",
+      "task_id": "ECG01",
+      "text_tokens": 7091,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-11-27",
+      "task_id": "ECG01",
+      "text_tokens": 4454,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-12-08",
+      "task_id": "ECG01",
+      "text_tokens": 4107,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-12-20",
+      "task_id": "ECG01",
+      "text_tokens": 4107,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2023-12-28",
+      "task_id": "ECG01",
+      "text_tokens": 9917,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-01-10",
+      "task_id": "ECG01",
+      "text_tokens": 5265,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-01-12",
+      "task_id": "ECG01",
+      "text_tokens": 5265,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-01-16",
+      "task_id": "ECG01",
+      "text_tokens": 5265,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-01-22",
+      "task_id": "ECG01",
+      "text_tokens": 5265,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-01-30",
+      "task_id": "ECG01",
+      "text_tokens": 6172,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-02-22",
+      "task_id": "ECG01",
+      "text_tokens": 5134,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-03-26",
+      "task_id": "ECG01",
+      "text_tokens": 4845,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-04-01",
+      "task_id": "ECG01",
+      "text_tokens": 5253,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-04-10",
+      "task_id": "ECG01",
+      "text_tokens": 5253,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-04-18",
+      "task_id": "ECG01",
+      "text_tokens": 5253,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-05-24",
+      "task_id": "ECG01",
+      "text_tokens": 3980,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-06-05",
+      "task_id": "ECG01",
+      "text_tokens": 3980,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-08-16",
+      "task_id": "ECG01",
+      "text_tokens": 6034,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-08-19",
+      "task_id": "ECG01",
+      "text_tokens": 6034,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-08-20",
+      "task_id": "ECG01",
+      "text_tokens": 6034,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-08-21",
+      "task_id": "ECG01",
+      "text_tokens": 6034,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-08-22",
+      "task_id": "ECG01",
+      "text_tokens": 6034,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-08-23",
+      "task_id": "ECG01",
+      "text_tokens": 7599,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-08-30",
+      "task_id": "ECG01",
+      "text_tokens": 4157,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-10-02",
+      "task_id": "ECG01",
+      "text_tokens": 6162,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-10-23",
+      "task_id": "ECG01",
+      "text_tokens": 4557,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-10-28",
+      "task_id": "ECG01",
+      "text_tokens": 4557,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-11-13",
+      "task_id": "ECG01",
+      "text_tokens": 4024,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-12-13",
+      "task_id": "ECG01",
+      "text_tokens": 4068,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-12-20",
+      "task_id": "ECG01",
+      "text_tokens": 5212,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-12-23",
+      "task_id": "ECG01",
+      "text_tokens": 5212,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2024-12-26",
+      "task_id": "ECG01",
+      "text_tokens": 6965,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2025-01-24",
+      "task_id": "ECG01",
+      "text_tokens": 4002,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2025-02-25",
+      "task_id": "ECG01",
+      "text_tokens": 3955,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2025-02-27",
+      "task_id": "ECG01",
+      "text_tokens": 3955,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000001.tar",
+      "key": "ECG01__msm_stock_2025-02-28",
+      "task_id": "ECG01",
+      "text_tokens": 3955,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2014-11-20",
+      "task_id": "ECG01",
+      "text_tokens": 4201,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2014-11-26",
+      "task_id": "ECG01",
+      "text_tokens": 4201,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2014-12-01",
+      "task_id": "ECG01",
+      "text_tokens": 4201,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2014-12-15",
+      "task_id": "ECG01",
+      "text_tokens": 4481,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2015-02-24",
+      "task_id": "ECG01",
+      "text_tokens": 4147,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2016-12-27",
+      "task_id": "ECG01",
+      "text_tokens": 4302,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2018-03-29",
+      "task_id": "ECG01",
+      "text_tokens": 5702,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2018-05-16",
+      "task_id": "ECG01",
+      "text_tokens": 9153,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2018-07-26",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2018-08-09",
+      "task_id": "ECG01",
+      "text_tokens": 15287,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2018-09-10",
+      "task_id": "ECG01",
+      "text_tokens": 16551,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2018-11-15",
+      "task_id": "ECG01",
+      "text_tokens": 4780,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2019-01-04",
+      "task_id": "ECG01",
+      "text_tokens": 10032,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2019-05-16",
+      "task_id": "ECG01",
+      "text_tokens": 8486,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2020-05-26",
+      "task_id": "ECG01",
+      "text_tokens": 9493,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2020-07-15",
+      "task_id": "ECG01",
+      "text_tokens": 4115,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2020-07-21",
+      "task_id": "ECG01",
+      "text_tokens": 4786,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2020-11-12",
+      "task_id": "ECG01",
+      "text_tokens": 8848,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2020-12-22",
+      "task_id": "ECG01",
+      "text_tokens": 9775,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2021-02-24",
+      "task_id": "ECG01",
+      "text_tokens": 9683,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2021-03-12",
+      "task_id": "ECG01",
+      "text_tokens": 9683,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2021-05-10",
+      "task_id": "ECG01",
+      "text_tokens": 9423,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2021-12-20",
+      "task_id": "ECG01",
+      "text_tokens": 9505,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2022-01-06",
+      "task_id": "ECG01",
+      "text_tokens": 4175,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2022-03-15",
+      "task_id": "ECG01",
+      "text_tokens": 4771,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2022-03-25",
+      "task_id": "ECG01",
+      "text_tokens": 5832,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2022-07-20",
+      "task_id": "ECG01",
+      "text_tokens": 4000,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2022-07-21",
+      "task_id": "ECG01",
+      "text_tokens": 4000,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2022-12-14",
+      "task_id": "ECG01",
+      "text_tokens": 9314,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2023-05-12",
+      "task_id": "ECG01",
+      "text_tokens": 6644,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2023-06-07",
+      "task_id": "ECG01",
+      "text_tokens": 4993,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2023-07-21",
+      "task_id": "ECG01",
+      "text_tokens": 9112,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2024-03-15",
+      "task_id": "ECG01",
+      "text_tokens": 4845,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2024-06-03",
+      "task_id": "ECG01",
+      "text_tokens": 3980,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2024-06-07",
+      "task_id": "ECG01",
+      "text_tokens": 3980,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2024-09-26",
+      "task_id": "ECG01",
+      "text_tokens": 5836,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2024-09-27",
+      "task_id": "ECG01",
+      "text_tokens": 5836,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG01__msm_stock_2025-02-26",
+      "task_id": "ECG01",
+      "text_tokens": 3955,
+      "reason": "merged_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG02__data/processed/finance/aligned_in30days_out7days/data/train-00000-of-00001.parquet/row/212",
+      "task_id": "ECG02",
+      "text_tokens": 5904,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG02__data/processed/finance/aligned_in7days_out1days/data/train-00000-of-00001.parquet/row/483",
+      "task_id": "ECG02",
+      "text_tokens": 4274,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG02__data/processed/finance/aligned_in7days_out1days/data/train-00000-of-00001.parquet/row/675",
+      "task_id": "ECG02",
+      "text_tokens": 4379,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000002.tar",
+      "key": "ECG02__data/processed/finance/aligned_in7days_out1days/data/train-00000-of-00001.parquet/row/687",
+      "task_id": "ECG02",
+      "text_tokens": 4247,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150202_230000",
+      "task_id": "URG01",
+      "text_tokens": 145763,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150214_230000",
+      "task_id": "URG01",
+      "text_tokens": 37379,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150218_230000",
+      "task_id": "URG01",
+      "text_tokens": 348779,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150222_230000",
+      "task_id": "URG01",
+      "text_tokens": 46715,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150316_230000",
+      "task_id": "URG01",
+      "text_tokens": 89099,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150415_230000",
+      "task_id": "URG01",
+      "text_tokens": 15658,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150429_230000",
+      "task_id": "URG01",
+      "text_tokens": 40835,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150521_230000",
+      "task_id": "URG01",
+      "text_tokens": 77267,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150523_230000",
+      "task_id": "URG01",
+      "text_tokens": 19259,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150612_230000",
+      "task_id": "URG01",
+      "text_tokens": 37307,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150614_230000",
+      "task_id": "URG01",
+      "text_tokens": 29051,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150620_230000",
+      "task_id": "URG01",
+      "text_tokens": 10907,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150626_230000",
+      "task_id": "URG01",
+      "text_tokens": 55786,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150630_230000",
+      "task_id": "URG01",
+      "text_tokens": 8914,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150807_230000",
+      "task_id": "URG01",
+      "text_tokens": 11362,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150811_230000",
+      "task_id": "URG01",
+      "text_tokens": 135035,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150813_230000",
+      "task_id": "URG01",
+      "text_tokens": 80195,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150815_230000",
+      "task_id": "URG01",
+      "text_tokens": 12731,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150817_230000",
+      "task_id": "URG01",
+      "text_tokens": 21970,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150823_230000",
+      "task_id": "URG01",
+      "text_tokens": 16787,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20150825_230000",
+      "task_id": "URG01",
+      "text_tokens": 73546,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20151016_230000",
+      "task_id": "URG01",
+      "text_tokens": 32963,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20151020_230000",
+      "task_id": "URG01",
+      "text_tokens": 31692,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20151209_230000",
+      "task_id": "URG01",
+      "text_tokens": 83339,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20151217_230000",
+      "task_id": "URG01",
+      "text_tokens": 204179,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20160116_230000",
+      "task_id": "URG01",
+      "text_tokens": 56987,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20160128_230000",
+      "task_id": "URG01",
+      "text_tokens": 85835,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20160201_230000",
+      "task_id": "URG01",
+      "text_tokens": 61979,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20160215_230000",
+      "task_id": "URG01",
+      "text_tokens": 21467,
+      "reason": "text_over_4096"
+    },
+    {
+      "shard": "scits-numerical-000011.tar",
+      "key": "URG01__traffic_20160225_230000",
+      "task_id": "URG01",
+      "text_tokens": 167530,
+      "reason": "text_over_4096"
+    }
+  ]
+}

@@ -13,6 +13,7 @@ from torch.utils.data import IterableDataset, get_worker_info
 from .alm_cached_shard import iter_cached_shard
 from .alm_splits import EditSplitFilter, TextDedupFilter
 from .alm_tasks import (
+    ALMEditSequenceTooLong,
     format_alm_arxiv,
     format_alm_camel,
     format_alm_describe,
@@ -281,6 +282,7 @@ class ALMEditDataset(IterableDataset):
         max_merged_length, rank, world_size, skip_invalid_targets,
         split_filter: EditSplitFilter | None = None,
         allow_record_sharding: bool = False,
+        skip_overlength_text: bool = False,
     ):
         super().__init__()
         pairs = _resolve_pairs(shard_pairs, cache_optional=True)
@@ -289,6 +291,8 @@ class ALMEditDataset(IterableDataset):
             raise ValueError("skip_invalid_targets must be explicitly True or False")
         if not isinstance(allow_record_sharding, bool):
             raise ValueError("allow_record_sharding must be bool")
+        if not isinstance(skip_overlength_text, bool):
+            raise ValueError("skip_overlength_text must be bool")
         self.shard_pairs = pairs
         self.tokenizer = tokenizer
         self.checkpoint_sha256 = checkpoint_sha256
@@ -299,6 +303,7 @@ class ALMEditDataset(IterableDataset):
         self.skip_invalid_targets = skip_invalid_targets
         self.split_filter = split_filter
         self.allow_record_sharding = allow_record_sharding
+        self.skip_overlength_text = skip_overlength_text
 
     def __iter__(self):
         if self.split_filter is not None:
@@ -341,6 +346,11 @@ class ALMEditDataset(IterableDataset):
                         max_crystal_atoms=self.max_crystal_atoms,
                         max_merged_length=self.max_merged_length,
                     )
+                except ALMEditSequenceTooLong as exc:
+                    if self.skip_overlength_text and exc.text_length > self.max_merged_length:
+                        logger.warning("Skipping ALM Edit sample %s in %s: %s", key, source, exc)
+                        continue
+                    raise ValueError(f"{source} sample {key}: {exc}") from exc
                 except ValueError as exc:
                     raise ValueError(f"{source} sample {key}: {exc}") from exc
                 formatted.setdefault("crystal", torch.empty(0, 256))

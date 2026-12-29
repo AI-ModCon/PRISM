@@ -102,6 +102,31 @@ def test_source_only_shards_reject_input_structures(tmp_path, tokenizer):
         list(_dataset([_shard(tmp_path, "atomtxt", [record], False)], tokenizer))
 
 
+def test_overlength_text_is_skipped_only_when_enabled(tmp_path, tokenizer, caplog):
+    base = {"assistant_anchor": "Structure: ", "atoms_struct": _struct(["Na", "Cl"])}
+    long = base | {"user_prompt": "Generate " * 200}
+    short = base | {"user_prompt": "Generate NaCl."}
+    pair = _shard(tmp_path, "csp", [long, short], False)
+    with pytest.raises(ValueError, match="ALM Edit merged length"):
+        list(_dataset([pair], tokenizer, max_merged_length=128))
+    samples = list(_dataset([pair], tokenizer, max_merged_length=128, skip_overlength_text=True))
+    assert len(samples) == 1
+    assert "Generate NaCl." in tokenizer.decode(samples[0]["text"])
+    assert "Skipping ALM Edit sample 000000000000" in caplog.text
+
+
+def test_merged_only_overflow_remains_an_error(tmp_path, tokenizer):
+    from src.data.alm_tasks import format_alm_edit_prompt
+
+    record = {"user_prompt": "<atoms>\nDope this.", "assistant_anchor": "Structure: ",
+              "input_atoms_struct": _struct(["Na"] * 8), "atoms_struct": _struct(["Na", "Cl"])}
+    pair = _shard(tmp_path, "doping", [record], True)
+    text = format_alm_edit_prompt(record, tokenizer, crystal=torch.ones(8, 256),
+                                 max_crystal_atoms=8, max_merged_length=1000)["text"]
+    with pytest.raises(ValueError, match="ALM Edit merged length"):
+        list(_dataset([pair], tokenizer, max_merged_length=len(text) + 1, skip_overlength_text=True))
+
+
 def test_partitions_whole_shards_across_ranks(pairs, tokenizer):
     counts = [len(list(_dataset(pairs, tokenizer, rank=r, world_size=2))) for r in range(2)]
     assert counts == [1, 1]

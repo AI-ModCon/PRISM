@@ -20,12 +20,85 @@ from src.data.collate import MultimodalCollator
 from src.data.omnimodal_builder import (
     DreamExpressionDataset,
     Tulu3ParquetDataset,
+    _InterleavedSciTSDataset,
     build_omnimodal_joint_loader,
 )
 from tools._launch_common import lookup_experiment
 from tools.build_olmo_omnimodal_tokenizer import DESTINATION
 
 pytestmark = pytest.mark.unit
+
+
+def test_scits_interleaving_enforces_merged_budget_and_keeps_supervision(caplog):
+    inner = [
+        {"text": torch.tensor([1, 2, 3, 4, 5, 6]), "_prompt_len": 6},
+        {"text": torch.tensor([1, 2, 3, 4, 5, 6]), "_prompt_len": 4},
+        {"text": torch.tensor([1, 2, 3, 4, 5, 6]), "_prompt_len": 6,
+         "time_series_target": torch.ones(1)},
+    ]
+    samples = list(_InterleavedSciTSDataset(inner, (90, 91), text_budget=6))
+    assert len(samples) == 2
+    assert samples[0]["text"].tolist() == [90, 91, 1, 2, 3, 4, 5, 6]
+    assert samples[0]["text_labels"].tolist() == [-100, -100, -100, -100, -100, -100, 5, 6]
+    assert len(samples[0]["text"]) - 2 + 4 == 10
+    assert "no supervised answer tokens" in caplog.text
+    assert list(_InterleavedSciTSDataset(
+        [{"text": torch.arange(7), "_metadata": "too-long"}], (90, 91), text_budget=6
+    )) == []
+    assert "Skipping SciTS sample too-long" in caplog.text
+
+
+def test_scits_loader_skips_raw_overflow_without_truncating_kept_text():
+    from src.data.multi_webdataset import ModalityAwareWebDatasetWrapper
+
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    wrapper = ModalityAwareWebDatasetWrapper.sample_transform(
+        tokenizer, "time_series", model_config=SimpleNamespace(ts_projector="intern_s2_397b"),
+        max_length=8,
+    )
+    texts = ["alpha " * n for n in (6, 7, 100)]
+    raw_lengths = [len(tokenizer.encode(text)) for text in texts]
+    assert raw_lengths[0] <= 7 < raw_lengths[-1]
+    samples = [
+        wrapper.transform_sample({"time_series": torch.ones(8), "text": text})
+        for text in texts
+    ]
+    kept = list(_InterleavedSciTSDataset(samples, (50280, 50281), text_budget=7))
+    assert len(kept) == sum(length <= 7 for length in raw_lengths)
+    assert kept[0]["text"][2:].tolist() == tokenizer.encode(texts[0])
+
+
+def test_scits_loader_uses_initialized_encoder_token_reservation(tmp_path, monkeypatch):
+    from src.data import multi_webdataset
+
+    (tmp_path / "text" / "shards").mkdir(parents=True)
+    observed = {}
+
+    class StubDataset:
+        def __init__(self, **kwargs):
+            observed.update(kwargs)
+
+    monkeypatch.setattr(multi_webdataset, "ModalityAwareWebDatasetWrapper", StubDataset)
+    cfg = OmegaConf.create({"data": {
+        "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+        "mixture_preset": "single_scits_qa", "scits_root": str(tmp_path),
+    }})
+    model_cfg = ModelConfig(
+        modalities=["text", "time_series"], is_interleaved_qa=True,
+        modality_start_end_token_indices={"time_series": (90, 91)},
+        max_merged_seq_length=4096,
+    )
+    train_cfg = TrainingConfig(batch_size=1, seed=7)
+    loader = build_omnimodal_joint_loader(
+        cfg, model_cfg, train_cfg, None, lambda x: x,
+        rank=0, world_size=1, ts_tokens_per_instance=251,
+    )
+    assert observed["max_length"] == 3846
+    assert loader.source_loaders["scits_qa"].dataset.text_budget == 3845
+    with pytest.raises(ValueError, match="initialized time-series encoder token count"):
+        build_omnimodal_joint_loader(
+            cfg, model_cfg, train_cfg, None, lambda x: x, rank=0, world_size=1,
+        )
 
 
 def test_config_yaml_declares_all_data_overrides_from_omnimodal_catalog():
@@ -238,6 +311,15 @@ def test_build_omnimodal_joint_loader_kegg_qa_partitions_and_collates(tmp_path, 
     assert "<dna_ref_start><dna_ref_end>" in decoded_full
     assert "<dna_var_start><dna_var_end>" in decoded_full
     assert b0["answer"] != b1["answer"]
+    helper = r0.source_loaders["kegg_qa"].dataset
+    prompt, answer = helper.build_eval_prompt(rows[0])
+    training_sample = next(iter(helper))
+    prompt_ids = prompt["text"].squeeze(0)
+    assert torch.equal(training_sample["text"][:len(prompt_ids)], prompt_ids)
+    assert (training_sample["text_labels"][:len(prompt_ids)] == -100).all()
+    assert answer == training_sample["answer"]
+    assert prompt["dna"]["dna_reference"]["input_ids"].shape == (1, 16)
+    assert "<answer>" not in tokenizer.decode(prompt_ids)
     # Merged length (text + 2*max_dna_length - 4 placeholder tokens) stays within max_merged_seq_length.
     assert int(b0["text"].shape[1]) + 2 * 16 - 4 <= 2048
 
@@ -291,3 +373,54 @@ def test_zone_a_save_checkpoint_final_writes_numeric_step(tmp_path):
     data = json.loads(state_file.read_text(encoding="utf-8"))
     assert data["step"] == 6
     assert data["tag"] == "final"
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_zone_a_kegg_eval_reuses_aurora_metrics_and_restores_mode(tmp_path, monkeypatch, fails):
+    from applications.bioreason import eval_kegg_aurora
+    from src.training.trainer_zone_a import ZoneATrainer
+
+    model = torch.nn.Linear(1, 1)
+    trainer = ZoneATrainer.__new__(ZoneATrainer)
+    trainer.model = model
+    trainer._unwrap_model = lambda: model
+    trainer.config = TrainingConfig(kegg_eval_max_examples=1)
+    trainer.accelerator = SimpleNamespace(is_main_process=True, print=lambda *args: None)
+    trainer._kegg_eval_dataset = [{"answer": "disease"}]
+    model.backbone_tokenizer = None
+    called = []
+
+    def evaluate(unwrapped, cfg, dataset, **kwargs):
+        assert unwrapped is model and not model.training
+        assert dataset == trainer._kegg_eval_dataset
+        called.append(kwargs)
+        if fails:
+            raise RuntimeError("generation failed")
+        return dict.fromkeys(
+            ("accuracy", "n", "precision_macro", "recall_macro", "f1_macro",
+             "f1_weighted", "format_rate", "forced_answer_rate", "majority_baseline"), 1
+        )
+
+    monkeypatch.setattr(eval_kegg_aurora, "evaluate", evaluate)
+    if fails:
+        with pytest.raises(RuntimeError, match="generation failed"):
+            trainer.run_kegg_eval(1)
+    else:
+        trainer.run_kegg_eval(1)
+    assert model.training
+    assert called
+
+
+def test_zone_a_kegg_eval_rejects_training_only_dataset(monkeypatch):
+    import datasets
+    from src.training.trainer_zone_a import ZoneATrainer
+
+    trainer = ZoneATrainer.__new__(ZoneATrainer)
+    trainer.config = TrainingConfig()
+    trainer.accelerator = SimpleNamespace(is_main_process=True, print=lambda *args: None)
+    trainer._unwrap_model = lambda: None
+    trainer._kegg_eval_dataset = None
+    monkeypatch.delenv("PRISM_KEGG_EVAL_ROOT", raising=False)
+    monkeypatch.setattr(datasets, "load_from_disk", lambda root: datasets.Dataset.from_list([{"answer": "disease"}]))
+    with pytest.raises(ValueError, match="training data is not a fallback"):
+        trainer.run_kegg_eval(1)

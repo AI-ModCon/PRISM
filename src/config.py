@@ -143,6 +143,7 @@ class TrainingConfig:
     dna_truncation_per_side: int = 1024
     max_dna_length: int = 1024
     kegg_eval_max_examples: int | None = None
+    kegg_eval_max_new_tokens: int = 1024
     use_reasoning_traces: bool = True
     use_class_weights: bool = False
     class_weight_max: float = 10.0
