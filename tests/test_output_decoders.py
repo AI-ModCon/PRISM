@@ -174,6 +174,16 @@ def test_regression_decoder_inference_returns_none_loss():
     assert loss is None
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_regression_destandardize_preserves_low_precision_predictions(dtype):
+    decoder = RegressionDecoder(1, 1, target_mean=11.146762, target_std=2.37094)
+    prediction = torch.tensor([-0.5, -0.50390625], dtype=dtype)
+    result = decoder.destandardize(prediction)
+    assert result.dtype == torch.float32
+    torch.testing.assert_close(result, prediction.float() * 2.37094 + 11.146762)
+    assert result[0] != result[1]
+
+
 def test_dna_expression_decoder_pools_dna_span_and_standardizes():
     from src.decoders import DecoderCondition, regression_metrics
 

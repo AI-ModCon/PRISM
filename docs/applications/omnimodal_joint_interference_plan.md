@@ -791,12 +791,12 @@ ALM Gen task deferred beyond the current six-task run.
 
 | Task | Existing evaluation foundation | Remaining wiring and qualification |
 | --- | --- | --- |
-| **ALM Core** (`alm_core`) | [Core data/formatters](../../src/data/alm_dataset.py) support description and property training with verified Orb cache reads. LLM4Mat has official validation/test rows; narrative holdouts are selected deterministically. Core forward/backward passed the XPU smokes above, not a held-out generation evaluation. | Implement a checkpoint evaluator with target-free property prompts matching training, verified Orb inputs and correct ChatML stopping. For LLM4Mat formation energy, map each dataset's property name and units explicitly, parse the generated JSON, and report MAE, RMSE, MAD/MAE, prediction coverage, invalid outputs and counts. Compare against a baseline derived from the corresponding training split. Add held-out routes and appropriate separately reported metrics for description, applications, arXiv, CAMEL and MaScQA before claiming full Core coverage. Audit structural/text overlap across LLM4Mat, narratives and Edit training; narrative row holdouts alone do not ensure isolation. |
+| **ALM Core** (`alm_core`) | [The property evaluator](../../applications/omnimodal/eval_alm_property.py) derives target-free prompts from the training formatter and reads verified Orb caches for official LLM4Mat validation/test rows. It reports per-record parse/exclusion status, coverage, error metrics and a train-mean baseline. | Qualify checkpoint generation, ChatML stopping, source units and full-split metrics before interpreting results. Add held-out routes and separately reported metrics for description, applications, arXiv, CAMEL and MaScQA before claiming full Core coverage. Audit structural/text overlap across LLM4Mat, narratives and Edit training; narrative row holdouts alone do not ensure isolation. |
 | **ALM Edit** (`alm_edit`) | [CrystalDecoder](../../src/decoders/crystal.py) routes conditioning into [MatterGenBackend](../../src/decoders/mattergen_backend.py); its fixed-composition CSP sampler returned two valid CIFs in the documented XPU smoke. Five buckets have staged upstream eval rows and cached input structures where needed. | Build a target-free checkpoint-to-CIF evaluator for all seven Edit buckets, including explicit permitted composition input, fixed seeds, sample count, diffusion steps and guidance. Define and implement validity, composition, structural similarity and bucket-specific edit metrics with failure counts and matched non-LLM baseline. Exclude eval targets across buckets: the current builder loads each bucket's own eval filter, while `csp`/`describe` lack upstream eval splits and share targets with `ood`; create and enforce the documented shared holdout before scoring. Validate trained-bridge generation end to end, not just the sampler smoke. |
 | **SciTS QA** (`scits_qa`) | [SciTSEvaluator](../../src/eval/tasks/modality_tasks.py) computes normalized exact match and token F1; [the verification script](../../tools/universal_evaluator.py) also generates examples and overlap metrics. [Per-source validation](../../src/training/validation.py) supplies training-loss evaluation for legacy SciTS sources. These text-overlap metrics are not the official task-level SciTS F1. | Wire deterministic held-out **joint-run** checkpoint evaluation with the same interleaved markers, prompt, encoder preprocessing and length policy as training. Implement and independently verify the official per-dataset metrics described below, preserving structured ground truth, sample IDs, predictions and parse failures. Verify continuation extraction and stopping. The legacy evaluator's prefix-style preprocessing and skip-on-error behavior are not yet qualified as this protocol. |
 | **SciTS numerical** (`scits_forecast`, historical route name) | The [offline checkpoint loss evaluator](../../applications/timeseries/eval_task_val_loss.py) and shared validation loader report legacy per-source training loss and component counts; the [forecast decoder](../modalities/time_series_decoder.md) exposes quantiles in original units and a median prediction. The numerical route includes forecasting and imputation; its historical name does not imply forecasting-only data. | Connect held-out joint-run examples to the interleaved numerical route and reuse the exact history normalization, target masks and merged-length filtering. Report forecasting and imputation separately with task-appropriate baselines, preserving missingness information and scoring only valid target cells. Compute pinball/quantile metrics and the predeclared CRPS estimator, with horizon/channel breakdown. Validate aggregation independently, including partial batches, masked/nonfinite targets and variable horizons. Existing mean-over-batches loss is not a substitute for these metrics, and the legacy validation loader does not apply the joint interleaving adapter. |
 | **KEGG DNA QA** (`kegg_qa`) | The [Aurora evaluator](../../applications/bioreason/eval_kegg_aurora.py) loads checkpoints, shares the joint dataset's prompt, generates answers and reports exact-match accuracy, F1, format/forced-answer rates and per-record results. Periodic and standalone paths passed the one-record smoke documented above. | Qualify that wiring on a fingerprinted held-out split and all relevant checkpoint types; audit train/eval sequence and locus overlap. Predeclare natural versus forced-answer scoring and generation limits; report both without hiding failures. The current majority baseline uses evaluation labels: add a training-derived majority baseline or label it explicitly as an evaluation-set reference. Check single/batched generation and continuation decoding before a full split run. |
-| **DREAM expression** (`dream_expr`) | [DreamExpressionDataset](../../src/data/omnimodal_builder.py) accepts train/val/test files; the [regression decoder](../../src/decoders/regression.py) provides prediction, target destandardization and MSE/Pearson helpers. Real forward/backward has been smoked, not held-out evaluation. | Add a checkpoint evaluator using the validation/test dataset with training-identical DNA tokenization, span pooling and train-derived standardization; score predictions in original expression units. Aggregate MSE and Pearson *r* over the **entire** split, reporting counts and undefined correlation explicitly, plus a train-derived mean baseline. Audit split provenance and sequence/homology leakage; test checkpoint reload and independently recompute metrics. |
+| **DREAM expression** (`dream_expr`) | [The checkpoint evaluator](../../applications/omnimodal/eval_dream.py) reuses the training dataset and collator and the target-free regression prediction path. It records split fingerprints and predictions, full-split MSE/Pearson, invalid predictions, and a training-mean baseline. | Qualify checkpoint reload and single/batched predictions on a real model and a full held-out split; audit split provenance and sequence/homology leakage. Resolve the test target-scale discrepancy described below before comparing test metrics with validation. |
 
 The currently staged SciTS numerical shards contain 14,033 forecasting and
 1,814 imputation training records, and 1,560 forecasting and 200 imputation
@@ -822,6 +822,94 @@ target mask with the inverted input observation mask; this yields 14,557
 training and 1,618 validation cells in the qualified data. The held-out
 evaluator itself remains to be implemented and qualified.
 
+The DREAM evaluator accepts the run's saved Hydra config and checkpoint:
+
+```bash
+python -m applications.omnimodal.eval_dream \
+  --checkpoint /path/to/checkpoints/step_final \
+  --config /path/to/run/.hydra/config.yaml \
+  --data /path/to/dream-promoter-2022 --split val \
+  --device xpu --batch-size 2 --output /path/to/new-results.json
+```
+
+Omit `--limit` for a complete split; limited runs are marked incomplete.
+Predictions use the checkpoint config's target destandardization, while the
+constant baseline uses the mean recomputed from the training file. Metrics
+exclude nonfinite predictions and report their count; the baseline is also
+reported on that same valid subset. Undefined Pearson correlation is `null`.
+The staged test manifest reports a target mean of 0.158114, compared with
+11.146762 for training and 11.149214 for validation. Their units/scaling have
+not been reconciled; test predictions and metrics must not be interpreted as
+directly comparable with validation without resolving that discrepancy.
+On the joint frozen six-step checkpoint, an XPU smoke evaluated the first
+three validation records with batch sizes 1 and 2. All predictions were finite;
+the largest single-versus-batched difference was 0.0625 in target units under
+bfloat16 autocast. The three-example MSE and Pearson were independently
+recomputed, but these results do not qualify checkpoint accuracy. Regression
+destandardization now promotes half-precision outputs to float32 before
+scaling, avoiding a second bfloat16 rounding in original units. On Aurora job
+`9285680`, the same three validation examples gave standardized head outputs
+`[-0.76171875, -0.8671875, -0.498046875]` with batch size 1 and
+`[-0.765625, -0.859375, -0.5]` with batch size 3. The corresponding maximum
+difference after float32 destandardization was about 0.01852. The difference
+therefore already exists before destandardization; its upstream source and
+impact across the full split remain to be characterized.
+
+The Core property evaluator requires the property and its source unit to be
+declared explicitly, for example:
+
+```bash
+python -m applications.omnimodal.eval_alm_property \
+  --checkpoint /path/to/checkpoints/step_final --config /path/to/run/.hydra/config.yaml \
+  --source-root /path/to/alm-complete/understanding/describe \
+  --cache-root /path/to/alm-orbv3-cache/understanding/describe \
+  --dataset cantor_hea --property Ef_per_atom --unit '<verify-source-unit>' \
+  --split validation --device xpu --output /path/to/new-results.json
+```
+
+The source unit remains an unverified declaration, not a conversion. Evaluation
+includes cache exclusions and malformed outputs in coverage counts. MAD/MAE
+uses the target mean absolute deviation of the valid-prediction subset; the
+train-mean baseline is reported both on that subset and all valid targets.
+The evaluator checks staged split counts and fingerprints, but does not establish
+structural independence from training or other ALM tasks.
+The same six-step checkpoint in Aurora job `9285680` processed three
+`cantor_hea` validation samples with 64 generated tokens each: all three
+outputs were malformed, hit the token limit and echoed/repeated prompt text.
+This confirms failure accounting on the actual checkpoint, not model accuracy
+or full-split qualification.
+
+Edit composition cannot be uniformly taken from held-out targets without
+leakage: a staged `app/eval` prompt requests a transparent conducting oxide
+without specifying a formula, whereas the fixed-composition CSP sampler
+requires exact atomic numbers. Even a reduced formula in a `csp` prompt does
+not by itself specify the target cell's atom count.
+
+**Decision:** Implement and report two separate Edit protocols:
+
+1. **Strict input-only:** use composition and cell size only when the task
+   prompt and permitted inputs determine them. Mark cases without sufficient
+   information unavailable; do not substitute target information.
+2. **Oracle-conditioned:** supply the held-out target's exact composition and
+   atom count. Label these results as oracle-conditioned, not unrestricted
+   generation.
+
+For the staged 500-row eval split of each bucket, exact equality of the
+input and target element **multisets** holds for 135 `atomtxt` and 329
+`polymorph` records, and 0 `doping` records. All 500 `app` and all 500 `ood`
+records lack an input structure. Thus even copying an input composition does
+not generally reproduce the target cell composition. These are exact ordered-
+independent element counts, not reduced-formula or structure matching. The
+audited `eval/shard-000000.tar` SHA-256 values are:
+
+| Bucket | SHA-256 |
+| --- | --- |
+| `atomtxt` | `38c8e0bf7e96032378ba4527a828816992dfc32d13ca802a8dc56fed3fb5d36a` |
+| `polymorph` | `102a6223c96e5b817ffe6a99eff4b18edd29126a626bc67ea0343f1ee4a4ae6c` |
+| `doping` | `4b3292075a47d7d359dc66c4ef873f91be9d1a67157fcc85351c4b0177597fb0` |
+| `app` | `263a105a4f1e872a8f23676d98eb87310c8db8af4b55e0bbf0d3463a85da3f04` |
+| `ood` | `7e429f78a9407c71a74befdc7af627cdbaa07fdf3c313b4e4d78edbbaa9ef0c4` |
+
 To regenerate these shards without overwriting an existing dataset:
 
 ```bash
@@ -841,6 +929,116 @@ requests direct labels, while the staged training targets are often
 explanatory `gt_text`; prompt and output parsing need qualification before
 scores can be compared. Official numerical evaluation reports MAE and
 relative MAE, with imputation scored only at input positions marked `X`.
+
+#### Joint SciTS QA checkpoint evaluation
+
+The provisional [joint evaluator](../../applications/timeseries/eval_scits_joint.py)
+reads held-out text shards and a checkpoint with its original Hydra config:
+
+```bash
+python applications/timeseries/eval_scits_joint.py \
+  --checkpoint /path/to/checkpoints/step_final \
+  --config /path/to/.hydra/config.yaml \
+  --val-shards /path/to/SciTS-task-split/text/val_shards \
+  --device xpu --max-new-tokens 128 --output /path/to/scits-qa.json
+```
+
+It reuses the joint training transform, time-series markers, token budget,
+collator and target-free `Question: ...\nAnswer:` prompt. It runs one sample
+at a time with greedy decoding and the tokenizer's EOS. The training-length
+exclusions, split/checkpoint/config hashes, raw continuations, generation-cap
+hits, structured ground truth, parsed labels and parse failures are retained.
+It rejects non-interleaved models, ambiguous token boundaries, checkpoint
+mismatches and LoRA checkpoints rather than silently evaluating the wrong
+model. `--limit` is a deterministic first-N smoke subset, not a representative
+per-dataset sample. For an exploratory audit, `--sample-per-dataset 25
+--sample-seed 0` selects up to 25 IDs per dataset before generation, without
+using labels or outputs. The output records available/selected counts and
+length exclusions; the resulting balanced subset is not a full-split score.
+On the staged validation split, a five-per-dataset selection contains 115
+examples across 23 datasets out of 3,234 total. Rare labels or positive events
+are not guaranteed to appear.
+
+The deterministic [scorer](../../applications/timeseries/score_scits_qa.py)
+accepts only unambiguous dataset-specific answers, using `class_list` as the
+classification vocabulary and never using the gold label to parse. F1 and UAR
+are calculated **only over parsed outputs**; coverage and accuracy over all
+non-excluded examples are also reported, with unparseable answers counted as
+incorrect for the latter. Event timestamp MAE uses parsed timestamps among
+true-positive detected events, with its own eligible/parsed counts. These are
+not the official raw-output evaluator's failure policies; do not label them
+official scores or compare them without a matched protocol. The offline scorer
+also accepts JSONL records with `"metadata"` (the shard `.meta.json` payload)
+and `"prediction"` via `--predictions ... --output ...`.
+
+Qualification remains open: verify actual joint checkpoints and XPU generation,
+independently audit parsed successes and failures on a stratified validation
+set, test checkpoint types and split provenance, and freeze the parser and
+metric/failure policy before test-set scoring.
+During parser development, all 3,234 staged validation `gt_text` strings parsed
+to their corresponding structured labels, including all 150 positive event
+timestamps. The rules were adjusted using this validation data; this is a
+self-consistency check, **not** an independent audit of model predictions.
+The same 3,234 staged captions had stable prompt/answer token boundaries
+with the current omnimodal OLMo tokenizer.
+
+##### Blind model-output audit
+
+The [audit tool](../../applications/timeseries/audit_scits_qa.py) samples
+independently within each `(dataset, parsed/unparseable)` stratum. First generate
+validation continuations with the joint evaluator above; the output must include
+the target-free prompt and generation-cap flag. Then run:
+
+```bash
+python applications/timeseries/audit_scits_qa.py prepare \
+  --results /path/to/scits-qa.json --per-stratum 10 --seed 0 \
+  --review /path/to/blind-review.json --manifest /path/to/private-manifest.json
+```
+
+Give reviewers **only** the review file. It contains the prompt, allowed
+classification vocabulary, model continuation and cap flag, but neither
+ground-truth labels nor parser decisions. Do not inspect the private manifest
+until annotations are complete. For every item, replace `"annotation": null`
+with one of:
+
+```json
+{"judgment": "label", "answer": "A"}
+{"judgment": "ambiguous", "answer": null}
+{"judgment": "no_answer", "answer": null}
+```
+
+Interpret the model's answer, not whether it is correct against ground truth.
+Use booleans for detection, `A`–`D` for MCQ, an exact vocabulary string for
+single-label classification, a list of vocabulary strings for PHU01, and
+`{"diameter": "...", "position": "..."}` for MFU01_MFU02. For event examples
+also assess timestamps with `"timestamp_judgment": "values"` and a
+`"timestamps"` object (`start_time` or `start_time_p`/`start_time_s`, integers).
+Use `"timestamp_judgment": "none"` or `"ambiguous"` and `"timestamps": null`
+when appropriate; omitting the timestamp judgment leaves it explicitly
+unassessed. Record a label only when the output itself unambiguously gives it;
+incomplete/capped text may still give a label, but flag its truncation in the
+review. Resolve disagreements between reviewers before summarizing.
+
+```bash
+python applications/timeseries/audit_scits_qa.py summarize \
+  --review /path/to/blind-review.json --manifest /path/to/private-manifest.json \
+  --output /path/to/audit-summary.json
+```
+
+The summary requires every selected annotation, verifies the evidence has not
+changed, and reports population, sampled and audited counts, label agreement,
+missed labels, false parses, wrong labels, cap hits and separately assessed
+timestamp disagreements per stratum. These are parser-versus-human counts,
+not model accuracy. Do not pool unequal strata as if they were a random
+sample. Freeze the parser and sampling protocol before conducting an
+independent audit; repeat the audit after parser changes.
+
+The only currently available real SciTS generations are two **training
+probes**, not held-out predictions: a step-3 PHU01 specialist response repeating
+`. as` and a step-0 joint BIU02 response consisting of repeated punctuation.
+Each contains 256 generated IDs; neither expresses a label and the parser
+abstains on both. This two-example check does not qualify parser precision,
+coverage, the checkpoint loader, or joint-run generation.
 
 **Shared blockers and execution order:**
 

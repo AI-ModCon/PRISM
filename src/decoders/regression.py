@@ -139,6 +139,8 @@ class RegressionDecoder(OutputDecoder):
         """Map standardized predictions back to original target units."""
         if self.target_mean == 0.0 and self.target_std == 1.0:
             return prediction
+        if prediction.dtype in (torch.float16, torch.bfloat16):
+            prediction = prediction.float()
         return prediction * self.target_std + self.target_mean
 
     def _pool_sequence(
