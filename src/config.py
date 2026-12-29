@@ -330,6 +330,7 @@ class ModelConfig:
     modality_start_end_token_indices: dict | None = (
         None  # Dict mapping modality name to (start_token_id, end_token_id) for interleaving
     )
+    mask_modality_output_logits: bool = False
 
     # Merged-length guard (issue #123). When set, the interleave-QA merge path
     # (_merge_text_input_ids_with_modality_embeds) checks the assembled merged

@@ -366,6 +366,7 @@ def build_model_config(cfg: DictConfig, rank: int = 0) -> ModelConfig:
         timeomni_ts_tokens=cfg.model.get("timeomni_ts_tokens", 100),
         timeomni_max_patches=timeomni_max_patches,
         modality_start_end_token_indices=cfg.model.get("modality_start_end_token_indices", {}),
+        mask_modality_output_logits=cfg.model.get("mask_modality_output_logits", False),
         # Pass Text Dropout from training or model config (YAML adds it to training usually, check both)
         text_dropout=cfg.training.get("text_dropout", 0.0),
         # === Projector Configuration (Ablation-Ready) ===

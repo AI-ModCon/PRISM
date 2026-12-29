@@ -1,6 +1,7 @@
 """Offline contract tests; these fixtures do not validate pretrained checkpoints."""
 
 from types import SimpleNamespace
+from pathlib import Path
 
 import pytest
 import torch
@@ -35,6 +36,7 @@ class FixtureBackbone(nn.Module):
         return SimpleNamespace(hidden_states=[hidden], logits=self.head(hidden))
 
     def generate(self, **kwargs):
+        self.generation_kwargs = kwargs
         return torch.tensor([[7, 8]])
 
 
@@ -80,7 +82,7 @@ def make_model(interleave=False, names=("text", "image")):
     model.projectors = nn.ModuleDict({"image": nn.Identity()})
     model.decoders = nn.ModuleDict({"text": LMHeadDecoder(), "image": CaptureDecoder()})
     model.text_decoder = model.decoders["text"]
-    model.tokenizer = SimpleNamespace(pad_token_id=0)
+    model.tokenizer = SimpleNamespace(pad_token_id=0, eos_token_id=1)
     return model
 
 
@@ -207,6 +209,141 @@ def test_interleaved_explicit_text_labels_control_loss_and_gradients():
     logits.retain_grad()
     loss.backward()
     assert logits.grad[0].abs().sum(dim=-1).gt(0).tolist() == [False, True, False, True, False]
+
+
+@pytest.mark.parametrize("interleave", [False, True])
+def test_placeholder_mask_on_legacy_text_loss(interleave):
+    model = make_model(interleave=interleave)
+    model.config.mask_modality_output_logits = True
+    model.backbone.dtype = torch.float32
+    model.backbone.config = SimpleNamespace(_attn_implementation="sdpa")
+    ids = torch.tensor([[2, 3, 4]])
+    inputs = {"text": ids}
+    if interleave:
+        inputs["text_labels"] = torch.tensor([[-100, 3, 4]])
+    logits, loss = model(inputs, labels=ids)
+    assert torch.isneginf(logits[..., [30, 31]]).all()
+    assert torch.softmax(logits, dim=-1)[..., [30, 31]].eq(0).all()
+    loss.backward()
+    assert model.backbone.head.weight.grad[[30, 31]].eq(0).all()
+    assert model.backbone.head.weight.grad[3].abs().sum() > 0
+
+    if interleave:
+        inputs["text_labels"][0, 2] = 30
+        inputs["text"][0, 2] = 30
+        # A marker without modality features is rejected before the loss.
+        with pytest.raises(ValueError):
+            model(inputs, labels=inputs["text"])
+    else:
+        with pytest.raises(ValueError, match="masked modality placeholder"):
+            model({"text": ids}, labels=torch.tensor([[2, 3, 30]]))
+
+
+def test_placeholder_mask_structured_text_and_targets():
+    model = make_model()
+    model.config.mask_modality_output_logits = True
+    ids = torch.tensor([[2, 3, 4]])
+    result = model.forward_outputs(
+        {"text": ids}, targets={"text": ids}, requested_outputs=["text"]
+    )
+    assert torch.isneginf(result.predictions["text"][..., [30, 31]]).all()
+    assert torch.isfinite(result.loss)
+    result.loss.backward()
+    assert model.backbone.head.weight.grad[[30, 31]].eq(0).all()
+    with pytest.raises(ValueError, match="masked modality placeholder"):
+        model.forward_outputs(
+            {"text": ids}, targets={"text": torch.tensor([[2, 3, 30]])},
+            requested_outputs=["text"],
+        )
+
+
+@pytest.mark.parametrize("structured", [False, True])
+@pytest.mark.parametrize("interleave", [False, True])
+def test_generation_suppresses_placeholders_and_preserves_existing_suppression(structured, interleave):
+    model = make_model(interleave=interleave)
+    model.config.mask_modality_output_logits = True
+    model.backbone.dtype = torch.float32
+    model.backbone.config = SimpleNamespace(use_cache=True)
+    model.backbone.generation_config = SimpleNamespace(suppress_tokens=[9])
+    ids = torch.tensor([[2, 3]])
+    inputs = {"text": ids, "_metadata": ["2 0"]}
+    if structured:
+        model.predict(inputs, requested_outputs=["text"])
+    else:
+        model.generate(inputs)
+    assert model.backbone.generation_kwargs["suppress_tokens"] == [9, 30, 31]
+
+    if structured:
+        model.predict(inputs, requested_outputs=["text"],
+                      decoder_kwargs={"text": {"suppress_tokens": [8]}})
+    else:
+        model.generate(inputs, suppress_tokens=[8])
+    assert model.backbone.generation_kwargs["suppress_tokens"] == [8, 30, 31]
+
+
+@pytest.mark.parametrize("structured", [False, True])
+@pytest.mark.parametrize("interleave", [False, True])
+def test_hf_generation_cannot_emit_placeholder(structured, interleave):
+    from transformers import GPT2Config, GPT2LMHeadModel
+
+    model = make_model(interleave=interleave)
+    model.backbone = GPT2LMHeadModel(GPT2Config(
+        vocab_size=32, n_embd=8, n_layer=1, n_head=1, n_positions=32,
+        bos_token_id=1, eos_token_id=None, pad_token_id=0,
+        tie_word_embeddings=False,
+    ))
+    model.eval()
+    ids = torch.tensor([[2, 3]])
+    inputs = {"text": ids, "_metadata": ["2 0"]}
+    with torch.no_grad():
+        hidden = model.backbone.transformer(input_ids=ids).last_hidden_state[0, -1]
+        model.backbone.lm_head.weight.zero_()
+        model.backbone.lm_head.weight[30].copy_(hidden)
+        model.backbone.lm_head.weight[4].copy_(hidden * 0.5)
+
+    def generate():
+        if structured:
+            return model.predict(
+                inputs, requested_outputs=["text"],
+                decoder_kwargs={"text": {"max_new_tokens": 1}},
+            ).predictions["text"]
+        return model.generate(inputs, max_new_tokens=1)
+
+    assert generate()[0, -1].item() == 30
+    model.config.mask_modality_output_logits = True
+    assert generate()[0, -1].item() == 4
+
+
+def test_omnimodal_tokenizer_masks_all_configured_placeholder_rows():
+    import yaml
+    from transformers import AutoTokenizer
+
+    cfg = yaml.safe_load(Path("src/conf/model/prism_olmo_1b_omnimodal.yaml").read_text())
+    tokenizer = AutoTokenizer.from_pretrained(cfg["tokenizer_id"], local_files_only=True)
+    model = make_model()
+    model.config.mask_modality_output_logits = True
+    model.config.modality_start_end_token_indices = {
+        name: [tokenizer.convert_tokens_to_ids(token) if isinstance(token, str) else token
+               for token in pair]
+        for name, pair in cfg["modality_start_end_token_indices"].items()
+    }
+    model.backbone.embedding = nn.Embedding(len(tokenizer), 4)
+    model.backbone.head = nn.Linear(4, len(tokenizer))
+    model.backbone.dtype = torch.float32
+    model.backbone.config = SimpleNamespace(_attn_implementation="sdpa")
+    ids = torch.tensor([[2, 3, 4]])
+    logits, loss = model({"text": ids}, labels=ids)
+    marker_ids = [
+        tokenizer.convert_tokens_to_ids(token) for token in (
+            "<ts>", "<ts/>", "<crystal_start>", "<crystal_end>",
+            "<dna_ref_start>", "<dna_ref_end>", "<dna_var_start>", "<dna_var_end>",
+        )
+    ]
+    assert set(marker_ids) == set(model._modality_output_token_ids())
+    assert torch.isneginf(logits[..., marker_ids]).all()
+    for token in ("[atoms_0]", "<|im_start|>", "<|im_end|>"):
+        assert torch.isfinite(logits[..., tokenizer.convert_tokens_to_ids(token)]).all()
+    assert torch.isfinite(loss)
 
 
 def test_text_labels_rejected_on_non_interleaved_route():

@@ -1,0 +1,120 @@
+PR #21 changed files, ranked by changed lines
+https://github.com/AI-ModCon/PRISM/pull/21
+Base: 6a9d51308a23402bfba7e35395e1e5b0a579d9ea (scits-task-mixture-sweep)
+Head: d2cc3897961e714ec3d03cc8d44957aa836a7c74 (omnimodal-forgetting-plan)
+Snapshot: 2026-12-22
+
+Source: GitHub PR changed-files API, all 107 files.
+Ranking: additions + deletions, descending; ties by path.
+Binary files have zero reported changed lines and are listed last.
+Total: 107 files, 262407 additions, 2649 deletions, 265056 changed lines.
+The tokenizer JSON alone accounts for 250882 added lines.
+
+Rank  Changed  Added  Deleted  Status    Path
+1     250882   250882 0       added     tokenizers/prism-olmo-1b-omnimodal/tokenizer.json
+2     1648     0      1648    removed   scaling-studies/results/scits-task-mixture-v1_early_stop_selection.json
+3     815      815    0       added     docs/applications/omnimodal_joint_interference_plan.md
+4     493      493    0       added     tokenizers/prism-olmo-1b-omnimodal/tokenizer_config.json
+5     454      454    0       added     src/decoders/mattergen_backend.py
+6     452      0      452     removed   scaling-studies/results/scits-task-mixture-v1_num_vs_text_loss.json
+7     439      340    99      modified  src/model.py
+8     404      404    0       added     src/data/omnimodal_builder.py
+9     317      317    0       added     applications/material_science/convert_alm_to_webdataset.py
+10    302      0      302     removed   scaling-studies/README.md
+11    276      276    0       added     tests/test_olmo_omnimodal_tokenizer.py
+12    266      266    0       added     src/data/alm_tasks.py
+13    264      264    0       added     applications/omnimodal/launch_specialists.py
+14    253      253    0       added     tests/test_joint_omnimodal_loader.py
+15    241      241    0       added     applications/material_science/mattergen_xpu/csp_smoke.py
+16    240      240    0       added     src/data/alm_dataset.py
+17    236      236    0       added     applications/omnimodal/launch_part1.py
+18    235      235    0       added     applications/material_science/mattergen_xpu/mattergen_xpu.patch
+19    234      234    0       added     docs/applications/omnimodal_sequential_replay_plan.md
+20    232      170    62      modified  src/training/trainer_zone_a.py
+21    226      226    0       added     applications/material_science/cache_orbv3_shard.py
+22    217      217    0       added     applications/material_science/mattergen_xpu/README.md
+23    213      213    0       added     tests/multimodal/test_cached_orb.py
+24    203      203    0       added     src/utils/exposure.py
+25    198      198    0       added     tests/materials/test_convert_alm_to_webdataset.py
+26    195      195    0       modified  docs/api/encoders.md
+27    192      192    0       added     src/connectors/alm_bridge.py
+28    165      165    0       added     tests/materials/test_cache_orbv3_shard.py
+29    164      164    0       added     applications/material_science/mattergen_xpu/edit_smoke.py
+30    154      149    5       modified  src/decoders/regression.py
+31    152      152    0       added     src/training/freeze_policy.py
+32    143      143    0       added     src/decoders/crystal.py
+33    137      137    0       added     tests/test_crystal_decoder.py
+34    136      136    0       added     src/conf/data/omnimodal_part1.yaml
+35    133      133    0       added     tests/materials/test_alm_dataset.py
+36    131      131    0       added     tests/test_omnimodal_freeze_policy.py
+37    122      122    0       added     src/data/alm_cached_shard.py
+38    121      121    0       added     src/conf/model/prism_olmo_1b_omnimodal.yaml
+39    118      118    0       modified  tests/test_output_routing.py
+40    118      118    0       added     tokenizers/prism-olmo-1b-omnimodal/special_tokens_map.json
+41    117      117    0       added     tests/test_omnimodal_train_wiring.py
+42    116      116    0       added     src/data/alm_splits.py
+43    109      109    0       added     applications/material_science/smoke_alm_olmo.py
+44    108      108    0       added     tests/materials/test_alm_cached_shard.py
+45    107      107    0       added     applications/omnimodal/submit_omnimodal_aurora.sh
+46    107      107    0       added     tests/materials/test_alm_edit_dataset.py
+47    100      100    0       added     src/data/hierarchical_mixture.py
+48    98       98     0       added     src/data/tulu3.py
+49    97       97     0       added     applications/material_science/mattergen_xpu/test_operations.py
+50    90       90     0       added     src/data/download_alm_data.py
+51    90       90     0       added     tests/test_omnimodal_specialists_launcher.py
+52    89       71     18      modified  src/train.py
+53    89       89     0       added     tests/test_omnimodal_launcher.py
+54    82       82     0       added     tests/test_exposure_accounting.py
+55    81       81     0       added     src/data/joint_omnimodal.py
+56    80       80     0       modified  tests/test_decoder_assembly.py
+57    80       80     0       modified  tests/test_output_connector_api.py
+58    75       75     0       added     experiments/omnimodal_part1.yaml
+59    75       75     0       modified  tests/test_resize_token_embeddings.py
+60    74       74     0       added     tests/test_alm_bridge.py
+61    74       74     0       added     tests/test_omnimodal_part1_config.py
+62    72       72     0       added     tests/test_lora_target_modules.py
+63    70       70     0       added     src/data/chatml.py
+64    68       63     5       modified  src/connectors/sequence.py
+65    67       67     0       added     tests/materials/test_alm_splits.py
+66    65       65     0       modified  tests/test_forecast_text_label_mask.py
+67    64       64     0       modified  tests/multimodal/test_interleave.py
+68    64       64     0       added     tests/test_tulu3_sft.py
+69    62       62     0       added     src/encoders/orb.py
+70    62       62     0       added     tools/build_olmo_omnimodal_tokenizer.py
+71    59       59     0       added     applications/material_science/README.md
+72    57       57     0       modified  tests/test_training.py
+73    53       53     0       modified  tests/test_output_decoders.py
+74    46       45     1       modified  src/data/collate.py
+75    40       40     0       modified  tests/test_projector_knobs.py
+76    38       38     0       added     tests/materials/test_alm_edit_target.py
+77    36       28     8       modified  src/utils/lora_utils.py
+78    31       0      31      removed   scaling-studies/results/scits-task-mixture-v1_num_vs_text_loss.csv
+79    27       26     1       modified  tests/test_collator_max_seq_length.py
+80    26       22     4       modified  src/decoders/conditioning.py
+81    23       20     3       modified  docs/modalities/projector_normalization.md
+82    23       23     0       added     tokenizers/prism-olmo-1b-omnimodal/README.md
+83    18       18     0       modified  docs/training/data.md
+84    16       15     1       modified  tests/test_train_coerce.py
+85    14       13     1       modified  docs/modalities/image_decoder/connectors.md
+86    14       14     0       modified  src/conf/config.yaml
+87    13       12     1       modified  src/config.py
+88    9        8      1       modified  src/decoders/__init__.py
+89    9        9      0       modified  src/decoders/types.py
+90    8        5      3       modified  README.md
+91    8        8      0       modified  src/conf/training/zone_a.yaml
+92    7        7      0       modified  src/connectors/types.py
+93    5        3      2       modified  tests/multimodal/test_modality_enum.py
+94    4        4      0       modified  src/modalities.py
+95    4        4      0       modified  tests/multimodal/test_make_dummy_batch.py
+96    3        3      0       modified  src/training/trainer_grpo.py
+97    2        2      0       modified  docs/index.md
+98    2        2      0       modified  src/connectors/__init__.py
+99    2        2      0       modified  src/training/trainer_native.py
+100   2        2      0       modified  src/training/trainer_zone_a_vla.py
+101   2        1      1       modified  tests/multimodal/test_modality_config_typed.py
+102   1        1      0       modified  src/decoders/image.py
+103   1        1      0       modified  src/decoders/time_series.py
+104   0        0      0       removed   scaling-studies/results/scits-task-mixture-v1_num_vs_text_loss_all_methods.png
+105   0        0      0       removed   scaling-studies/results/scits-task-mixture-v1_num_vs_text_loss_backbone.png
+106   0        0      0       removed   scaling-studies/results/scits-task-mixture-v1_num_vs_text_loss_encoder.png
+107   0        0      0       removed   scaling-studies/results/scits-task-mixture-v1_num_vs_text_loss_projector.png

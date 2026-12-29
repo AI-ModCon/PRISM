@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 
+import torch
 import torch.nn as nn
 
 logger = logging.getLogger(__name__)
@@ -150,3 +151,53 @@ def summarize_freeze_policy(
     summary["total_params"] = sum(p.numel() for p in model.parameters())
     logger.info("Omnimodal freeze policy parameter counts: %s", summary)
     return summary
+
+
+def isolate_token_embedding_optimizer_groups(model: nn.Module, optimizer) -> None:
+    """Keep row-masked embeddings out of weight-decayed optimizer groups."""
+    if not getattr(getattr(model, "config", None), "mask_modality_output_logits", False):
+        return
+    backbone = model.backbone
+    embeddings = [backbone.get_input_embeddings()]
+    output = backbone.get_output_embeddings()
+    if output is not None and output.weight is not embeddings[0].weight:
+        embeddings.append(output)
+    weights = {id(layer.weight) for layer in embeddings if layer.weight.requires_grad}
+    found = set()
+    new_groups = []
+    for group in optimizer.param_groups:
+        selected = [param for param in group["params"] if id(param) in weights]
+        if not selected:
+            continue
+        found.update(id(param) for param in selected)
+        group["params"] = [param for param in group["params"] if id(param) not in weights]
+        new_groups.append({
+            **group, "params": selected, "name": "new_token_embeddings", "weight_decay": 0.0
+        })
+    if found != weights:
+        raise ValueError("Cannot isolate row-masked token embeddings in the native optimizer")
+    for group in new_groups:
+        optimizer.add_param_group(group)
+
+
+def clear_placeholder_optimizer_state(model: nn.Module, optimizer) -> None:
+    """Keep newly frozen placeholder rows fixed after an optimizer-state resume."""
+    if not getattr(getattr(model, "config", None), "mask_modality_output_logits", False):
+        return
+    ids = model._modality_output_token_ids()
+    if not ids:
+        return
+    for group in optimizer.param_groups:
+        if group.get("name") != "new_token_embeddings":
+            continue
+        if group.get("weight_decay", 0.0) != 0:
+            raise ValueError("Row-masked token embeddings require zero optimizer weight decay")
+        for param in group["params"]:
+            if param.ndim != 2 or max(ids) >= param.shape[0]:
+                raise ValueError("Cannot clear placeholder optimizer state for a sharded embedding")
+            for name in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq"):
+                state = optimizer.state.get(param, {}).get(name)
+                if state is not None:
+                    if state.shape != param.shape:
+                        raise ValueError(f"Unexpected optimizer {name} shape for token embeddings")
+                    state.index_fill_(0, torch.tensor(ids, device=state.device), 0)

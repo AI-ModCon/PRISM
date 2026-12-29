@@ -424,6 +424,7 @@ class ALMTextDataset(IterableDataset):
                     formatted = formatter(record, self.tokenizer, max_length=self.max_length)
                 except ValueError as exc:
                     if self.skip_overlength and "exceeds max_length" in str(exc):
+                        logger.warning("Skipping overlength ALM %s sample %s in %s", self.kind, key, source)
                         continue
                     raise ValueError(f"{source} sample {key}: {exc}") from exc
                 yield formatted

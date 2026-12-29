@@ -9,7 +9,12 @@ import torch.nn as nn
 from src.config import ModelConfig
 from src.decoders import RegressionDecoder, TimeSeriesDecoder
 from src.model import UnifiedTransformer
-from src.training.freeze_policy import resolve_omnimodal_freeze_policy, summarize_freeze_policy
+from src.training.freeze_policy import (
+    clear_placeholder_optimizer_state,
+    isolate_token_embedding_optimizer_groups,
+    resolve_omnimodal_freeze_policy,
+    summarize_freeze_policy,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -129,3 +134,44 @@ def test_frozen_llm_negative_control_preserves_text_logits(offline_hf):
     with torch.no_grad():
         logits_after, _ = model(text_only)
     assert torch.equal(logits_before, logits_after)
+
+
+def test_resume_clears_momentum_for_newly_frozen_placeholder_rows(offline_hf):
+    model = _build_model(trainable_token_ids=[13])
+    model.config.mask_modality_output_logits = True
+    params = model.configure_trainable_token_embeddings()
+    opt = torch.optim.AdamW(
+        [{"params": params, "name": "new_token_embeddings", "weight_decay": 0.0}], lr=0.1
+    )
+    for param in params:
+        param.grad = torch.ones_like(param)
+    opt.step()
+    opt.zero_grad()
+    before = [param.detach().clone() for param in params]
+    clear_placeholder_optimizer_state(model, opt)
+    sum(param[13].sum() for param in params).backward()
+    opt.step()
+    for param, old in zip(params, before):
+        assert torch.equal(param[14:16], old[14:16])
+        assert not torch.equal(param[13], old[13])
+
+    with pytest.raises(ValueError, match="cannot be trainable"):
+        model.configure_trainable_token_embeddings([14])
+
+
+def test_native_optimizer_isolates_row_masked_embeddings_from_weight_decay(offline_hf):
+    model = _build_model(trainable_token_ids=[13])
+    model.config.mask_modality_output_logits = True
+    params = model.configure_trainable_token_embeddings()
+    opt = torch.optim.AdamW(
+        [{"params": params, "name": "other"}], lr=0.1, weight_decay=0.2
+    )
+    isolate_token_embedding_optimizer_groups(model, opt)
+    embedding_group = next(g for g in opt.param_groups if g["name"] == "new_token_embeddings")
+    assert embedding_group["weight_decay"] == 0
+    before = [param.detach().clone() for param in params]
+    sum(param[13].sum() for param in params).backward()
+    opt.step()
+    for param, old in zip(params, before):
+        assert torch.equal(param[14:16], old[14:16])
+        assert not torch.equal(param[13], old[13])

@@ -845,6 +845,9 @@ class ZoneATrainer:
             )
             self.accelerator.print("[INFO] Loading checkpoint state...")
             self.accelerator.load_state(self.config.resume_from_checkpoint)
+            from .freeze_policy import clear_placeholder_optimizer_state
+
+            clear_placeholder_optimizer_state(self._unwrap_model(), self.optimizer)
 
             # --- DEBUG: Verify Optimizer State Load ---
             if self.accelerator.is_main_process:

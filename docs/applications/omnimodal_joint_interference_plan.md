@@ -139,7 +139,7 @@ route. ALM supplies a reference implementation for the latter.
 | Training data | [MultiWebDataset](../../src/data/multi_webdataset.py) provides weighted source sampling and distributed shard discovery | Pipeline binds one modality per instance; modality-aware wrapper requires one modality and supports neither DNA nor pure text |
 | Other data path | [StreamingMultimodalDataset](../../src/data/multimodal.py) already processes DNA/BioReason and text | Reuse these transforms without duplicating a second DNA implementation; connect to controlled source sampling and manifests |
 | Batching | [MultimodalCollator](../../src/data/collate.py) handles common tensor shapes and optional numerical targets | Generic heterogeneous examples are unsafe: ordinary keys come from the first example and are indexed in every example |
-| Evaluation | [Per-task validation](../../src/training/validation.py), [SCITS checkpoint evaluator](../../applications/timeseries/eval_task_val_loss.py) | Validation decoding is hardcoded to time series; trainer per-source evaluation is time-series-only and skipped under FSDP; TMA diagnostic not yet integrated |
+| Evaluation | [Per-task validation](../../src/training/validation.py), [SCITS checkpoint evaluator](../../applications/timeseries/eval_task_val_loss.py), and the [KEGG evaluator](../../applications/bioreason/eval_kegg_aurora.py) | No complete six-task checkpoint evaluation matrix; see the [evaluation wiring audit](#part-1-evaluation-wiring-audit) |
 | Checkpoints | [Distributed checkpoint code](../../src/training/distributed.py) saves weights, optimizer/scheduler, and data-progress metadata | Tokenizer/source fingerprints, clean LoRA/specialist export for merging, and validated FSDP checkpoint evaluation at 7B and 32B+ |
 
 ### <a id="m1-scope"></a>Milestone 1 accounting: 1B six-task joint training (Sweep and Input model)
@@ -166,11 +166,11 @@ Items that only matter for later P3 comparisons (adaptive-loss, merging,
 1. **DNA encoder:** NT-2.5B (`d_dna: 2560`); assert no random frozen adapter is
    created.
 2. **New-token embeddings:** stick with PRISM's existing seeded (`manual_seed(0)`),
-   grow-only `resize_token_embeddings` convention; keep new-token rows trainable
-   in all M1 regimes, including under LoRA (with base vocabulary rows frozen).
+   grow-only `resize_token_embeddings` convention. Train atom-readout and ChatML
+   rows; freeze modality placeholder rows and base vocabulary rows.
 3. **M1 freeze / trainable policy:** keep pretrained encoders (OrbV3, NT-2.5B,
    TS encoder), the OLMo-1B backbone, and pretrained decoder backbones (CSP
-   MatterGen backbone) frozen. Always train projectors, new-token embeddings,
+   MatterGen backbone) frozen. Always train projectors, atom-readout and ChatML embeddings,
    unpretrained/newly initialized decoder heads and adapters (TS forecasting
    head, DNA expression head, ALM Edit producer-consumer bridge and
    conditioning adapters). Support both maximal-frozen (no LoRA) and LoRA
@@ -427,9 +427,16 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
     eight `[atoms_i]` output tokens. Verify every existing token ID is unchanged.
     Record the tokenizer fingerprint. ChatML delimiter special tokens were also added.
   - [x] C2. Stick with PRISM's seeded (`manual_seed(0)`), grow-only
-    `resize_token_embeddings` initialization, and keep new-token rows trainable
-    in all M1 regimes, including under LoRA, while keeping base vocabulary rows
-    frozen (gradient-masked) so the frozen-LLM negative control still holds.
+    `resize_token_embeddings` initialization. Train atom-readout and ChatML
+    rows in both regimes; freeze time-series, crystal, and DNA placeholder
+    rows. The omnimodal preset masks their text-output logits in training and
+    generation and rejects supervised placeholder targets. Set
+    `mask_modality_output_logits: false` and revise the trainable rows for a
+    future task that predicts them.
+    This changes text-loss normalization relative to earlier runs.
+    Zone A clears placeholder optimizer moments on full resume. Native optimizer
+    groups have changed, so older native optimizer checkpoints require a
+    weights-only restart; sharded embedding groups are not supported.
   - [x] C3. Implement ChatML formatting and explicit assistant-only labels,
     including the assistant end marker; preserve labels through collation and
     interleaving. Generation must explicitly stop on `<|im_end|>`.
@@ -544,12 +551,12 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
 - *H. Freeze policy for the M1 run.*
   - [x] H1. Implement and test the locked M1 trainable groups and freeze
     regimes: pretrained encoders (OrbV3, NT-2.5B, TS), OLMo-1B backbone, and
-    pretrained CSP MatterGen backbone stay frozen; projectors, new-token
+    pretrained CSP MatterGen backbone stay frozen; projectors, atom/ChatML
     embedding rows, unpretrained decoder heads (TS forecasting, DNA expression),
     and the ALM Edit bridge/conditioning adapters train. Support both the
     maximal-frozen regime and LoRA (BioReason SFT convention: `lora_r=32`,
     `lora_alpha=64`, `lora_dropout=0.05`, `lora_target_modules=null` = all
-    eligible `nn.Linear` except `lm_head`; re-enable new-token embedding rows
+    eligible `nn.Linear` except `lm_head`; re-enable atom/ChatML embedding rows
     after `apply_lora_torchtune`). Leave updating pretrained encoders,
     decoders, or backbone weights for post-M1.
   - [x] H2. Resolve freezing once, before wrapping and optimizer construction.
@@ -753,6 +760,57 @@ source switches).
 Generalize `src/training/validation.py` to dispatch by source modality/task while
 keeping train/eval transforms identical. Extend the checkpoint evaluator and
 trainer integration; preserve SCITS result compatibility.
+
+#### Part 1 evaluation wiring audit
+
+Status as of 2026-12-29, including the current worktree: **no end-to-end,
+six-task evaluation matrix is qualified**. The KEGG evaluation changes below
+are currently uncommitted. This audit covers ALM **Edit**, not the separate
+ALM Gen task deferred beyond the current six-task run.
+
+| Task | Existing evaluation foundation | Remaining wiring and qualification |
+| --- | --- | --- |
+| **ALM Core** (`alm_core`) | [Core data/formatters](../../src/data/alm_dataset.py) support description and property training with verified Orb cache reads. LLM4Mat has official validation/test rows; narrative holdouts are selected deterministically. Core forward/backward passed the XPU smokes above, not a held-out generation evaluation. | Implement a checkpoint evaluator with target-free property prompts matching training, verified Orb inputs and correct ChatML stopping. For LLM4Mat formation energy, map each dataset's property name and units explicitly, parse the generated JSON, and report MAE, RMSE, MAD/MAE, prediction coverage, invalid outputs and counts. Compare against a baseline derived from the corresponding training split. Add held-out routes and appropriate separately reported metrics for description, applications, arXiv, CAMEL and MaScQA before claiming full Core coverage. Audit structural/text overlap across LLM4Mat, narratives and Edit training; narrative row holdouts alone do not ensure isolation. |
+| **ALM Edit** (`alm_edit`) | [CrystalDecoder](../../src/decoders/crystal.py) routes conditioning into [MatterGenBackend](../../src/decoders/mattergen_backend.py); its fixed-composition CSP sampler returned two valid CIFs in the documented XPU smoke. Five buckets have staged upstream eval rows and cached input structures where needed. | Build a target-free checkpoint-to-CIF evaluator for all seven Edit buckets, including explicit permitted composition input, fixed seeds, sample count, diffusion steps and guidance. Define and implement validity, composition, structural similarity and bucket-specific edit metrics with failure counts and matched non-LLM baseline. Exclude eval targets across buckets: the current builder loads each bucket's own eval filter, while `csp`/`describe` lack upstream eval splits and share targets with `ood`; create and enforce the documented shared holdout before scoring. Validate trained-bridge generation end to end, not just the sampler smoke. |
+| **SciTS QA** (`scits_qa`) | [SciTSEvaluator](../../src/eval/tasks/modality_tasks.py) computes normalized exact match and token F1; [the verification script](../../tools/universal_evaluator.py) also generates examples and overlap metrics. [Per-source validation](../../src/training/validation.py) supplies training-loss evaluation for legacy SciTS sources. | Wire deterministic held-out **joint-run** checkpoint evaluation with the same interleaved markers, prompt, encoder preprocessing and length policy as training. Verify generated continuation extraction and generation stopping; select and freeze the headline QA metrics and any judging protocol. Preserve per-example predictions, references, IDs and error counts. The legacy evaluator's prefix-style preprocessing and skip-on-error behavior are not yet qualified as this protocol. |
+| **SciTS forecasting** (`scits_forecast`) | The [offline checkpoint loss evaluator](../../applications/timeseries/eval_task_val_loss.py) and shared validation loader report legacy per-source training loss and component counts; the [forecast decoder](../modalities/time_series_decoder.md) exposes quantiles in original units and a median prediction. | Connect held-out joint-run examples to the interleaved forecast route and reuse the exact history normalization, target masks and merged-length filtering. Compute pinball/quantile metrics and the predeclared CRPS estimator over valid target cells, with horizon/channel breakdown and a documented baseline. Validate aggregation independently, including partial batches, masked/nonfinite targets and variable horizons. Existing mean-over-batches loss is not a substitute for these metrics, and the legacy validation loader does not apply the joint interleaving adapter. |
+| **KEGG DNA QA** (`kegg_qa`) | The current-worktree [Aurora evaluator](../../applications/bioreason/eval_kegg_aurora.py) loads checkpoints, shares the joint dataset's prompt, generates answers and reports exact-match accuracy, F1, format/forced-answer rates and per-record results. Periodic and standalone paths passed the one-record smoke documented above. | Commit and qualify that wiring on a fingerprinted held-out split and all relevant checkpoint types; audit train/eval sequence and locus overlap. Predeclare natural versus forced-answer scoring and generation limits; report both without hiding failures. The current majority baseline uses evaluation labels: add a training-derived majority baseline or label it explicitly as an evaluation-set reference. Check single/batched generation and continuation decoding before a full split run. |
+| **DREAM expression** (`dream_expr`) | [DreamExpressionDataset](../../src/data/omnimodal_builder.py) accepts train/val/test files; the [regression decoder](../../src/decoders/regression.py) provides prediction, target destandardization and MSE/Pearson helpers. Real forward/backward has been smoked, not held-out evaluation. | Add a checkpoint evaluator using the validation/test dataset with training-identical DNA tokenization, span pooling and train-derived standardization; score predictions in original expression units. Aggregate MSE and Pearson *r* over the **entire** split, reporting counts and undefined correlation explicitly, plus a train-derived mean baseline. Audit split provenance and sequence/homology leakage; test checkpoint reload and independently recompute metrics. |
+
+**Shared blockers and execution order:**
+
+1. **Freeze the evaluation contract:** fingerprint each split and fixed subset,
+   including exclusions and IDs; define native metrics, aggregation, baselines
+   and failure denominators before comparing runs. Keep validation for
+   development and reserve test data for the final predeclared comparison.
+   At the current staged paths, all 24 LLM4Mat validation cache manifests are
+   present, but test has only 23/24: `shard-000013` lacks a completed manifest.
+   Complete and verify it before a full test evaluation.
+2. **Make generation correct:** [UnifiedTransformer.generate](../../src/model.py)
+   currently receives an interleaved mask and then replaces it with a
+   prefix-style mask. Fix or use a separately verified route, and test padded
+   versus unpadded and single versus batched outputs for crystal, SciTS and
+   DNA; do not assume the existing KEGG single-record smoke validates batching.
+3. **Build one offline matrix runner:** load each full checkpoint and its
+   tokenizer/model/decoder configuration and evaluate **all six tasks**,
+   including tasks with zero training weight. Preserve per-example outputs,
+   source/checkpoint/cache hashes, seeds, counts and explicit missing/error
+   status; missing tasks, empty splits and nonfinite metrics must make a run
+   incomplete. Qualify Zone A and native checkpoint formats and LoRA handling.
+   Use consolidated full checkpoints for FSDP until sharded evaluation is
+   validated, never a rank-0-only forward through a live sharded model.
+4. **Only then wire optional periodic evaluation:** the current Zone A periodic
+   branch chooses KEGG *instead of* the other registered evaluators when KEGG is
+   enabled; generic evaluation is limited and catches errors. Native per-source
+   validation is time-series-only and skips FSDP. Neither is the six-task
+   matrix. Add safe synchronization, complete task dispatch and explicit errors.
+   Add TMA and the separate language-retention suite as supporting evaluations.
+
+**Acceptance:** a real saved checkpoint completes all six held-out routes on
+fixed examples with no target leakage into prompts; independent metric
+recomputation matches, failures remain in the accounting, and identical sample
+IDs are scored for specialist and joint checkpoints. Smoke tests alone do not
+qualify full-split metrics or demonstrate training convergence.
 
 Report every `(modality, task)` source in its own native units: task-appropriate
 text-generation/understanding metrics for ALM Core, predeclared crystal

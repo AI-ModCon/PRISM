@@ -113,6 +113,19 @@ def test_text_decoder_adds_no_parameters(offline_hf):
     assert sum(p.numel() for p in m.decoders.parameters()) == 0
 
 
+def test_backbone_less_text_loss_masks_placeholder_logits(offline_hf):
+    import torch
+
+    model = _tiny_text_model()
+    model.config.mask_modality_output_logits = True
+    model.config.modality_start_end_token_indices = {"time_series": (30, 31)}
+    ids = torch.tensor([[2, 3, 4, 5]])
+    logits, loss = model({"text": ids}, labels=ids)
+    assert torch.isneginf(logits[..., [30, 31]]).all()
+    assert torch.isfinite(loss)
+    loss.backward()
+
+
 def test_non_vla_model_has_no_action_head(offline_hf):
     m = _tiny_text_model()
     assert not hasattr(m, "action_head")
@@ -183,9 +196,27 @@ def test_omnimodal_1b_preset_contract():
     assert cfg["d_ts"] == 4096
     assert cfg["ts_variates"] == 10
     assert cfg["ts_load_pretrained"] is True
-    assert "<crystal_start>" in cfg["trainable_token_ids"]
+    assert cfg["mask_modality_output_logits"] is True
+    assert not set(cfg["trainable_token_ids"]) & {
+        "<ts>", "<ts/>", "<crystal_start>", "<crystal_end>",
+        "<dna_ref_start>", "<dna_ref_end>", "<dna_var_start>", "<dna_var_end>",
+    }
     assert "[atoms_7]" in cfg["trainable_token_ids"]
     assert "<|im_end|>" in cfg["trainable_token_ids"]
+
+
+def test_omnimodal_placeholder_mask_reaches_model_config():
+    from hydra import compose, initialize_config_dir
+    from src.train import build_model_config
+
+    conf = Path("src/conf").resolve()
+    with initialize_config_dir(version_base=None, config_dir=str(conf)):
+        cfg = compose(config_name="config", overrides=["model=prism_olmo_1b_omnimodal"])
+    model_config = build_model_config(cfg)
+    assert model_config.mask_modality_output_logits
+    assert set(model_config.modality_start_end_token_indices) == {
+        "time_series", "crystal", "dna_reference", "dna_variant"
+    }
 
 
 def test_frozen_dna_encoder_rejects_random_width_adapter(offline_hf, monkeypatch):
