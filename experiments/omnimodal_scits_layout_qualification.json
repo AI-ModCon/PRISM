@@ -1,0 +1,10 @@
+{
+  "format": "prism-scits-layout-qualification-v1",
+  "qualified_numerical_manifest_sha256": "f9a6ea28c39aa933604ded7ff295d1c2865f89b01094cc33407c4930767c62db",
+  "original_numerical_manifest_sha256": "e7b49cf77ed53aeb078a15a4819a8da485b02c3c9e8e537b6170641c0349a30d",
+  "original_length_exclusions_sha256": "9a1ac0f8feee12c30c0a16f1295227effd3d9d8340ae68512fbed1370174e10e",
+  "train_samples": 15847,
+  "validation_samples": 1760,
+  "valid_imputation_missing_cells_train": 14557,
+  "valid_imputation_missing_cells_validation": 1618
+}

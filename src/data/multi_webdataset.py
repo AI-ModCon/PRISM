@@ -1871,38 +1871,39 @@ class ModalityAwareWebDatasetWrapper(_IterableDataset):
             if history.dim() == 1:
                 history = history.unsqueeze(-1)
             observed = None
-            if numerical_task == "forecasting":
-                value_channels = metadata.get("history_value_channels")
-                if value_channels is not None:
-                    if type(value_channels) is not int or value_channels < 1:
-                        raise ValueError(
-                            "history_value_channels must be a positive integer"
-                        )
-                    has_observation_mask = metadata.get(
-                        "history_has_observation_mask", False
+            value_channels = metadata.get("history_value_channels")
+            has_mask_metadata = "history_has_observation_mask" in metadata
+            if value_channels is not None or has_mask_metadata:
+                if value_channels is None or not has_mask_metadata:
+                    raise ValueError("Both history layout metadata fields are required")
+                if type(value_channels) is not int or value_channels < 1:
+                    raise ValueError(
+                        "history_value_channels must be a positive integer"
                     )
-                    if type(has_observation_mask) is not bool:
-                        raise ValueError(
-                            "history_has_observation_mask must be a boolean"
-                        )
-                    expected_channels = value_channels * (
-                        2 if has_observation_mask else 1
+                has_observation_mask = metadata["history_has_observation_mask"]
+                if type(has_observation_mask) is not bool:
+                    raise ValueError(
+                        "history_has_observation_mask must be a boolean"
                     )
-                    if history.shape[1] != expected_channels:
+                expected_channels = value_channels * (
+                    2 if has_observation_mask else 1
+                )
+                if history.shape[1] != expected_channels:
+                    raise ValueError(
+                        "History channel count "
+                        f"{history.shape[1]} != metadata-declared "
+                        f"channel count {expected_channels}"
+                    )
+                if has_observation_mask:
+                    mask_channels = history[:, value_channels:]
+                    if not ((mask_channels == 0) | (mask_channels == 1)).all():
                         raise ValueError(
-                            "History channel count "
-                            f"{history.shape[1]} != metadata-declared "
-                            f"channel count {expected_channels}"
+                            "Appended history observation masks must be binary"
                         )
-                    if has_observation_mask:
-                        mask_channels = history[:, value_channels:]
-                        if not ((mask_channels == 0) | (mask_channels == 1)).all():
-                            raise ValueError(
-                                "Appended history observation masks must be binary"
-                            )
-                        observed = mask_channels.bool()
-                        history = history[:, :value_channels]
-                elif history.shape[1] % 2 == 0:
+                    observed = mask_channels.bool()
+                    history = history[:, :value_channels]
+            elif numerical_task == "forecasting":
+                if history.shape[1] % 2 == 0:
                     # Older SciTS shards lack layout metadata. Their
                     # converter appended a binary mask as the second
                     # channel block only when inputs had missing values.

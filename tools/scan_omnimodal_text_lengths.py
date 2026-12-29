@@ -151,6 +151,21 @@ def _sha256(path):
     return digest.hexdigest()
 
 
+def _matches_scits_audit(shard, actual_hash, original_hash, manifest, manifest_hash, qualified_hash):
+    if actual_hash == original_hash:
+        return True
+    if not qualified_hash or manifest_hash != qualified_hash:
+        return False
+    qualification = manifest.get("history_layout_qualification", {})
+    entries = qualification.get("splits", {}).get("shards", {}).get("shards", [])
+    matches = [entry for entry in entries if entry.get("name") == shard]
+    return (
+        len(matches) == 1
+        and matches[0].get("source_sha256") == original_hash
+        and matches[0].get("output_sha256") == actual_hash
+    )
+
+
 def _scan_shard(task):
     import pyarrow.ipc as ipc
     import pyarrow.parquet as pq
@@ -330,9 +345,19 @@ def main():
                                     for row in scits["excluded_samples"])
             if actual_scits != expected_scits:
                 raise ValueError("SciTS scan differs from the checked-in exclusion manifest")
+            numerical_manifest_path = args.scits_root / "numerical" / "manifest.json"
+            numerical_manifest = json.loads(numerical_manifest_path.read_text())
+            qualification_path = Path(__file__).resolve().parent.parent / "experiments" / "omnimodal_scits_layout_qualification.json"
+            qualification = json.loads(qualification_path.read_text())
+            numerical_manifest_hash = _sha256(numerical_manifest_path)
             for result in results:
                 if result["source"] == "scits_forecast":
-                    if result["sha256"] != scits["forecast_training_shards_sha256"][result["shard"]]:
+                    if not _matches_scits_audit(
+                        result["shard"], result["sha256"],
+                        scits["forecast_training_shards_sha256"][result["shard"]],
+                        numerical_manifest, numerical_manifest_hash,
+                        qualification["qualified_numerical_manifest_sha256"],
+                    ):
                         raise ValueError(f"SciTS shard changed: {result['shard']}")
         output_tmp = tmp / "output.tsv"
         with output_tmp.open("w", encoding="utf-8", newline="") as stream:

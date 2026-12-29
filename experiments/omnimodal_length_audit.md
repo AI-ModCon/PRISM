@@ -19,7 +19,7 @@ inventory checksum are in the [base summary](omnimodal_text_over_4096.summary.js
 | ALM Core structure descriptions (`describe/train`) | 1,955,857 | 107,206 |
 | Tulu 3 | 929,159 valid training rows | 19,298 |
 | SciTS QA | 28,515 | 0 |
-| SciTS forecasting | 15,847 | 283 |
+| SciTS numerical (forecasting and imputation) | 15,847 | 283 |
 | KEGG QA | 1,159 | 0 |
 | ALM Edit, seven buckets | 5,889,815 cached or source-only records | 0 |
 | DREAM expression | Fixed 7-token prompt | 0 |
@@ -53,11 +53,20 @@ For interleaved SciTS, the initialized time-series encoder supplies its
 reservation. With the tested 249-token reservation, text must fit within
 3,847 tokens; otherwise the example is skipped without prefix truncation.
 The [SciTS exclusion manifest](omnimodal_scits_length_exclusions.json)
-identifies 311 forecasting samples: the 283 text-over-4,096 examples above,
+identifies 311 numerical-route samples: the 283 text-over-4,096 examples above,
 plus 28 whose text fits 4,096 but whose merged sequence does not. Its shard
 hashes identify the audited snapshot. All 311 were checked against the actual
 loader. Other modality tokens can similarly cause a merged-only overflow;
 this text-only inventory does not enumerate those cases.
+
+The numerical shards were subsequently rebuilt to add validated history-layout
+metadata. The original, hash-matching shards remain at
+`/flare/ModCon/pemami/data/SciTS-task-split/numerical-unqualified-9285330`.
+All sample text, numerical arrays and target masks were independently checked
+byte-for-byte against the rebuilt shards. The new numerical manifest records
+the old and new shard hashes. The scanner accepts these only when the manifest
+matches the hash in the version-controlled
+[layout qualification record](omnimodal_scits_layout_qualification.json).
 
 ## Reproduction
 

@@ -125,6 +125,64 @@ def test_left_padded_qwen_generation_matches_each_unpadded_row(random_qwen_prism
         torch.testing.assert_close(batch.predictions["text"][row], single.predictions["text"][0])
 
 
+@pytest.mark.parametrize("modality", ["crystal", "time_series", "dna_reference"])
+def test_legacy_interleaved_generation_matches_unpadded_rows(
+    random_qwen_prism, monkeypatch, modality
+):
+    model = random_qwen_prism
+    parent = "dna" if modality == "dna_reference" else modality
+    monkeypatch.setattr(model.config, "is_interleaved_qa", True)
+    monkeypatch.setattr(model.config, "modalities", ["text", parent])
+    monkeypatch.setattr(model.config, "modality_start_end_token_indices", {modality: (40, 41)})
+
+    class Encoder(nn.Module):
+        def tokens_per_instance(self):
+            return 3
+
+    monkeypatch.setattr(model, "encoders", nn.ModuleDict({parent: Encoder()}))
+    features = torch.arange(2 * 3 * 32, dtype=torch.float32).reshape(2, 3, 32) / 100
+    masks = torch.tensor([[False, True, False], [False, False, False]])
+    if modality == "crystal":
+        # Crystal masks describe trailing atom padding, rather than interior slots.
+        masks[0] = torch.tensor([False, False, True])
+
+    def embeddings(inputs):
+        model._modality_pad_masks = {modality: inputs["feature_mask"]}
+        return [
+            ("text", model.backbone.get_input_embeddings()(inputs["text"])),
+            (modality, inputs["features"]),
+        ]
+
+    monkeypatch.setattr(model, "_process_multimodal_embeddings", embeddings)
+    inputs = {
+        "text": torch.tensor([[5, 40, 41, 6, 0], [7, 40, 41, 8, 9]]),
+        "_metadata": ["[dna_bioreason]", "[dna_bioreason]"],
+        "features": features,
+        "feature_mask": masks,
+    }
+    captured = []
+
+    def capture_mask(module, args, kwargs):
+        if kwargs.get("inputs_embeds") is not None:
+            captured.append(kwargs["attention_mask"].detach().clone())
+
+    handle = model.backbone.register_forward_pre_hook(capture_mask, with_kwargs=True)
+    try:
+        batch = model.generate(inputs, max_new_tokens=4, do_sample=False)
+    finally:
+        handle.remove()
+    assert captured[0].tolist() == [[0, 0, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1]]
+    for row in range(2):
+        single = {
+            "text": inputs["text"][row : row + 1, : 4 if row == 0 else 5],
+            "_metadata": [inputs["_metadata"][row]],
+            "features": features[row : row + 1],
+            "feature_mask": masks[row : row + 1],
+        }
+        prediction = model.generate(single, max_new_tokens=4, do_sample=False)
+        torch.testing.assert_close(batch[row], prediction[0])
+
+
 def test_scientific_predictions_ignore_padding_with_actual_qwen_attention(random_qwen_prism):
     model = random_qwen_prism
     inputs = padded_inputs()

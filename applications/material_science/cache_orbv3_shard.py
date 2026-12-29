@@ -98,15 +98,21 @@ class OrbEncoder:
         return [part.numpy().astype(np.float32, copy=False) for part in features.split(lengths)]
 
 
-def cache_shard(source, destination, field, encoder, batch_size, checkpoint_hash, *, exclude_nonfinite=False):
+def cache_shard(
+    source, destination, field, encoder, batch_size, checkpoint_hash, *,
+    exclude_nonfinite=False, exclude_empty_cif=False,
+):
     """Write keyed .npy features and a manifest, publishing only a complete cache.
 
     With ``exclude_nonfinite``, structures whose features are non-finite are
     omitted and listed in the manifest's ``excluded`` entries; otherwise the
-    whole shard fails.
+    whole shard fails. ``exclude_empty_cif`` separately permits empty CIF
+    strings to be recorded as exclusions.
     """
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
+    if exclude_empty_cif and field != "cif_structure":
+        raise ValueError("exclude_empty_cif requires the cif_structure field")
     source = Path(source)
     destination = Path(destination)
     incomplete = destination.with_name(destination.name + ".incomplete")
@@ -161,6 +167,13 @@ def cache_shard(source, destination, field, encoder, batch_size, checkpoint_hash
                 raise ValueError(f"Invalid or duplicate source key: {member.name}")
             names.add(key)
             sample = json.load(input_tar.extractfile(member))
+            if (
+                exclude_empty_cif and isinstance(sample.get("record"), dict)
+                and isinstance(sample["record"].get(field), str)
+                and not sample["record"][field].strip()
+            ):
+                excluded.append({"key": key, "reason": "empty_cif_structure"})
+                continue
             try:
                 atoms = structure_from_record(sample["record"], field)
             except (KeyError, TypeError, ValueError) as exc:
@@ -214,11 +227,15 @@ def main():
         "--exclude-nonfinite", action="store_true",
         help="Omit structures with non-finite features and list them in the manifest",
     )
+    parser.add_argument(
+        "--exclude-empty-cif", action="store_true",
+        help="Omit empty CIF strings and list them in the manifest",
+    )
     args = parser.parse_args()
     encoder = OrbEncoder(args.checkpoint, args.device)
     cache_shard(
         args.source, args.output, args.field, encoder, args.batch_size, CHECKPOINT_SHA256,
-        exclude_nonfinite=args.exclude_nonfinite,
+        exclude_nonfinite=args.exclude_nonfinite, exclude_empty_cif=args.exclude_empty_cif,
     )
 
 

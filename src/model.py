@@ -2241,26 +2241,29 @@ class UnifiedTransformer(nn.Module):
                     self.tokenizer.pad_token_id or self.tokenizer.eos_token_id
                 )
 
-            # Create attention mask, properly masking any pad tokens in the text.
-            # The prefix (image/modality) tokens are always valid (no padding).
-            # The text tokens may have padding from batched tokenization
-            # (tokenizer(..., padding=True)). Pad tokens in the input embeddings
-            # should NOT be attended to — otherwise the model sees spurious tokens
-            # that differ between single-sample and batched generation, causing
-            # batch-composition-dependent outputs.
             B, T, D = inputs_embeds.shape
-            attention_mask = torch.ones(B, T, device=target_device, dtype=torch.long)
-
-            # Mask out pad tokens in the text portion
-            if "text" in inputs and pad_token_id is not None:
-                text_ids = inputs["text"]
-                if isinstance(text_ids, torch.Tensor) and text_ids.dim() >= 1:
-                    # text_ids shape: (B, T_text)
-                    # Prefix length = total sequence - text length
-                    prefix_len = T - text_ids.shape[-1]
-                    # Create mask: 0 where text token == pad_token_id, 1 elsewhere
-                    text_mask = (text_ids != pad_token_id).long().to(target_device)
-                    attention_mask[:, prefix_len:] = text_mask
+            if is_interleaved_qa:
+                # Generation reads the final position, so compact valid merged
+                # tokens and left-pad even when modality masks contain holes.
+                valid = attention_mask.to(device=target_device, dtype=torch.bool)
+                lengths = valid.sum(dim=1)
+                if (lengths == 0).any():
+                    raise ValueError("Generation requires at least one valid token per input")
+                compact = torch.zeros_like(inputs_embeds)
+                attention_mask = torch.zeros(B, T, device=target_device, dtype=torch.long)
+                for row in range(B):
+                    length = int(lengths[row].item())
+                    compact[row, -length:] = inputs_embeds[row, valid[row]]
+                    attention_mask[row, -length:] = 1
+                inputs_embeds = compact
+            else:
+                attention_mask = torch.ones(B, T, device=target_device, dtype=torch.long)
+                if "text" in inputs and pad_token_id is not None:
+                    text_ids = inputs["text"]
+                    if isinstance(text_ids, torch.Tensor) and text_ids.dim() >= 1:
+                        prefix_len = T - text_ids.shape[-1]
+                        text_mask = (text_ids != pad_token_id).long().to(target_device)
+                        attention_mask[:, prefix_len:] = text_mask
 
             # --- Fix: Temporarily disable gradient checkpointing for generation ---
             # HF generate() with inputs_embeds REQUIRES use_cache=True for the KV

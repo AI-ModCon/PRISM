@@ -65,6 +65,8 @@ checkpoint whose SHA-256 is
 For Edit examples, select `input_atoms_struct`, not the target `atoms_struct`.
 The output is not yet connected to a training dataset; a failed run leaves an
 `.incomplete` directory and does not publish a completed cache.
+The opt-in `--exclude-empty-cif` omits empty CIF strings and records their
+sample keys and reason in the manifest; other invalid structures still fail.
 
 ```bash
 python applications/material_science/cache_orbv3_shard.py \

@@ -135,6 +135,29 @@ def test_nonfinite_structures_are_excluded_only_when_requested(tmp_path):
         list(iter_cached_shard(source, output, structure_field="atoms", checkpoint_sha256="a" * 64))
 
 
+def test_empty_cif_exclusion_is_explicit_and_reader_verifies_it(tmp_path):
+    from ase.io import write
+
+    cif = io.BytesIO()
+    write(cif, cache.structure_from_record({"atoms": STRUCTURE}, "atoms"), format="cif")
+    source, output = tmp_path / "input.tar", tmp_path / "cache"
+    write_shard(source, [
+        ("000", {"cif_structure": cif.getvalue().decode()}),
+        ("001", {"cif_structure": ""}),
+    ])
+    with pytest.raises(ValueError, match="nonempty CIF"):
+        cache.cache_shard(source, tmp_path / "strict", "cif_structure", FixtureEncoder(), 2, "a" * 64)
+    cache.cache_shard(
+        source, output, "cif_structure", FixtureEncoder(), 2, "a" * 64,
+        exclude_empty_cif=True,
+    )
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["excluded"] == [{"key": "001", "reason": "empty_cif_structure"}]
+    assert [row[0] for row in iter_cached_shard(
+        source, output, structure_field="cif_structure", checkpoint_sha256="a" * 64
+    )] == ["000"]
+
+
 @pytest.mark.parametrize("device,expected_load", [("cpu", "cpu"), ("xpu:0", "cpu")])
 def test_encoder_initializes_xpu_through_cpu(monkeypatch, tmp_path, device, expected_load):
     pretrained = pytest.importorskip("orb_models.forcefield.pretrained")

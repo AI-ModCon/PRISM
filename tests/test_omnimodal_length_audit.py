@@ -20,6 +20,7 @@ from tools.scan_omnimodal_text_lengths import (
     is_tulu_train,
     kegg_length,
     tulu_length,
+    _matches_scits_audit,
 )
 
 
@@ -27,6 +28,18 @@ from tools.scan_omnimodal_text_lengths import (
 def tokenizers():
     path = "tokenizers/prism-olmo-1b-omnimodal"
     return AutoTokenizer.from_pretrained(path, local_files_only=True), Tokenizer.from_file(f"{path}/tokenizer.json")
+
+
+def test_scits_audit_accepts_only_verified_layout_rewrites():
+    entry = {"name": "shard.tar", "source_sha256": "old", "output_sha256": "new"}
+    manifest = {"history_layout_qualification": {"splits": {"shards": {"shards": [entry]}}}}
+    assert _matches_scits_audit("shard.tar", "old", "old", {}, "", "")
+    assert _matches_scits_audit("shard.tar", "new", "old", manifest, "pinned", "pinned")
+    assert not _matches_scits_audit("shard.tar", "new", "old", manifest, "changed", "pinned")
+    assert not _matches_scits_audit("shard.tar", "modified", "old", manifest, "pinned", "pinned")
+    assert not _matches_scits_audit("shard.tar", "new", "different", manifest, "pinned", "pinned")
+    manifest["history_layout_qualification"]["splits"]["shards"]["shards"].append(entry)
+    assert not _matches_scits_audit("shard.tar", "new", "old", manifest, "pinned", "pinned")
 
 
 def test_alm_audit_lengths_match_actual_formatters(tokenizers):

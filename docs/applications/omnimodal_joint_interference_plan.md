@@ -100,7 +100,8 @@ Define success **before** running sweeps:
   - **Crystal structure:** crystal structure (optionally paired with text) ->
     text generation/understanding (ALM Core), and text description -> crystal
     structure generation as CIF (ALM Gen) ([Edamadaka et al., 2026](#ref-edamadaka2026)).
-  - **Time series:** TS -> language QA and TS -> numerical quantile forecasting
+  - **Time series:** TS -> language QA and TS -> numerical quantile prediction
+    (forecasting and imputation)
     (`SCITS`; [Wu et al., 2025](#ref-wu2025)).
   - **DNA:** DNA -> language QA (`BioReason/KEGG`; [Fallahpour et al., 2025](#ref-fallahpour2025);
     [Kanehisa & Goto, 2000](#ref-kanehisa2000)) and DNA -> scalar expression regression (`Random
@@ -327,8 +328,10 @@ not the absent root-level `eval_kegg` module. Omnimodal evaluation shares
 `KeggQADataset`'s user prompt and DNA tokenization with training; the
 standalone evaluator selects that path when `data.mixture_preset` is set.
 BioReason's existing prompt and forced-answer scoring protocol are preserved.
-Metrics include exact-match accuracy, macro/weighted F1, natural answer-tag
-rate, forced-answer rate, and the majority-label baseline. Generation failures
+Metrics include exact-match accuracy, macro/weighted F1, natural accuracy
+(missing answer tags count as incorrect), natural answer-tag rate, and
+forced-answer rate. The majority-label baseline is explicitly an
+evaluation-label reference, not a train-derived baseline. Generation failures
 propagate rather than silently removing examples from the denominator.
 
 Periodic evaluation requires `training.eval_enabled=true` and a nonzero
@@ -345,6 +348,24 @@ standalone loading/evaluation of that run's `step_final` checkpoint.
 The eight-token generation cap was deliberately smoke-only; accuracy and
 full-split evaluation remain unqualified. Logs and standalone JSON are under
 `/flare/ModCon/pemami/outputs/kegg-eval-9283863/`.
+
+The staged 1,159-row training and 144-row validation Arrow files have SHA-256
+`f01abb24f407dc820ec7fdc6d0e01762551869ab0213e2458c7d91da019c28e4`
+and `dbe62c7f56f4ffcd7e9690612845a2439d7b4a902bc2f6e4704033d1bc880669`,
+respectively. Exact comparison found 121 validation rows with a training
+reference sequence, 92 with a training variant sequence, 92 with a training
+reference/variant pair, and 144 with a training question. No validation row
+matched a training row on the combination of both sequences and question.
+These checks do not establish locus or homology independence. The normalized
+training-majority answer is `alzheimers disease` (176/1,159 training rows;
+22/144 validation rows).
+
+After correcting interleaved generation and continuation decoding, job
+`9285330` loaded the three-step checkpoint and evaluated two validation rows
+with a 16-token generation cap. Both answers were forced and empty. The
+per-record output is
+`/flare/ModCon/pemami/outputs/kegg-eval-postfix-9285330/smoke.json`;
+this confirms execution only, not full-split accuracy.
 
 Standalone omnimodal evaluation example:
 
@@ -764,18 +785,62 @@ trainer integration; preserve SCITS result compatibility.
 #### Part 1 evaluation wiring audit
 
 Status as of 2026-12-29, including the current worktree: **no end-to-end,
-six-task evaluation matrix is qualified**. The KEGG evaluation changes below
-are currently uncommitted. This audit covers ALM **Edit**, not the separate
+six-task evaluation matrix is qualified**. The KEGG evaluation wiring is
+committed; full-split qualification remains outstanding. This audit covers ALM **Edit**, not the separate
 ALM Gen task deferred beyond the current six-task run.
 
 | Task | Existing evaluation foundation | Remaining wiring and qualification |
 | --- | --- | --- |
 | **ALM Core** (`alm_core`) | [Core data/formatters](../../src/data/alm_dataset.py) support description and property training with verified Orb cache reads. LLM4Mat has official validation/test rows; narrative holdouts are selected deterministically. Core forward/backward passed the XPU smokes above, not a held-out generation evaluation. | Implement a checkpoint evaluator with target-free property prompts matching training, verified Orb inputs and correct ChatML stopping. For LLM4Mat formation energy, map each dataset's property name and units explicitly, parse the generated JSON, and report MAE, RMSE, MAD/MAE, prediction coverage, invalid outputs and counts. Compare against a baseline derived from the corresponding training split. Add held-out routes and appropriate separately reported metrics for description, applications, arXiv, CAMEL and MaScQA before claiming full Core coverage. Audit structural/text overlap across LLM4Mat, narratives and Edit training; narrative row holdouts alone do not ensure isolation. |
 | **ALM Edit** (`alm_edit`) | [CrystalDecoder](../../src/decoders/crystal.py) routes conditioning into [MatterGenBackend](../../src/decoders/mattergen_backend.py); its fixed-composition CSP sampler returned two valid CIFs in the documented XPU smoke. Five buckets have staged upstream eval rows and cached input structures where needed. | Build a target-free checkpoint-to-CIF evaluator for all seven Edit buckets, including explicit permitted composition input, fixed seeds, sample count, diffusion steps and guidance. Define and implement validity, composition, structural similarity and bucket-specific edit metrics with failure counts and matched non-LLM baseline. Exclude eval targets across buckets: the current builder loads each bucket's own eval filter, while `csp`/`describe` lack upstream eval splits and share targets with `ood`; create and enforce the documented shared holdout before scoring. Validate trained-bridge generation end to end, not just the sampler smoke. |
-| **SciTS QA** (`scits_qa`) | [SciTSEvaluator](../../src/eval/tasks/modality_tasks.py) computes normalized exact match and token F1; [the verification script](../../tools/universal_evaluator.py) also generates examples and overlap metrics. [Per-source validation](../../src/training/validation.py) supplies training-loss evaluation for legacy SciTS sources. | Wire deterministic held-out **joint-run** checkpoint evaluation with the same interleaved markers, prompt, encoder preprocessing and length policy as training. Verify generated continuation extraction and generation stopping; select and freeze the headline QA metrics and any judging protocol. Preserve per-example predictions, references, IDs and error counts. The legacy evaluator's prefix-style preprocessing and skip-on-error behavior are not yet qualified as this protocol. |
-| **SciTS forecasting** (`scits_forecast`) | The [offline checkpoint loss evaluator](../../applications/timeseries/eval_task_val_loss.py) and shared validation loader report legacy per-source training loss and component counts; the [forecast decoder](../modalities/time_series_decoder.md) exposes quantiles in original units and a median prediction. | Connect held-out joint-run examples to the interleaved forecast route and reuse the exact history normalization, target masks and merged-length filtering. Compute pinball/quantile metrics and the predeclared CRPS estimator over valid target cells, with horizon/channel breakdown and a documented baseline. Validate aggregation independently, including partial batches, masked/nonfinite targets and variable horizons. Existing mean-over-batches loss is not a substitute for these metrics, and the legacy validation loader does not apply the joint interleaving adapter. |
-| **KEGG DNA QA** (`kegg_qa`) | The current-worktree [Aurora evaluator](../../applications/bioreason/eval_kegg_aurora.py) loads checkpoints, shares the joint dataset's prompt, generates answers and reports exact-match accuracy, F1, format/forced-answer rates and per-record results. Periodic and standalone paths passed the one-record smoke documented above. | Commit and qualify that wiring on a fingerprinted held-out split and all relevant checkpoint types; audit train/eval sequence and locus overlap. Predeclare natural versus forced-answer scoring and generation limits; report both without hiding failures. The current majority baseline uses evaluation labels: add a training-derived majority baseline or label it explicitly as an evaluation-set reference. Check single/batched generation and continuation decoding before a full split run. |
+| **SciTS QA** (`scits_qa`) | [SciTSEvaluator](../../src/eval/tasks/modality_tasks.py) computes normalized exact match and token F1; [the verification script](../../tools/universal_evaluator.py) also generates examples and overlap metrics. [Per-source validation](../../src/training/validation.py) supplies training-loss evaluation for legacy SciTS sources. These text-overlap metrics are not the official task-level SciTS F1. | Wire deterministic held-out **joint-run** checkpoint evaluation with the same interleaved markers, prompt, encoder preprocessing and length policy as training. Implement and independently verify the official per-dataset metrics described below, preserving structured ground truth, sample IDs, predictions and parse failures. Verify continuation extraction and stopping. The legacy evaluator's prefix-style preprocessing and skip-on-error behavior are not yet qualified as this protocol. |
+| **SciTS numerical** (`scits_forecast`, historical route name) | The [offline checkpoint loss evaluator](../../applications/timeseries/eval_task_val_loss.py) and shared validation loader report legacy per-source training loss and component counts; the [forecast decoder](../modalities/time_series_decoder.md) exposes quantiles in original units and a median prediction. The numerical route includes forecasting and imputation; its historical name does not imply forecasting-only data. | Connect held-out joint-run examples to the interleaved numerical route and reuse the exact history normalization, target masks and merged-length filtering. Report forecasting and imputation separately with task-appropriate baselines, preserving missingness information and scoring only valid target cells. Compute pinball/quantile metrics and the predeclared CRPS estimator, with horizon/channel breakdown. Validate aggregation independently, including partial batches, masked/nonfinite targets and variable horizons. Existing mean-over-batches loss is not a substitute for these metrics, and the legacy validation loader does not apply the joint interleaving adapter. |
+| **KEGG DNA QA** (`kegg_qa`) | The [Aurora evaluator](../../applications/bioreason/eval_kegg_aurora.py) loads checkpoints, shares the joint dataset's prompt, generates answers and reports exact-match accuracy, F1, format/forced-answer rates and per-record results. Periodic and standalone paths passed the one-record smoke documented above. | Qualify that wiring on a fingerprinted held-out split and all relevant checkpoint types; audit train/eval sequence and locus overlap. Predeclare natural versus forced-answer scoring and generation limits; report both without hiding failures. The current majority baseline uses evaluation labels: add a training-derived majority baseline or label it explicitly as an evaluation-set reference. Check single/batched generation and continuation decoding before a full split run. |
 | **DREAM expression** (`dream_expr`) | [DreamExpressionDataset](../../src/data/omnimodal_builder.py) accepts train/val/test files; the [regression decoder](../../src/decoders/regression.py) provides prediction, target destandardization and MSE/Pearson helpers. Real forward/backward has been smoked, not held-out evaluation. | Add a checkpoint evaluator using the validation/test dataset with training-identical DNA tokenization, span pooling and train-derived standardization; score predictions in original expression units. Aggregate MSE and Pearson *r* over the **entire** split, reporting counts and undefined correlation explicitly, plus a train-derived mean baseline. Audit split provenance and sequence/homology leakage; test checkpoint reload and independently recompute metrics. |
+
+The currently staged SciTS numerical shards contain 14,033 forecasting and
+1,814 imputation training records, and 1,560 forecasting and 200 imputation
+validation records. The numerical shards were rebuilt with explicit
+`history_value_channels` and `history_has_observation_mask` metadata. Every
+input, input observation mask, target and target-validity mask was compared
+against its original SciTS file. An independent pass checked unchanged sample
+payloads and recomputed loader statistics for all 17,607 records. All targets
+fit the configured 720-by-10 decoder. The active numerical manifest SHA-256 is
+`f9a6ea28c39aa933604ded7ff295d1c2865f89b01094cc33407c4930767c62db`;
+the original shards are preserved at
+`/flare/ModCon/pemami/data/SciTS-task-split/numerical-unqualified-9285330`.
+Qualification and independent-check logs are under
+`/flare/ModCon/pemami/outputs/scits-layout-9285330`. A real-data smoke
+processed one validation example of each numerical task through the joint
+transform and mixed collator; it does not qualify checkpoint predictions.
+The [layout qualification record](../../experiments/omnimodal_scits_layout_qualification.json)
+pins the rebuilt manifest used by the historical length audit.
+
+The target mask identifies **valid ground-truth cells**, not which cells were
+missing in the input. The eventual imputation evaluator must intersect that
+target mask with the inverted input observation mask; this yields 14,557
+training and 1,618 validation cells in the qualified data. The held-out
+evaluator itself remains to be implemented and qualified.
+
+To regenerate these shards without overwriting an existing dataset:
+
+```bash
+python -m applications.timeseries.qualify_scits_numerical \
+  --source /path/to/old/numerical --output /path/to/new/numerical --workers 12
+```
+
+The official SciTS `process/eval.py` dispatches separately by dataset ID.
+Single-label and multi-task classification report macro F1 over observed
+ground-truth classes, with `1e-6` added to the F1 denominator; multi-label
+classification averages per-class binary F1. Anomaly and event detection use
+binary F1; MCQ instead reports accuracy and unweighted average recall. Its
+anomaly path skips unparseable yes/no outputs, whereas event detection treats
+anything other than `yes` as negative; report these behaviors and failure
+counts explicitly rather than hiding them. The official inference template
+requests direct labels, while the staged training targets are often
+explanatory `gt_text`; prompt and output parsing need qualification before
+scores can be compared. Official numerical evaluation reports MAE and
+relative MAE, with imputation scored only at input positions marked `X`.
 
 **Shared blockers and execution order:**
 
@@ -783,14 +848,18 @@ ALM Gen task deferred beyond the current six-task run.
    including exclusions and IDs; define native metrics, aggregation, baselines
    and failure denominators before comparing runs. Keep validation for
    development and reserve test data for the final predeclared comparison.
-   At the current staged paths, all 24 LLM4Mat validation cache manifests are
-   present, but test has only 23/24: `shard-000013` lacks a completed manifest.
-   Complete and verify it before a full test evaluation.
+   At the current staged paths, all 24 LLM4Mat validation and test cache
+   manifests are present. Test `shard-000013` was rebuilt with 9,629 usable
+   records and 371 empty-CIF exclusions recorded by key in its manifest; the
+   source and feature hashes and all paired records were verified. Account for
+   those exclusions in evaluation denominators rather than silently omitting
+   them. The original incomplete cache was preserved.
 2. **Make generation correct:** [UnifiedTransformer.generate](../../src/model.py)
-   currently receives an interleaved mask and then replaces it with a
-   prefix-style mask. Fix or use a separately verified route, and test padded
-   versus unpadded and single versus batched outputs for crystal, SciTS and
-   DNA; do not assume the existing KEGG single-record smoke validates batching.
+   now preserves interleaved modality masks and left-pads valid tokens. Offline
+   tiny-Qwen tests compare padded batches with unpadded crystal, time-series
+   and DNA examples. KEGG continuation decoding also retains the first
+   generated token; the earlier KEGG smoke predates these fixes. Qualify the
+   paths with real checkpoints and devices before treating batching as validated.
 3. **Build one offline matrix runner:** load each full checkpoint and its
    tokenizer/model/decoder configuration and evaluate **all six tasks**,
    including tasks with zero training weight. Preserve per-example outputs,
