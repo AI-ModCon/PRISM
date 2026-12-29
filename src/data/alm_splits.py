@@ -48,6 +48,24 @@ def select_deterministic_eval_keys(keys: Iterable[str], eval_count: int) -> set[
     return set(chosen)
 
 
+def select_narrative_eval_indices(source_counts: Mapping[str, int], eval_count: int = 500) -> dict[str, set[int]]:
+    """Select a reproducible held-out set from each staged narrative source."""
+    if not isinstance(source_counts, Mapping) or not source_counts:
+        raise ValueError("Narrative source counts must be a nonempty mapping")
+    if type(eval_count) is not int or eval_count < 1:
+        raise ValueError("eval_count must be a positive integer")
+    result = {}
+    for source, count in sorted(source_counts.items()):
+        if not isinstance(source, str) or not source or type(count) is not int or count < eval_count:
+            raise ValueError(f"Invalid narrative source or sample count: {source!r}, {count!r}")
+        result[source] = set(heapq.nsmallest(
+            eval_count,
+            range(count),
+            key=lambda index: (_blake64(f"{source}:{index}"), f"{source}:{index}"),
+        ))
+    return result
+
+
 class EditSplitFilter:
     """Enforce ALM Edit train/eval hygiene and within-train ``row_id`` dedup.
 

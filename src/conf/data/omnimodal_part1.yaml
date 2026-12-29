@@ -4,8 +4,7 @@
 # sampling:
 #   1. High-level modality weights across {text, crystal, time_series, dna}.
 #   2. Within-modality task weights (e.g. alm_core vs alm_edit).
-#   3. Optional within-task bucket weights (ALM Edit's upstream Stage 3 order
-#      and weights: describe, csp, ood, app, atomtxt, polymorph, doping).
+#   3. Optional within-task bucket weights for ALM Core and ALM Edit.
 #
 # Zero-weight sources are omitted from sampling; missing or unnormalized
 # weights are rejected rather than silently renormalized.
@@ -22,6 +21,12 @@ sources:
     root: "${PRISM_ALM_ROOT}/understanding"
     orb_cache_root: "${PRISM_ALM_ORB_CACHE}/understanding"
     objective: "chatml_assistant_sft"
+    buckets:
+      describe: 0.40
+      property_apps: 0.40
+      arxiv: 0.14
+      camel: 0.04
+      mascqa: 0.02
   alm_edit:
     modality: crystal
     task_id: alm_edit

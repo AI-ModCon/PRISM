@@ -8,6 +8,7 @@ from src.data.alm_splits import (
     EditSplitFilter,
     TextDedupFilter,
     select_deterministic_eval_keys,
+    select_narrative_eval_indices,
     structure_fingerprint,
 )
 
@@ -30,6 +31,19 @@ def test_deterministic_eval_key_selection_is_order_independent():
     assert len(a) == 10 and a == b
     with pytest.raises(ValueError, match="Cannot select"):
         select_deterministic_eval_keys(keys[:5], eval_count=6)
+
+
+def test_narrative_eval_selection_uses_stable_source_and_row_keys():
+    counts = {"source-a": 20, "source-b": 25}
+    selected = select_narrative_eval_indices(counts, eval_count=5)
+    assert selected == select_narrative_eval_indices(dict(reversed(list(counts.items()))), eval_count=5)
+    for source, count in counts.items():
+        expected = select_deterministic_eval_keys(
+            (f"{source}:{index}" for index in range(count)), eval_count=5
+        )
+        assert {f"{source}:{index}" for index in selected[source]} == expected
+    with pytest.raises(ValueError, match="sample count"):
+        select_narrative_eval_indices({"source-a": 4}, eval_count=5)
 
 
 def test_edit_split_filter_blocks_eval_overlap_and_train_duplicates():

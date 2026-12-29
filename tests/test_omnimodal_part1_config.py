@@ -40,6 +40,10 @@ def test_every_preset_resolves_and_preserves_alm_edit_bucket_weights():
     assert tulu["text_lm"] == pytest.approx(0.10)
     assert tulu["alm_edit"] == pytest.approx(0.15)
     expanded = resolve_hierarchical_preset(cfg, "joint_6task_tulu3", expand_buckets=True)
+    for bucket, weight in {
+        "describe": 0.40, "property_apps": 0.40, "arxiv": 0.14, "camel": 0.04, "mascqa": 0.02,
+    }.items():
+        assert expanded[f"alm_core/{bucket}"] == pytest.approx(0.15 * weight)
     # Within-Edit weights: atomtxt=0.40 of alm_edit (0.15) = 0.06
     assert expanded["alm_edit/atomtxt"] == pytest.approx(0.15 * 0.40)
     assert expanded["alm_edit/doping"] == pytest.approx(0.15 * 0.10)

@@ -1,6 +1,9 @@
 """Finite, explicitly partitioned ALM training examples."""
 
 import json
+import logging
+import math
+import random
 import tarfile
 from pathlib import Path
 
@@ -15,9 +18,47 @@ from .alm_tasks import (
     format_alm_describe,
     format_alm_edit_prompt,
     format_alm_mascqa,
+    format_alm_narrative,
     format_alm_property,
     prepare_alm_edit_target,
 )
+
+logger = logging.getLogger(__name__)
+
+_LLM4MAT_PROPERTIES = {
+    "cantor_hea": ("Ef_per_atom", "e_above_hull", "volume_per_atom"),
+    "gnome": ("Formation_Energy_Per_Atom", "Bandgap", "Decomposition_Energy_Per_Atom", "Density"),
+    "hmof": ("max_co2_adsp", "void_fraction", "surface_area_m2g", "lcd", "pld"),
+    "jarvis_dft": ("formation_energy_peratom", "optb88vdw_bandgap", "mbj_bandgap", "ehull"),
+    "jarvis_qetb": ("energy_per_atom", "indir_gap", "f_enp"),
+    "mp": ("formation_energy_per_atom", "band_gap", "energy_above_hull", "density"),
+    "omdb": ("bandgap",),
+    "oqmd": ("bandgap", "e_form"),
+    "qmof": ("bandgap", "lcd", "pld", "energy_total"),
+    "snumat": ("Band_gap_HSE", "Band_gap_GGA"),
+}
+_NARRATIVE_PROPERTIES = {
+    "aflow2": ("band gap (eV)", "density (g/cm³)", "energy above hull (eV/atom)",
+               "volume (Å³)", "energy per atom (eV/atom)", "formation energy per atom (eV/atom)",
+               "enthalpy per atom (eV/atom)"),
+    "dft_3d": ("formation energy per atom (eV/atom)", "band gap (eV)", "total energy per atom (eV/atom)",
+               "energy above hull (eV/atom)", "density (g/cm³)", "volume (Å³)",
+               "total magnetization (μB/f.u.)", "enthalpy per atom (eV/atom)"),
+    "mp_3d_2020": ("energy per atom (eV/atom)", "volume (Å³)", "formation energy per atom (eV/atom)",
+                   "energy above hull (eV/atom)", "band gap (eV)", "density (g/cm³)",
+                   "total magnetization (μB/f.u.)", "enthalpy per atom (eV/atom)"),
+    "oqmd": ("_oqmd_band_gap", "_oqmd_delta_e", "_oqmd_stability",
+             "Enthalpy per atom (eV/atom)", "density (g/cm3)"),
+}
+
+
+def _finite_property(value):
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (ValueError, OverflowError):
+        return False
 
 
 def _resolve_pairs(shard_pairs, *, cache_optional=False):
@@ -126,6 +167,101 @@ class CachedALMLLM4MatDataset(IterableDataset):
                         )
                 except ValueError as exc:
                     if self.skip_overlength and "exceeds max_merged_length" in str(exc):
+                        continue
+                    raise ValueError(f"{source} sample {key}: {exc}") from exc
+                yield formatted
+
+
+class ALMCoreStructureDataset(IterableDataset):
+    """Partition verified CIF and narrative shards for one ALM Core bucket."""
+
+    def __init__(
+        self, cif_pairs, narrative_pairs, tokenizer, *, task, checkpoint_sha256,
+        max_crystal_atoms, max_merged_length, rank, world_size, seed,
+        narrative_eval_keys, skip_overlength=False,
+    ):
+        super().__init__()
+        _validate_rank(rank, world_size)
+        if task not in ("describe", "property_apps"):
+            raise ValueError("ALM Core structure task must be describe or property_apps")
+        if not isinstance(skip_overlength, bool):
+            raise ValueError("skip_overlength must be bool")
+        cif_pairs = _resolve_pairs(cif_pairs)
+        narrative_pairs = _resolve_pairs(narrative_pairs)
+        self.pairs = [(source, cache, "cif_structure") for source, cache in cif_pairs]
+        self.pairs += [(source, cache, "atoms") for source, cache in narrative_pairs]
+        if len({source for source, _, _ in self.pairs}) != len(self.pairs):
+            raise ValueError("ALM Core source shards must be unique")
+        random.Random(seed).shuffle(self.pairs)
+        self.tokenizer = tokenizer
+        self.task = task
+        self.checkpoint_sha256 = checkpoint_sha256
+        self.max_crystal_atoms = max_crystal_atoms
+        self.max_merged_length = max_merged_length
+        self.rank = rank
+        self.world_size = world_size
+        self.seed = seed
+        self.narrative_eval_keys = narrative_eval_keys
+        self.skip_overlength = skip_overlength
+        self.epoch = 0
+
+    def __iter__(self):
+        worker = get_worker_info()
+        worker_id = worker.id if worker else 0
+        rng = random.Random((worker.seed if worker else self.seed + self.epoch) + self.rank + worker_id)
+        self.epoch += 1
+        kwargs = dict(max_crystal_atoms=self.max_crystal_atoms, max_merged_length=self.max_merged_length)
+        skipped = 0
+        for source, cache, field in _partition(self.pairs, self.rank, self.world_size):
+            for key, sample, crystal in iter_cached_shard(
+                source, cache, structure_field=field, checkpoint_sha256=self.checkpoint_sha256,
+            ):
+                origin = sample.get("source")
+                index = sample.get("source_index")
+                if not isinstance(origin, str) or type(index) is not int or index < 0:
+                    raise ValueError(f"{source} sample {key}: invalid source provenance")
+                record = sample["record"]
+                if field == "atoms":
+                    if origin not in self.narrative_eval_keys:
+                        raise ValueError(f"{source} sample {key}: unknown narrative source {origin!r}")
+                    if index in self.narrative_eval_keys[origin]:
+                        continue
+                    dataset_name = Path(origin).stem.removesuffix("_gpt_narratives")
+                    properties = _NARRATIVE_PROPERTIES.get(dataset_name)
+                else:
+                    dataset_name = Path(origin).parent.name
+                    properties = _LLM4MAT_PROPERTIES.get(dataset_name)
+                if properties is None:
+                    raise ValueError(f"{source} sample {key}: unknown ALM source {origin!r}")
+
+                if self.task == "describe":
+                    field_name = "gpt_text" if field == "atoms" else "description"
+                    choices = ["describe"] if isinstance(record.get(field_name), str) and record[field_name].strip() else []
+                else:
+                    choices = [name for name in properties if _finite_property(record.get(name))]
+                    if field == "atoms" and isinstance(record.get("gpt_explanation"), str) and record["gpt_explanation"].strip():
+                        choices.append("applications")
+                if not choices:
+                    skipped += 1
+                    if skipped <= 5 or skipped % 1000 == 0:
+                        logger.warning("Skipping ALM Core %s record without a valid target: %s sample %s (count %d)",
+                                       self.task, source, key, skipped)
+                    continue
+                selected = rng.choice(choices)
+                try:
+                    if selected == "describe":
+                        formatter = format_alm_narrative if field == "atoms" else format_alm_describe
+                        extra = {"task": "describe"} if field == "atoms" else {}
+                        formatted = formatter(record, crystal, self.tokenizer, **extra, **kwargs)
+                    elif selected == "applications":
+                        formatted = format_alm_narrative(record, crystal, self.tokenizer, task=selected, **kwargs)
+                    else:
+                        formatted = format_alm_property(record, selected, crystal, self.tokenizer, **kwargs)
+                except ValueError as exc:
+                    if self.skip_overlength and "exceeds max_merged_length" in str(exc):
+                        skipped += 1
+                        if skipped <= 5 or skipped % 1000 == 0:
+                            logger.warning("Skipping overlength ALM Core sample %s in %s (count %d)", key, source, skipped)
                         continue
                     raise ValueError(f"{source} sample {key}: {exc}") from exc
                 yield formatted

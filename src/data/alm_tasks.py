@@ -2,7 +2,6 @@
 
 import json
 import math
-import re
 
 import numpy as np
 import torch
@@ -95,14 +94,20 @@ def format_alm_describe(record, crystal, tokenizer, *, max_crystal_atoms, max_me
 
 
 def format_alm_property(record, property_name, crystal, tokenizer, *, max_crystal_atoms, max_merged_length):
-    """Format one explicitly selected numeric LLM4Mat property task.
+    """Format one explicitly selected numeric crystal property task.
 
     The caller must select a property appropriate for the source dataset.
     """
     if not isinstance(record, dict):
         raise ValueError("ALM property record must be a mapping")
-    if not isinstance(property_name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", property_name):
-        raise ValueError("ALM property name must be an identifier")
+    if (
+        not isinstance(property_name, str)
+        or not property_name.strip()
+        or property_name != property_name.strip()
+        or not property_name.isprintable()
+        or any(marker in property_name for marker in ("<crystal_start>", "<crystal_end>", "<|im_start|>", "<|im_end|>"))
+    ):
+        raise ValueError("ALM property name must be a nonempty safe string")
     value = record.get(property_name)
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         raise ValueError(f"ALM property {property_name!r} must be a finite number")
@@ -119,6 +124,29 @@ def format_alm_property(record, property_name, crystal, tokenizer, *, max_crysta
         f"Property name: {property_name}.",
         json.dumps({property_name: numeric_value}, allow_nan=False),
         crystal, tokenizer,
+        max_crystal_atoms=max_crystal_atoms, max_merged_length=max_merged_length,
+    )
+
+
+def format_alm_narrative(record, crystal, tokenizer, *, task, max_crystal_atoms, max_merged_length):
+    """Format a GPT-Narratives description or applications example."""
+    if not isinstance(record, dict):
+        raise ValueError("ALM narrative record must be a mapping")
+    if task == "describe":
+        field = "gpt_text"
+        system = "You are an expert at materials science and atomistic structure."
+        question = "Provide a detailed narrative description of this material and its properties."
+    elif task == "applications":
+        field = "gpt_explanation"
+        system = "You are a material scientist reasoning about applications and use cases."
+        question = "Based on this material's properties, list plausible application areas with reasoning."
+    else:
+        raise ValueError("ALM narrative task must be 'describe' or 'applications'")
+    answer = record.get(field)
+    if not isinstance(answer, str) or not answer.strip():
+        raise ValueError(f"ALM narrative requires a nonempty {field}")
+    return _format_crystal_chat(
+        system, question, answer, crystal, tokenizer,
         max_crystal_atoms=max_crystal_atoms, max_merged_length=max_merged_length,
     )
 

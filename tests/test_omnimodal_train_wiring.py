@@ -40,6 +40,56 @@ def test_config_yaml_declares_all_data_overrides_from_omnimodal_catalog():
         assert key in base_cfg["data"], f"Missing data.{key} in src/conf/config.yaml"
 
 
+def test_core_loader_builds_all_five_bucket_routes(tmp_path, monkeypatch):
+    import src.data.omnimodal_builder as builder
+
+    created = []
+
+    class StubDataset(torch.utils.data.IterableDataset):
+        def __init__(self, *args, **kwargs):
+            super().__init__()
+            created.append(kwargs.get("task", kwargs.get("kind")))
+
+        def __iter__(self):
+            yield {"text": torch.tensor([1]), "text_labels": torch.tensor([1])}
+
+    monkeypatch.setattr(builder, "ALMCoreStructureDataset", StubDataset)
+    monkeypatch.setattr(builder, "ALMTextDataset", StubDataset)
+    monkeypatch.setattr(builder, "_require_cached_shards", lambda *_: [("source", "cache")])
+    monkeypatch.setattr(builder, "_narrative_eval_keys", lambda *_: {"narrative": {0}})
+    cfg = OmegaConf.create({"data": {
+        "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+        "mixture_preset": "single_alm_core",
+        "alm_root": str(tmp_path), "alm_orb_cache": str(tmp_path),
+    }})
+    model_cfg = ModelConfig(modalities=["text", "crystal"])
+    train_cfg = TrainingConfig(batch_size=1, seed=7)
+    loader = build_omnimodal_joint_loader(
+        cfg, model_cfg, train_cfg, None, lambda batch: batch[0], rank=0, world_size=1,
+    )
+    assert set(created) == {"describe", "property_apps", "arxiv", "camel", "mascqa"}
+    iterator = iter(loader)
+    observed = [next(iterator) for _ in range(500)]
+    assert {batch["_source_id"] for batch in observed} == {
+        f"alm_core/{bucket}" for bucket in created
+    }
+    assert {batch["_task_id"] for batch in observed} == {"alm_core"}
+
+
+def test_core_requires_every_expected_cache(tmp_path):
+    from src.data.omnimodal_builder import _require_cached_shards
+
+    source = tmp_path / "source"
+    cache = tmp_path / "cache"
+    source.mkdir()
+    (source / "shard-000000.tar").touch()
+    (source / "shard-000001.tar").touch()
+    (cache / "shard-000000").mkdir(parents=True)
+    (cache / "shard-000000" / "manifest.json").touch()
+    with pytest.raises(FileNotFoundError, match="Missing 1 completed Orb caches"):
+        _require_cached_shards(source, cache)
+
+
 def test_tulu3_parquet_dataset_partitions_disjointly_and_filters_split(tmp_path):
     tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
     data_dir = tmp_path / "data"

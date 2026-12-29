@@ -423,9 +423,18 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
     ablation; the 2048-wide M1 preset is still pending.
   - [ ] D5. Integrate ALM alignment and instruction examples in the **same**
     joint source mixture, with a declared budget and source weights. The
-    current omnimodal builder connects LLM4Mat descriptions and ALM Edit, but
-    does not yet sample the five Core buckets. GPT-Narratives Orb caches are
-    still being prepared; do not silently omit this source from the Core mixture.
+    builder now samples all five Core buckets at the weights above, alongside
+    the separate Edit task. All 146 GPT-Narratives Orb shards passed reader
+    integrity verification: 1,453,485 records cached and 8 excluded for
+    nonfinite Orb features. On Aurora,
+    100 examples from each Core bucket loaded, and one example per bucket
+    passed pretrained OLMo-1B XPU forward/backward with finite loss and
+    gradients. Two-XPU DDP also completed one optimizer step each for Core
+    description and property prediction. In a separate sequential two-rank
+    loader smoke, all Core and Edit buckets loaded on both ranks and 32 joint
+    source draws matched. Distributed joint training and evaluation split
+    isolation remain to be validated; narrative holdouts alone do not rule out
+    structure overlap with other sources.
 - *E. Crystal decoder (ALM Edit output).* ALM Gen remains outside M1.
   - [x] E1. Complete the MatterGen XPU feasibility spike: 22 operation tests
     passed, and a random full-width CSP model propagated a gradient to synthetic

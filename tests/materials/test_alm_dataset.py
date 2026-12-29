@@ -9,7 +9,7 @@ import torch
 from torch.utils.data import DataLoader
 from transformers import AutoTokenizer
 
-from src.data.alm_dataset import CachedALMLLM4MatDataset
+from src.data.alm_dataset import ALMCoreStructureDataset, CachedALMLLM4MatDataset
 from src.data.collate import MultimodalCollator
 
 
@@ -131,3 +131,57 @@ def test_checks_manifest_counts_when_shard_is_exhausted(shard_pairs, tokenizer):
     manifest_path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="manifest counts"):
         list(_dataset(shard_pairs[:1], tokenizer))
+
+
+def test_core_formats_both_sources_and_excludes_narrative_eval(tmp_path, tokenizer, monkeypatch):
+    narrative_source = "GPT-Narratives-for-Materials/dft_3d_gpt_narratives.parquet"
+    property_name = "formation energy per atom (eV/atom)"
+
+    def samples(source, cache, *, structure_field, checkpoint_sha256):
+        if structure_field == "cif_structure":
+            yield "0", {
+                "source": "LLM4Mat-Bench/data/mp/train.csv",
+                "source_index": 0,
+                "record": {"description": "CIF description", "formation_energy_per_atom": "-2"},
+            }, torch.ones(1, 256)
+        else:
+            for index in (0, 1):
+                yield str(index), {
+                    "source": narrative_source,
+                    "source_index": index,
+                    "record": {"gpt_text": f"Narrative {index}", property_name: -3.0},
+                }, torch.ones(2, 256)
+
+    monkeypatch.setattr("src.data.alm_dataset.iter_cached_shard", samples)
+    kwargs = dict(
+        checkpoint_sha256=CHECKPOINT, max_crystal_atoms=8, max_merged_length=2048,
+        rank=0, world_size=1, seed=7, narrative_eval_keys={narrative_source: {0}},
+    )
+    args = ([(tmp_path / "cif.tar", tmp_path / "cif-cache")],
+            [(tmp_path / "narrative.tar", tmp_path / "narrative-cache")], tokenizer)
+    descriptions = list(ALMCoreStructureDataset(*args, task="describe", **kwargs))
+    decoded = {tokenizer.decode(item["text_labels"][item["text_labels"] != -100]) for item in descriptions}
+    assert decoded == {"CIF description<|im_end|>", "Narrative 1<|im_end|>"}
+
+    properties = list(ALMCoreStructureDataset(*args, task="property_apps", **kwargs))
+    decoded = {tokenizer.decode(item["text_labels"][item["text_labels"] != -100]) for item in properties}
+    assert decoded == {
+        '{"formation_energy_per_atom": -2.0}<|im_end|>',
+        '{"formation energy per atom (eV/atom)": -3.0}<|im_end|>',
+    }
+
+
+def test_core_rejects_unknown_narrative_provenance(tmp_path, tokenizer, monkeypatch):
+    def samples(source, cache, *, structure_field, checkpoint_sha256):
+        if structure_field == "atoms":
+            yield "0", {"source": "unexpected", "source_index": 0, "record": {}}, torch.ones(1, 256)
+    monkeypatch.setattr("src.data.alm_dataset.iter_cached_shard", samples)
+    dataset = ALMCoreStructureDataset(
+        [(tmp_path / "cif.tar", tmp_path / "cif-cache")],
+        [(tmp_path / "narrative.tar", tmp_path / "narrative-cache")],
+        tokenizer, task="describe", checkpoint_sha256=CHECKPOINT,
+        max_crystal_atoms=8, max_merged_length=2048, rank=0, world_size=1,
+        seed=7, narrative_eval_keys={},
+    )
+    with pytest.raises(ValueError, match="unknown narrative source"):
+        list(dataset)

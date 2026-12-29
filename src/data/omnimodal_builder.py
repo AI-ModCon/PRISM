@@ -9,8 +9,8 @@ import torch
 import yaml
 from torch.utils.data import DataLoader, IterableDataset, get_worker_info
 
-from .alm_dataset import ALMEditDataset, CachedALMLLM4MatDataset
-from .alm_splits import EditSplitFilter, structure_fingerprint
+from .alm_dataset import ALMCoreStructureDataset, ALMEditDataset, ALMTextDataset
+from .alm_splits import EditSplitFilter, select_narrative_eval_indices, structure_fingerprint
 from .hierarchical_mixture import resolve_hierarchical_preset
 from .joint_omnimodal import HomogeneousJointLoader
 from .tulu3 import assign_tulu3_split, encode_tulu3_sft
@@ -338,6 +338,29 @@ def _pair_cached_shards(source_dir: Path, cache_dir: Path) -> list[tuple[Path, P
     return pairs
 
 
+def _require_cached_shards(source_dir: Path, cache_dir: Path) -> list[tuple[Path, Path]]:
+    shards = sorted(source_dir.glob("shard-*.tar"))
+    if not shards:
+        raise FileNotFoundError(f"No ALM source shards found under {source_dir}")
+    missing = [source.name for source in shards if not (cache_dir / source.stem / "manifest.json").is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"Missing {len(missing)} completed Orb caches under {cache_dir}; first: {missing[0]}"
+        )
+    return [(source, cache_dir / source.stem) for source in shards]
+
+
+def _narrative_eval_keys(understanding_root: Path) -> dict[str, set[int]]:
+    import json
+
+    manifest_path = understanding_root / "describe" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("format") != "alm-source-records-v1" or manifest.get("complete") is not True:
+        raise ValueError(f"Invalid ALM source manifest: {manifest_path}")
+    counts = manifest.get("splits", {}).get("unspecified", {}).get("sources")
+    return select_narrative_eval_indices(counts)
+
+
 def _load_edit_eval_filter(eval_dir: Path) -> EditSplitFilter | None:
     if not eval_dir.is_dir():
         return None
@@ -404,6 +427,7 @@ def build_omnimodal_joint_loader(
 
     source_loaders: dict[str, Any] = {}
     dna_tokenizer = None
+    narrative_eval_keys = None
 
     for source_key in weights:
         if source_key == "text_lm":
@@ -416,26 +440,36 @@ def build_omnimodal_joint_loader(
             source_loaders[source_key] = DataLoader(
                 ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
             )
-        elif source_key == "alm_core":
+        elif source_key.startswith("alm_core/"):
             alm_root = data_cfg.get("alm_root")
-            cache_root = data_cfg.get("alm_orb_cache")
-            if not alm_root or not cache_root:
-                raise ValueError("data.alm_root and data.alm_orb_cache are required for alm_core")
-            pairs = _pair_cached_shards(
-                Path(alm_root) / "understanding/describe/train",
-                Path(cache_root) / "understanding/describe/train",
-            )
-            ds = CachedALMLLM4MatDataset(
-                pairs,
-                tokenizer,
-                task="describe",
-                checkpoint_sha256=orb_sha,
-                max_crystal_atoms=max_atoms,
-                max_merged_length=max_len,
-                rank=rank,
-                world_size=world_size,
-                skip_overlength=True,
-            )
+            if not alm_root:
+                raise ValueError("data.alm_root is required for alm_core")
+            bucket = source_key.split("/", 1)[1]
+            understanding = Path(alm_root) / "understanding"
+            if bucket in ("describe", "property_apps"):
+                cache_root = data_cfg.get("alm_orb_cache")
+                if not cache_root:
+                    raise ValueError("data.alm_orb_cache is required for ALM Core structure tasks")
+                cache = Path(cache_root) / "understanding/describe"
+                if narrative_eval_keys is None:
+                    narrative_eval_keys = _narrative_eval_keys(understanding)
+                ds = ALMCoreStructureDataset(
+                    _require_cached_shards(understanding / "describe/train", cache / "train"),
+                    _require_cached_shards(understanding / "describe/unspecified", cache / "unspecified"),
+                    tokenizer, task=bucket, checkpoint_sha256=orb_sha,
+                    max_crystal_atoms=max_atoms, max_merged_length=max_len,
+                    rank=rank, world_size=world_size, seed=seed,
+                    narrative_eval_keys=narrative_eval_keys,
+                    skip_overlength=True,
+                )
+            elif bucket in ("arxiv", "camel", "mascqa"):
+                shards = sorted((understanding / bucket / "train").glob("shard-*.tar"))
+                ds = ALMTextDataset(
+                    shards, tokenizer, kind=bucket, max_length=max_len, rank=rank,
+                    world_size=world_size, skip_overlength=True, allow_record_sharding=True,
+                )
+            else:
+                raise ValueError(f"Unsupported ALM Core bucket {bucket!r}")
             source_loaders[source_key] = DataLoader(
                 ds, batch_size=batch_size, collate_fn=collator, num_workers=num_workers
             )
