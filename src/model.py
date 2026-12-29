@@ -2215,7 +2215,9 @@ class UnifiedTransformer(nn.Module):
         attention_mask = None
 
         if is_interleaved_qa:
-            inputs_embeds, attention_mask, _, _ = self._forward_interleave_qa(inputs, embeddings)
+            inputs_embeds, attention_mask, _, _ = self._forward_interleave_qa(
+                inputs, embeddings, modality_pad_masks=self._modality_pad_masks,
+            )
         else:
             prefix_embeddings = [e for m, e in embeddings if m != "text"]
             text_embeddings = [e for m, e in embeddings if m == "text"]

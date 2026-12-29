@@ -196,6 +196,28 @@ def test_alm_edit_prompt_to_post_splice_atom_readout():
     assert model.projectors["crystal"].weight.grad.abs().sum() > 0
 
 
+def test_legacy_generation_splices_crystal_features():
+    from src.encoders.orb import CachedOrbV3Encoder
+
+    model = make_model(interleave=True)
+    model.config.modalities = ["text", "crystal"]
+    model.config.modality_start_end_token_indices = {"crystal": (30, 31)}
+    model.config.mask_modality_output_logits = True
+    model.backbone.dtype = torch.float32
+    model.backbone.config = SimpleNamespace(use_cache=True)
+    model.encoders["crystal"] = CachedOrbV3Encoder(8)
+    model.projectors["crystal"] = nn.Linear(256, 4)
+    inputs = {
+        "text": torch.tensor([[2, 30, 31, 3]]),
+        "crystal": [torch.ones(3, 256)],
+        "_metadata": ["4 0"],
+    }
+
+    model.generate(inputs, max_new_tokens=1)
+    assert model.backbone.generation_kwargs["inputs_embeds"].shape == (1, 5, 4)
+    assert model.backbone.generation_kwargs["suppress_tokens"] == [30, 31]
+
+
 def test_interleaved_explicit_text_labels_control_loss_and_gradients():
     model = make_model(interleave=True)
     model.eval()
