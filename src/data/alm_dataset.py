@@ -14,6 +14,7 @@ from .alm_tasks import (
     format_alm_camel,
     format_alm_describe,
     format_alm_edit_prompt,
+    format_alm_mascqa,
     format_alm_property,
     prepare_alm_edit_target,
 )
@@ -212,7 +213,7 @@ class ALMEditDataset(IterableDataset):
 
 
 class ALMTextDataset(IterableDataset):
-    """Finite, rank/worker-partitioned ALM text instruction dataset (CAMEL/arXiv)."""
+    """Finite, rank/worker-partitioned ALM text instruction dataset."""
 
     def __init__(
         self,
@@ -225,6 +226,7 @@ class ALMTextDataset(IterableDataset):
         world_size: int,
         dedup: bool = True,
         skip_overlength: bool = False,
+        allow_record_sharding: bool = False,
     ):
         super().__init__()
         if not isinstance(shards, (list, tuple)) or not shards:
@@ -233,10 +235,10 @@ class ALMTextDataset(IterableDataset):
         if len(set(resolved)) != len(resolved):
             raise ValueError("Source shards must be unique")
         _validate_rank(rank, world_size)
-        if kind not in ("camel", "arxiv"):
-            raise ValueError("kind must be 'camel' or 'arxiv'")
-        if not isinstance(dedup, bool) or not isinstance(skip_overlength, bool):
-            raise ValueError("dedup and skip_overlength must be bool")
+        if kind not in ("camel", "arxiv", "mascqa"):
+            raise ValueError("kind must be 'camel', 'arxiv', or 'mascqa'")
+        if not all(isinstance(value, bool) for value in (dedup, skip_overlength, allow_record_sharding)):
+            raise ValueError("dedup, skip_overlength and allow_record_sharding must be bool")
         self.shards = resolved
         self.tokenizer = tokenizer
         self.kind = kind
@@ -245,15 +247,33 @@ class ALMTextDataset(IterableDataset):
         self.world_size = world_size
         self.dedup = dedup
         self.skip_overlength = skip_overlength
+        self.allow_record_sharding = allow_record_sharding
 
     def __iter__(self):
         deduper = TextDedupFilter(self.kind) if self.dedup else None
-        formatter = format_alm_camel if self.kind == "camel" else format_alm_arxiv
-        for source in _partition(self.shards, self.rank, self.world_size):
+        formatter = {
+            "camel": format_alm_camel,
+            "arxiv": format_alm_arxiv,
+            "mascqa": format_alm_mascqa,
+        }[self.kind]
+        worker = get_worker_info()
+        workers = worker.num_workers if worker else 1
+        worker_id = worker.id if worker else 0
+        partitions = self.world_size * workers
+        part = self.rank * workers + worker_id
+        record_sharded = self.allow_record_sharding and len(self.shards) < partitions
+        shards = self.shards if record_sharded else _partition(self.shards, self.rank, self.world_size)
+        record_idx = 0
+        for source in shards:
             for key, sample, _ in _iter_source_shard(source):
                 record = sample["record"]
                 if deduper is not None and not deduper.keep(record):
                     continue
+                if record_sharded:
+                    assigned = record_idx % partitions == part
+                    record_idx += 1
+                    if not assigned:
+                        continue
                 try:
                     formatted = formatter(record, self.tokenizer, max_length=self.max_length)
                 except ValueError as exc:

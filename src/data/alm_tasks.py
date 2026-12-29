@@ -46,6 +46,19 @@ def format_alm_arxiv(record, tokenizer, *, max_length):
     )
 
 
+def format_alm_mascqa(record, tokenizer, *, max_length):
+    """Format one staged MaScQA question and answer."""
+    if not isinstance(record, dict):
+        raise ValueError("ALM MaScQA record must be a mapping")
+    question, answer = record.get("question"), record.get("answer")
+    if not isinstance(question, str) or not question.strip() or not isinstance(answer, str) or not answer.strip():
+        raise ValueError("ALM MaScQA requires a nonempty question and answer")
+    return _format_text_chat(
+        "You are a materials science expert. Answer the question concisely.",
+        question, answer, tokenizer, max_length=max_length,
+    )
+
+
 def _format_text_chat(system, question, answer, tokenizer, *, max_length):
     if type(max_length) is not int or max_length < 1:
         raise ValueError("max_length must be a positive integer")

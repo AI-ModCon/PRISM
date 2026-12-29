@@ -96,11 +96,11 @@ class EditSplitFilter:
 
 
 class TextDedupFilter:
-    """Exact-key light deduplicator for ALM text buckets (CAMEL, arXiv)."""
+    """Exact-key light deduplicator for ALM text buckets."""
 
     def __init__(self, kind: str) -> None:
-        if kind not in ("camel", "arxiv"):
-            raise ValueError(f"Unsupported text bucket kind {kind!r}; expected 'camel' or 'arxiv'")
+        if kind not in ("camel", "arxiv", "mascqa"):
+            raise ValueError(f"Unsupported text bucket kind {kind!r}")
         self.kind = kind
         self._seen: set[bytes] = set()
         self.kept = 0
@@ -109,8 +109,10 @@ class TextDedupFilter:
     def keep(self, record: Mapping) -> bool:
         if self.kind == "camel":
             key = f"{record.get('message_1', '')}\0{record.get('message_2', '')}"
-        else:
+        elif self.kind == "arxiv":
             key = f"{record.get('title', '')}\0{record.get('abstract', '')}"
+        else:
+            key = f"{record.get('question', '')}\0{record.get('answer', '')}"
         digest = _blake64(key)
         if digest in self._seen:
             self.dropped += 1

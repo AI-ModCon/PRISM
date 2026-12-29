@@ -183,9 +183,13 @@ Items that only matter for later P3 comparisons (adaptive-loss, merging,
    IPA scale initialization for further empirical study.
 5. **Hierarchical one-shot mixture:** single-stage joint training across
    high-level modalities (`text`, `time_series`, `crystal`, `dna`), with
-   within-modality mixing underneath (e.g. ALM Edit's within-Edit weights
+   within-modality mixing underneath. ALM Core and ALM Edit are separate
+   high-level tasks, alongside tasks such as SciTS QA and forecasting, and are
+   trained simultaneously. Within Core, use weights `0.40,0.40,0.14,0.04,0.02`
+   for `describe,property_apps,arxiv,camel,mascqa`. Within Edit, use weights
    `0.08,0.15,0.08,0.04,0.40,0.15,0.10` for
-   `describe,csp,ood,app,atomtxt,polymorph,doping`).
+   `describe,csp,ood,app,atomtxt,polymorph,doping`. These are conditional
+   weights within each task, not Core-versus-Edit or overall task weights.
 6. **ALM data hygiene:** run a light dedup sweep (avoiding `describe` /
    `property_apps` double counting), keep reasoning traces (do not filter them
    out), skip Edit targets that fail the geometry filter, and design/document
@@ -202,7 +206,8 @@ Items that only matter for later P3 comparisons (adaptive-loss, merging,
 - [ ] Build filtered, formatted Stage 1/2 examples and join them with cached
   Orb features. Light dedup and split audit completed (see
   [docs/api/encoders.md](../api/encoders.md)): `describe` and `property_apps`
-  are byte-identical (use `describe` only); `camel`/`arxiv`/`mascqa` have zero
+  are byte-identical source views (use one canonical copy for both task
+  formatters); `camel`/`arxiv`/`mascqa` have zero
   train/val overlap (17/334/0 train dups); GPT-Narratives `unspecified` holds
   out 500 rows per source (2,000 eval); **all 500 Edit `eval` rows per bucket
   appear in `train` by `row_id` and must be excluded from `train`**, plus a
@@ -416,11 +421,11 @@ released ALM projector, LoRA, and bridge weights are sized for Qwen3-8B
   - [x] D4. Add a trainable `ModalityProjector(256 → d_model)` and per-token
     normalization overrides. `CrystalGraphTokenEncoder` remains a separate
     ablation; the 2048-wide M1 preset is still pending.
-  - [x] D5. Integrate ALM alignment and instruction examples in the **same**
-    joint source mixture, with a declared budget and source weights
-    (`src/data/alm_dataset.py` `ALMTextDataset` + `CachedALMLLM4MatDataset` +
-    `ALMEditDataset(split_filter=...)` wired into `HomogeneousJointLoader` in
-    `src/data/joint_omnimodal.py` under `HierarchicalStepSampler`).
+  - [ ] D5. Integrate ALM alignment and instruction examples in the **same**
+    joint source mixture, with a declared budget and source weights. The
+    current omnimodal builder connects LLM4Mat descriptions and ALM Edit, but
+    does not yet sample the five Core buckets. GPT-Narratives Orb caches are
+    still being prepared; do not silently omit this source from the Core mixture.
 - *E. Crystal decoder (ALM Edit output).* ALM Gen remains outside M1.
   - [x] E1. Complete the MatterGen XPU feasibility spike: 22 operation tests
     passed, and a random full-width CSP model propagated a gradient to synthetic

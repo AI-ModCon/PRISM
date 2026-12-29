@@ -52,6 +52,26 @@ def test_alm_text_dataset_deduplicates_and_preserves_assistant_only_labels(tmp_p
     assert decoded == ["Quartz.<|im_end|>", "Halite.<|im_end|>"]
 
 
+def test_mascqa_text_dataset_partitions_one_shard_across_ranks(tmp_path):
+    tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
+    shard = tmp_path / "mascqa.tar"
+    _tar(shard, [
+        {"question": f"Question {i}?", "answer": str(i)}
+        for i in range(8)
+    ])
+    outputs = []
+    for rank in range(2):
+        dataset = ALMTextDataset(
+            [shard], tokenizer, kind="mascqa", max_length=256,
+            rank=rank, world_size=2, allow_record_sharding=True,
+        )
+        outputs.extend(
+            tokenizer.decode(item["text_labels"][item["text_labels"] != -100])
+            for item in dataset
+        )
+    assert sorted(outputs) == [f"{i}<|im_end|>" for i in range(8)]
+
+
 def test_alm_edit_dataset_applies_split_filter(tmp_path):
     pytest.importorskip("ase")
     tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
