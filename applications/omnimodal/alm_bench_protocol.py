@@ -50,10 +50,14 @@ def task_metadata(task, record):
     return metadata
 
 
-def select_rows(rows, task, *, seed, max_rows):
+def select_rows(rows, task, *, seed, max_rows, rows_per_cell=None):
     """Select the same hash-ordered eligible row pool as the released evaluator."""
     if type(seed) is not int or type(max_rows) is not int or max_rows < 0:
         raise ValueError("seed must be an integer and max_rows must be nonnegative")
+    if rows_per_cell is not None and (
+        type(rows_per_cell) is not int or rows_per_cell < 1 or max_rows
+    ):
+        raise ValueError("rows_per_cell must be positive and cannot be combined with max_rows")
     selected = []
     seen = set()
     for shard, key, sample in rows:
@@ -68,6 +72,23 @@ def select_rows(rows, task, *, seed, max_rows):
         order = hashlib.md5(f"{row_id}:{seed}".encode(), usedforsecurity=False).digest()
         selected.append((order, row_id, shard, key, sample, metadata))
     selected.sort(key=lambda row: (row[0], row[1]))
+    if rows_per_cell is not None:
+        cells = (
+            {f"{prop}_{direction}" for prop in ("formation_energy", "density", "volume")
+             for direction in ("higher", "lower")}
+            if task == "atomtxt" else {task}
+        )
+        counts = dict.fromkeys(cells, 0)
+        subset = []
+        for row in selected:
+            metadata = row[-1]
+            cell = f"{metadata['property']}_{metadata['direction']}" if task == "atomtxt" else task
+            if counts[cell] < rows_per_cell:
+                counts[cell] += 1
+                subset.append(row)
+        if any(count != rows_per_cell for count in counts.values()):
+            raise ValueError(f"Not enough eligible rows per cell: {counts}")
+        return subset
     return selected[:max_rows] if max_rows else selected
 
 

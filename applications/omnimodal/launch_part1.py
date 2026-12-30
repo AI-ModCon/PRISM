@@ -30,6 +30,15 @@ REGIME_TO_VARIANT = {
     "smoke": "PRISM-OMNIMODAL-1B-SMOKE",
 }
 
+PAIR_EXPERIMENTS = {
+    name: REPO_ROOT / f"experiments/omnimodal_pair_{modality}.yaml"
+    for name, modality in (
+        ("pair_crystal_tulu3", "crystal"),
+        ("pair_time_series_tulu3", "time_series"),
+        ("pair_dna_tulu3", "dna"),
+    )
+}
+
 
 def _git_sha(repo_root: Path = REPO_ROOT) -> str:
     try:
@@ -83,6 +92,13 @@ def build_hydra_overrides(
     variant_id = REGIME_TO_VARIANT[regime]
     _, _, overrides = lookup_experiment(catalog_path, variant_id)
     merged = dict(overrides)
+    if preset in PAIR_EXPERIMENTS:
+        if regime != "maximal_frozen":
+            raise ValueError(f"{preset} requires the maximal_frozen regime")
+        experiment = yaml.safe_load(PAIR_EXPERIMENTS[preset].read_text(encoding="utf-8"))
+        if experiment.get("preset") != preset or not isinstance(experiment.get("overrides"), dict):
+            raise ValueError(f"Invalid pair experiment configuration: {PAIR_EXPERIMENTS[preset]}")
+        merged.update(experiment["overrides"])
     merged["data.mixture_preset"] = preset
     merged["system.seed"] = int(seed)
     cli = [f"{key}={_format_override_value(merged[key])}" for key in sorted(merged)]

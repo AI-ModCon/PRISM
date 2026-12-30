@@ -100,6 +100,7 @@ ddp:
 # Defaults to false so non-IsoFLOP runs are bit-identical to today.
 # IsoFLOP launches flip this to true to emit per-family eval-loss perf records.
 eval_enabled: false
+omnimodal_validation: false
 validation_batches: 8
 validation_per_source: false
 kegg_eval_max_examples: null

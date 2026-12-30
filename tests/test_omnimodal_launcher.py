@@ -54,6 +54,31 @@ def test_offline_preflight_validates_tokenizer_and_flags_missing_assets(tmp_path
     assert len(bad["errors"]) == 3
 
 
+@pytest.mark.parametrize("preset", [
+    "pair_crystal_tulu3", "pair_time_series_tulu3", "pair_dna_tulu3",
+])
+def test_production_pair_overrides_use_frozen_1000_step_budget(preset):
+    from hydra import compose, initialize_config_dir
+    from pathlib import Path
+
+    _, overrides, _ = build_hydra_overrides(preset=preset, regime="maximal_frozen", seed=42)
+    assert overrides["data.mixture_preset"] == preset
+    assert overrides["training.max_steps"] == 1000
+    assert overrides["training.eval_every_n_steps"] == 250
+    assert overrides["training.save_every_n_steps"] == 250
+    assert overrides["training.omnimodal_validation"] is True
+    assert overrides["training.freeze_llm"] is True
+    assert overrides["training.lora_enabled"] is False
+    _, _, cli = build_hydra_overrides(preset=preset, regime="maximal_frozen", seed=42)
+    with initialize_config_dir(version_base=None, config_dir=str(Path("src/conf").resolve())):
+        cfg = compose(config_name="config", overrides=cli)
+    assert cfg.training.max_steps == 1000
+    assert cfg.training.omnimodal_validation is True
+    assert cfg.data.mixture_preset == preset
+    with pytest.raises(ValueError, match="requires the maximal_frozen regime"):
+        build_hydra_overrides(preset=preset, regime="lora", seed=42)
+
+
 def test_cli_dry_run_writes_run_manifest(tmp_path, capsys):
     manifest_path = tmp_path / "run_manifest.json"
     rc = main([

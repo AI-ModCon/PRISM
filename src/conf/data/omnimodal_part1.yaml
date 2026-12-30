@@ -103,6 +103,22 @@ presets:
     within_modality:
       dna: {kegg_qa: 0.5, dream_expr: 0.5}
 
+  pair_crystal_tulu3:
+    modality_weights: {text: 0.1, crystal: 0.9}
+    within_modality:
+      text: {text_lm: 1.0}
+      crystal: {alm_core: 0.5, alm_edit: 0.5}
+  pair_time_series_tulu3:
+    modality_weights: {text: 0.1, time_series: 0.9}
+    within_modality:
+      text: {text_lm: 1.0}
+      time_series: {scits_qa: 0.5, scits_forecast: 0.5}
+  pair_dna_tulu3:
+    modality_weights: {text: 0.1, dna: 0.9}
+    within_modality:
+      text: {text_lm: 1.0}
+      dna: {kegg_qa: 0.5, dream_expr: 0.5}
+
   # Uniform 6-task scientific joint mixture (no text_lm)
   joint_6task_uniform:
     modality_weights:

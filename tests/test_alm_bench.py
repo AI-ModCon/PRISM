@@ -64,6 +64,27 @@ def test_task_selection_and_composition_never_use_target():
         select_rows(rows * 2, "strain", seed=0, max_rows=0)
 
 
+def test_stratified_selection_is_fixed_and_requires_every_cell():
+    rows = [
+        ("shard", str(i), {"record": {
+            "row_id": f"{i}-{prop}-{direction}", "user_prompt": "edit",
+        }})
+        for prop in ("formation_energy", "density", "volume")
+        for direction in ("higher", "lower") for i in range(3)
+    ]
+    selected = select_rows(rows, "atomtxt", seed=7, max_rows=0, rows_per_cell=2)
+    assert len(selected) == 12
+    assert selected == select_rows(rows[::-1], "atomtxt", seed=7, max_rows=0, rows_per_cell=2)
+    assert all(
+        sum(row[-1] == {"property": prop, "direction": direction} for row in selected) == 2
+        for prop in ("formation_energy", "density", "volume") for direction in ("higher", "lower")
+    )
+    with pytest.raises(ValueError, match="Not enough eligible rows"):
+        select_rows(rows, "atomtxt", seed=7, max_rows=0, rows_per_cell=4)
+    with pytest.raises(ValueError, match="cannot be combined"):
+        select_rows(rows, "atomtxt", seed=7, max_rows=2, rows_per_cell=2)
+
+
 @pytest.mark.parametrize(("prop", "direction", "expected"), [
     ("formation_energy", "higher", True), ("formation_energy", "lower", False),
     ("density", "higher", False), ("density", "lower", True),

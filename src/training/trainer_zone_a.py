@@ -1473,6 +1473,9 @@ class ZoneATrainer:
             # opt-in via `training.eval_enabled=true training.eval_every_n_steps=N`.
             eval_enabled = getattr(self.config, "eval_enabled", False)
             eval_interval = getattr(self.config, "eval_every_n_steps", 0)
+            if (getattr(self.config, "omnimodal_validation", False)
+                    and eval_interval and (step + 1) % eval_interval == 0):
+                self.run_omnimodal_validation(step + 1)
             if eval_enabled and eval_interval and step > 0 and step % eval_interval == 0:
                 sources = getattr(getattr(self.train_loader, "sampler", None), "sources", ())
                 if (getattr(self.config, "bioreason_dataset", None) == "wanglab/kegg"
@@ -1497,6 +1500,48 @@ class ZoneATrainer:
         self.accelerator.print("Training Complete.")
         self.accelerator.print(f"Checkpoints saved to: {self.config.output_dir}")
         self.accelerator.end_training()
+
+    def run_omnimodal_validation(self, step):
+        import json
+        import traceback
+        from itertools import islice
+
+        from src.data.omnimodal_validation import pair_validation_losses
+
+        failure = None
+        if self.accelerator.is_main_process:
+            try:
+                if not hasattr(self, "omnimodal_validation_loaders"):
+                    self.omnimodal_validation_loaders = {
+                        name: list(islice(loader, self.config.validation_batches))
+                        for name, loader in self.omnimodal_validation_factory().items()
+                    }
+                model = self._unwrap_model()
+                model.eval()
+                try:
+                    metrics = pair_validation_losses(
+                        model, self.omnimodal_validation_loaders, self.accelerator.device,
+                        self.config.validation_batches, self.accelerator.autocast,
+                    )
+                finally:
+                    model.train()
+                path = os.path.join(os.path.dirname(self.config.output_dir), "validation_losses.jsonl")
+                with open(path, "a", encoding="utf-8") as stream:
+                    stream.write(json.dumps({"step": step, "tasks": metrics}, allow_nan=False) + "\n")
+                self.accelerator.log(
+                    {f"validation/{name}/loss": result["loss"] for name, result in metrics.items()},
+                    step=step,
+                )
+                self.accelerator.print(f"[Step {step}] Omnimodal validation: {metrics}")
+            except Exception:
+                failure = traceback.format_exc()
+        if torch.distributed.is_available() and torch.distributed.is_initialized():
+            status = torch.tensor([failure is not None], dtype=torch.int32, device=self.accelerator.device)
+            torch.distributed.broadcast(status, src=0)
+            if status.item() and failure is None:
+                raise RuntimeError("Omnimodal validation failed on rank 0; see its traceback")
+        if failure is not None:
+            raise RuntimeError(f"Omnimodal validation failed on rank 0:\n{failure}")
 
     def run_evaluation(self, step):
         """Run all registered evaluators and log metrics."""

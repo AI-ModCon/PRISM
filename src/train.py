@@ -516,6 +516,7 @@ def build_training_config(
     # gate never fires no matter what the YAML / CLI says. Surfaced during
     # the Smoke 4 replay on 2026-05-27.
     train_config.eval_enabled = getattr(cfg.training, "eval_enabled", False)
+    train_config.omnimodal_validation = bool(cfg.training.get("omnimodal_validation", False))
     return train_config
 
 
@@ -1488,6 +1489,8 @@ def main(cfg: DictConfig):
         )
 
     # Check for native distributed mode (bypasses Accelerate for timing comparison)
+    if train_config.omnimodal_validation and (use_native_fsdp or use_native_ddp or not omnimodal_preset):
+        raise ValueError("Omnimodal pair validation requires the Accelerate omnimodal training path")
     if use_native_fsdp:
         _rprint("*** NATIVE FSDP MODE - Bypassing Accelerate ***")
         os.environ.setdefault("DIST_STRATEGY", "fsdp")
@@ -1515,6 +1518,12 @@ def main(cfg: DictConfig):
             # config-gated branches (lora_enabled, freeze_connector,
             # bioreason_dataset), no longer needing a separate trainer class.
             trainer = ZoneATrainer(model, train_config, train_loader)
+        if train_config.omnimodal_validation:
+            from src.data.omnimodal_validation import build_pair_validation_loaders
+
+            trainer.omnimodal_validation_factory = lambda: build_pair_validation_loaders(
+                cfg, trainer._unwrap_model(), tokenizer, collator
+            )
         # 6. Train
         _rprint(f"Starting Training Loop for {train_config.max_steps} steps...")
         trainer.train()

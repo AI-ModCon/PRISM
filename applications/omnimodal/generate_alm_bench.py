@@ -86,7 +86,9 @@ def main():
     parser.add_argument("--task", choices=("atomtxt", "polymorph", "doping", "strain"), required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", default="cpu")
-    parser.add_argument("--max-rows", type=int, default=0, help="0 selects every eligible row")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--max-rows", type=int, default=0, help="0 selects every eligible row")
+    selection.add_argument("--rows-per-cell", type=int, help="Fixed number of hash-ordered rows per cell")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--num-samples", type=int, default=8)
     parser.add_argument("--diffusion-steps", type=int, default=1000)
@@ -96,7 +98,8 @@ def main():
         parser.error("--config is required for PRISM checkpoints")
     if args.model_format == "released-alm" and (args.config is not None or not args.orb_checkpoint_sha256):
         parser.error("released ALM requires --orb-checkpoint-sha256 and does not use --config")
-    if args.max_rows < 0 or args.num_samples < 1 or args.diffusion_steps < 1 or not math.isfinite(args.guidance_scale):
+    if (args.max_rows < 0 or (args.rows_per_cell is not None and args.rows_per_cell < 1)
+            or args.num_samples < 1 or args.diffusion_steps < 1 or not math.isfinite(args.guidance_scale)):
         parser.error("row limit, sampling arguments, or guidance scale are invalid")
     if args.output.exists():
         raise FileExistsError(args.output)
@@ -114,7 +117,9 @@ def main():
     ]
     if len(source_rows) != manifest["splits"]["eval"]["samples"]:
         raise ValueError("Edit source count does not match the manifest")
-    selected = select_rows(source_rows, args.task, seed=args.seed, max_rows=args.max_rows)
+    selected = select_rows(
+        source_rows, args.task, seed=args.seed, max_rows=args.max_rows, rows_per_cell=args.rows_per_cell
+    )
     if not selected:
         raise ValueError("No eligible ALM Bench rows")
     selected_keys = {(shard.name, key) for _, _, shard, key, _, _ in selected}
@@ -156,6 +161,7 @@ def main():
     header = {
         "type": "header", "format": "prism-alm-bench-generations-v1", "task": args.task,
         "num_samples": args.num_samples, "selected_rows": len(selected), "seed": args.seed,
+        "rows_per_cell": args.rows_per_cell,
         "diffusion_steps": args.diffusion_steps, "guidance_scale": args.guidance_scale,
         "model_format": args.model_format, "checkpoint_hashes": checkpoint_hashes,
         "released_base_revision": (

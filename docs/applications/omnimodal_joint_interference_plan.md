@@ -1153,6 +1153,44 @@ exercised on real data. The scorer's formation-energy decision follows the
 released sign-only rule described above. Neither these results nor the staged
 splits establish independence from released-model training.
 
+#### Within-modality pair workflows
+
+The three `pair_*_tulu3` presets use 10% text and 45% per scientific task,
+with frozen backbones and 1,000 optimizer steps. Their experiment overrides
+are in `experiments/omnimodal_pair_{crystal,time_series,dna}.yaml`.
+Periodic validation runs every 250 completed steps and appends task losses to
+`validation_losses.jsonl`. It caches up to eight fixed held-out batches per
+task: Tulu eval, MP formation energy for Core, atomtxt for Edit, SciTS QA
+and numerical validation, KEGG validation, and DREAM validation. These are
+loss probes of representative subsets, not full-task validation losses.
+
+The three `applications/omnimodal/launch_pair_*.sh` scripts submit a training
+job followed by a dependent evaluation job. Set `PRISM_PROJECT`; for crystal,
+also set `PRISM_MATTERGEN_PYTHONPATH` to the qualified patched dependencies.
+Optional `PRISM_QUEUE`, `PRISM_TRAIN_WALLTIME`, `PRISM_EVAL_WALLTIME`, and
+`RUN_DIR` select resources and output location. Run the scripts using `bash`
+from the repository root. Post-training evaluation requires an exact
+1,000-step final checkpoint and writes results under `evaluation/`; failure
+does not write `complete.json`.
+
+The Edit evaluation selects eight deterministic rows in each Table 3 cell,
+generates eight candidates per row with 1,000 diffusion steps, and scores in
+the isolated CPU MatterSim environment. Other downstream evaluations use
+their validation splits. This subset is not the full benchmark.
+
+On Aurora debug job 9291221, all three pairs completed short six-XPU training
+smokes on staged data, logging losses twice and continuing between validation
+events. An intentionally missing KEGG validation root failed on both ranks
+of a two-XPU smoke without writing a final checkpoint. Short-run checkpoints
+were reloaded by both task evaluators for each pair on held-out examples. The
+Edit smoke used one candidate and two diffusion steps, followed by the
+isolated CPU scorer; it does not qualify the production Table 3 run. These
+short runs do not establish benchmark scores, full 1,000-step training,
+end-to-end PBS dependency execution, or sufficient training and evaluation
+walltimes. A minimal capacity-queue dependency check was accepted: PBS held
+the downstream job on `afterok` while the upstream job was queued. Completion
+and release of the downstream job remain to be verified.
+
 On the current Aurora stack, add the released-model Python packages without
 replacing platform PyTorch, and use the patched MatterGen environment described
 in [the MatterGen XPU setup](../../applications/material_science/mattergen_xpu/README.md):

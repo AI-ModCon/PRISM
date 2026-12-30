@@ -64,6 +64,19 @@ def test_rejects_unnormalized_or_missing_sources():
         resolve_hierarchical_preset(bad, "bad_src")
 
 
+@pytest.mark.parametrize(
+    ("preset", "tasks"),
+    [
+        ("pair_crystal_tulu3", ("alm_core", "alm_edit")),
+        ("pair_time_series_tulu3", ("scits_qa", "scits_forecast")),
+        ("pair_dna_tulu3", ("kegg_qa", "dream_expr")),
+    ],
+)
+def test_text_pair_presets_have_requested_weights(preset, tasks):
+    weights = resolve_hierarchical_preset(_load_mixture(), preset)
+    assert weights == pytest.approx({"text_lm": 0.1, tasks[0]: 0.45, tasks[1]: 0.45})
+
+
 def test_step_sampler_frequency_and_zero_weight_exclusion():
     cfg = _load_mixture()
     weights = resolve_hierarchical_preset(cfg, "joint_6task_tulu3")
