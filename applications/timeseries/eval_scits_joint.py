@@ -31,7 +31,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _load_checkpoint(model, checkpoint: Path, config_path: Path) -> int:
+def _load_checkpoint(model, checkpoint: Path, config_path: Path) -> int | str:
     from omegaconf import OmegaConf
     from safetensors import safe_open
     from src.training.distributed import load_model_weights_only
@@ -297,6 +297,8 @@ def main() -> None:
     if not getattr(tokenizer, "is_fast", False):
         raise ValueError("A fast tokenizer is required for reproducible tokenizer fingerprinting")
     step = _load_checkpoint(model, checkpoint, config)
+    if isinstance(step, bool) or not isinstance(step, int | str) or (isinstance(step, str) and not step):
+        raise ValueError(f"Invalid checkpoint step metadata: {step!r}")
     device = args.device or default_device()
     model.to(device)
     result = evaluate(model, tokenizer, model_config, shards, device=device,
@@ -304,7 +306,7 @@ def main() -> None:
                       sample_per_dataset=args.sample_per_dataset, sample_seed=args.sample_seed)
     result["provenance"] = {
         "checkpoint": str(checkpoint), "checkpoint_sha256": _sha256(checkpoint / "model.safetensors"),
-        "checkpoint_step": int(step), "config": str(config), "config_sha256": _sha256(config),
+        "checkpoint_step": step, "config": str(config), "config_sha256": _sha256(config),
         "shards": [{"path": str(path), "sha256": _sha256(path)} for path in shards],
         "device": device, "max_new_tokens": args.max_new_tokens, "generation": "greedy",
         "tokenizer_name": tokenizer.name_or_path,

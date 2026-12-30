@@ -226,6 +226,8 @@ def test_checkpoint_validation_fails_closed(tmp_path):
     OmegaConf.save(OmegaConf.create({"training": {"lora_enabled": False}}), config)
     save_file(model.state_dict(), tmp_path / "model.safetensors")
     assert _load_checkpoint(model, tmp_path, config) == 0
+    (tmp_path / "training_state.json").write_text(json.dumps({"step": "final"}))
+    assert _load_checkpoint(model, tmp_path, config) == "final"
     save_file({"weight": model.weight.detach()}, tmp_path / "model.safetensors")
     with pytest.raises(ValueError, match="Checkpoint/model mismatch"):
         _load_checkpoint(model, tmp_path, config)
@@ -235,6 +237,36 @@ def test_checkpoint_validation_fails_closed(tmp_path):
     OmegaConf.save(OmegaConf.create({"training": {"lora_enabled": True}}), config)
     with pytest.raises(ValueError, match="LoRA"):
         _load_checkpoint(model, tmp_path, config)
+
+
+def test_main_preserves_legacy_final_checkpoint_tag(tmp_path, monkeypatch):
+    import sys
+
+    from applications.timeseries import eval_scits_joint
+
+    checkpoint = tmp_path / "step_final"
+    checkpoint.mkdir()
+    (checkpoint / "model.safetensors").write_bytes(b"weights")
+    config = tmp_path / "config.yaml"
+    config.write_text("config")
+    shards = tmp_path / "shards"
+    shards.mkdir()
+    (shards / "val.tar").write_bytes(b"data")
+    output = tmp_path / "output.json"
+    tokenizer = _Tokenizer()
+    tokenizer.is_fast = True
+    tokenizer.name_or_path = "test"
+    tokenizer.backend_tokenizer = SimpleNamespace(to_str=lambda: "tokenizer")
+    model = SimpleNamespace(to=lambda device: None)
+    monkeypatch.setattr(eval_scits_joint, "build_model", lambda config: (model, tokenizer, object()))
+    monkeypatch.setattr(eval_scits_joint, "_load_checkpoint", lambda *args: "final")
+    monkeypatch.setattr(eval_scits_joint, "evaluate", lambda *args, **kwargs: {"datasets": {}})
+    monkeypatch.setattr(sys, "argv", [
+        "eval_scits_joint.py", "--checkpoint", str(checkpoint), "--config", str(config),
+        "--val-shards", str(shards), "--output", str(output), "--device", "cpu",
+    ])
+    eval_scits_joint.main()
+    assert json.loads(output.read_text())["provenance"]["checkpoint_step"] == "final"
 
 
 def test_joint_checkpoint_loads_lazy_crystal_backend(tmp_path):

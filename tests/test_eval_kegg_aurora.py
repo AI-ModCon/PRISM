@@ -1,9 +1,8 @@
 from types import SimpleNamespace
 
 import torch
-from torch import nn
-
 from applications.bioreason import eval_kegg_aurora as evaluator
+from torch import nn
 
 
 class Tokenizer:
@@ -67,3 +66,20 @@ def test_natural_accuracy_counts_missing_answers_as_incorrect():
     assert result["accuracy"] == 1
     assert result["natural_accuracy"] == 0.5
     assert result["forced_answer_rate"] == 0.5
+
+
+def test_training_baseline_and_exact_overlap_are_not_eval_label_baseline():
+    def row(ref, var, question, answer):
+        return {"reference_sequence": ref, "variant_sequence": var,
+                "question": question, "answer": answer}
+
+    train = [row("AAA", "CCC", "q1", "yes"), row("GGG", "TTT", "q2", "yes"),
+             row("AAA", "GGG", "q3", "no")]
+    heldout = [row("AAA", "CCC", "q1", "no"), row("CCC", "TTT", "q2", "no")]
+    result = evaluator.audit_splits(train, heldout)
+    assert result["training_majority_label"] == "yes"
+    assert result["training_majority_count"] == 2
+    assert result["exact_overlap_heldout_rows"] == {
+        "reference_variant_pair": 1, "question": 2, "pair_and_question": 1,
+    }
+    assert len(result["train"]["sha256"]) == 64

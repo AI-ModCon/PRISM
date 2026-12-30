@@ -23,9 +23,11 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def prepare(result: dict[str, Any], per_stratum: int, seed: int) -> tuple[dict, dict]:
+def prepare(result: dict[str, Any], per_stratum: int, seed: int, *, parser: str = "deterministic") -> tuple[dict, dict]:
     if per_stratum < 1:
         raise ValueError("per_stratum must be positive")
+    if parser not in ("deterministic", "judge"):
+        raise ValueError("parser must be deterministic or judge")
     groups: dict[tuple[str, str], list[tuple[dict, dict]]] = defaultdict(list)
     identities: set[tuple[str, str]] = set()
     for dataset_id, dataset in result["datasets"].items():
@@ -42,16 +44,27 @@ def prepare(result: dict[str, Any], per_stratum: int, seed: int) -> tuple[dict, 
             if not isinstance(prediction, str) or not isinstance(record.get("hit_generation_limit"), bool):
                 raise ValueError(f"Missing generation evidence for {identity}")
             choices = record["gt_result"].get("class_list")
-            parsed, timestamps = parse_prediction(prediction, dataset_id, task_type, choices)
-            if isinstance(parsed, list):
-                parsed = sorted(parsed)
-            status = "parsed" if parsed is not None else "unparseable"
             audit_id = _digest([seed, dataset_id, record["id"]])
             evidence = {
                 "audit_id": audit_id, "task_id": dataset_id, "task_type": task_type,
                 "prompt": prompt, "class_list": choices, "prediction": prediction,
                 "hit_generation_limit": record["hit_generation_limit"],
             }
+            parsed_text = prediction
+            if parser == "judge":
+                from applications.timeseries.judge_scits_qa import validated_judgment
+
+                if not isinstance(record.get("judge_output"), str):
+                    raise ValueError(f"Missing judge output for {identity}")
+                parsed_text, _ = validated_judgment(
+                    record["judge_output"], evidence, record.get("judge_hit_generation_limit"),
+                )
+                if parsed_text != record.get("judge_canonical_answer"):
+                    raise ValueError(f"Judge output and saved canonical answer disagree for {identity}")
+            parsed, timestamps = parse_prediction(parsed_text, dataset_id, task_type, choices)
+            if isinstance(parsed, list):
+                parsed = sorted(parsed)
+            status = "parsed" if parsed is not None else "unparseable"
             hidden = {
                 "audit_id": audit_id, "id": record["id"], "task_id": dataset_id,
                 "stratum": status, "parsed_prediction": parsed, "parsed_timestamps": timestamps,
@@ -73,8 +86,9 @@ def prepare(result: dict[str, Any], per_stratum: int, seed: int) -> tuple[dict, 
     manifest_items.sort(key=lambda item: item["audit_id"])
     review = {"instructions": "Annotate model output only; do not use gold labels or parser results.",
               "items": review_items}
-    manifest = {"seed": seed, "per_stratum": per_stratum, "strata": strata,
+    manifest = {"seed": seed, "per_stratum": per_stratum, "parser": parser, "strata": strata,
                 "provenance": result.get("provenance"), "selection": result.get("selection"),
+                "judge_provenance": result.get("judge_provenance") if parser == "judge" else None,
                 "items": manifest_items}
     return review, manifest
 
@@ -197,6 +211,7 @@ def main() -> None:
     make.add_argument("--manifest", type=Path, required=True)
     make.add_argument("--per-stratum", type=int, default=10)
     make.add_argument("--seed", type=int, default=0)
+    make.add_argument("--parser", choices=("deterministic", "judge"), default="deterministic")
     report = subparsers.add_parser("summarize")
     report.add_argument("--review", type=Path, required=True)
     report.add_argument("--manifest", type=Path, required=True)
@@ -206,7 +221,7 @@ def main() -> None:
         if args.review == args.manifest or args.review.exists() or args.manifest.exists():
             raise ValueError("Review and manifest must be distinct, new files")
         result = json.loads(args.results.read_text(encoding="utf-8"))
-        review, manifest = prepare(result, args.per_stratum, args.seed)
+        review, manifest = prepare(result, args.per_stratum, args.seed, parser=args.parser)
         _write(args.review, review)
         _write(args.manifest, manifest)
     else:
