@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-import pytest
+import io
+import json
+import tarfile
 
+import pytest
 from src.data.alm_splits import (
     EditSplitFilter,
     TextDedupFilter,
@@ -70,6 +73,31 @@ def test_edit_split_filter_blocks_eval_overlap_and_train_duplicates():
     assert not filt.keep_train({"row_id": "eval-1", "atoms_struct": _struct("Si")})
     assert filt.keep_train({"row_id": "train-ok", "atoms_struct": _struct("Na")})
     assert not filt.keep_train({"row_id": "train-ok", "atoms_struct": _struct("Na")})
+
+
+def test_cross_bucket_edit_holdout_rejects_targets_from_any_eval_bucket(tmp_path):
+    from src.data.omnimodal_builder import _load_cross_bucket_edit_holdout
+
+    for index, bucket in enumerate(("app", "atomtxt", "doping", "ood", "polymorph")):
+        path = tmp_path / bucket / "eval"
+        path.mkdir(parents=True)
+        structure = _struct("Na", 4.0 + index)
+        payload = json.dumps({"record": {"row_id": f"eval-{bucket}", "atoms_struct": structure}}).encode()
+        with tarfile.open(path / "shard-000000.tar", "w") as archive:
+            member = tarfile.TarInfo("000000.json")
+            member.size = len(payload)
+            archive.addfile(member, io.BytesIO(payload))
+    holdout = _load_cross_bucket_edit_holdout(tmp_path)
+    assert not holdout.keep_train({"row_id": "unrelated", "atoms_struct": structure})
+    assert not holdout.keep_train({"row_id": "eval-app", "atoms_struct": None})
+    assert holdout.keep_train({"row_id": "new", "atoms_struct": None})
+
+
+def test_cross_bucket_edit_holdout_requires_all_eval_shards(tmp_path):
+    from src.data.omnimodal_builder import _load_cross_bucket_edit_holdout
+
+    with pytest.raises(FileNotFoundError, match="held-out shards"):
+        _load_cross_bucket_edit_holdout(tmp_path)
 
 
 def test_text_dedup_filter_deduplicates_exact_pairs_and_keeps_reasoning():

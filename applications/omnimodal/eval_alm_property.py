@@ -128,10 +128,11 @@ def train_baseline(shards: list[Path], dataset: str, property_name: str) -> tupl
     return {"count": count, "invalid_targets": invalid, "mean": total}, fingerprints
 
 
-def evaluate(model, pairs, *, dataset, split, property_name, checkpoint_sha256, max_new_tokens, device, limit):
+def evaluate(model, pairs, *, dataset, split, property_name, checkpoint_sha256, max_new_tokens, device, limit,
+             released=False):
     if max_new_tokens < 1 or (limit is not None and limit < 1):
         raise ValueError("max_new_tokens and limit must be positive")
-    tokenizer = model.backbone_tokenizer
+    tokenizer = model.tokenizer if released else model.backbone_tokenizer
     end_id = tokenizer.convert_tokens_to_ids("<|im_end|>")
     if end_id is None or tokenizer.convert_ids_to_tokens(end_id) != "<|im_end|>":
         raise ValueError("Tokenizer lacks the ChatML end token")
@@ -166,14 +167,24 @@ def evaluate(model, pairs, *, dataset, split, property_name, checkpoint_sha256, 
                 row["status"] = "invalid_target"
             else:
                 row["target"] = float(value)
-                prompt = property_prompt(
-                    tokenizer, property_name, crystal,
-                    max_atoms=model.config.max_crystal_atoms, max_length=model.config.max_merged_seq_length,
-                    max_new_tokens=max_new_tokens,
-                )
-                if prompt is None:
-                    row["status"] = "overlength"
+                if released:
+                    output = model.predict_property(property_name, crystal, max_new_tokens)
+                    if output is None:
+                        row["status"] = "overlength"
+                    else:
+                        row.update(output)
+                        row["prediction"] = parse_prediction(row["output"], property_name)
+                        row["status"] = "ok" if row["prediction"] is not None else "invalid_output"
                 else:
+                    prompt = property_prompt(
+                        tokenizer, property_name, crystal,
+                        max_atoms=model.config.max_crystal_atoms, max_length=model.config.max_merged_seq_length,
+                        max_new_tokens=max_new_tokens,
+                    )
+                    if prompt is None:
+                        row["status"] = "overlength"
+                        records.append(row)
+                        continue
                     inputs = {
                         "text": prompt.unsqueeze(0).to(device),
                         "text_attention_mask": torch.ones(1, len(prompt), dtype=torch.long, device=device),
@@ -220,7 +231,9 @@ def evaluate(model, pairs, *, dataset, split, property_name, checkpoint_sha256, 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--model-format", choices=("prism", "released-alm"), default="prism")
+    parser.add_argument("--orb-checkpoint-sha256", help="Orb feature checkpoint SHA-256 for released ALM")
     parser.add_argument("--source-root", type=Path, required=True, help="understanding/describe directory")
     parser.add_argument("--cache-root", type=Path, required=True, help="matching Orb understanding/describe directory")
     parser.add_argument("--dataset", choices=sorted(_LLM4MAT_PROPERTIES), required=True)
@@ -232,6 +245,10 @@ def main():
     parser.add_argument("--max-new-tokens", type=int, default=128)
     parser.add_argument("--limit", type=int)
     args = parser.parse_args()
+    if args.model_format == "prism" and args.config is None:
+        parser.error("--config is required for PRISM checkpoints")
+    if args.model_format == "released-alm" and (args.config is not None or not args.orb_checkpoint_sha256):
+        parser.error("released ALM requires --orb-checkpoint-sha256 and does not use --config")
     if args.property_name not in _LLM4MAT_PROPERTIES[args.dataset]:
         parser.error("property is not configured for this LLM4Mat dataset")
     if not args.unit.strip() or args.max_new_tokens < 1 or (args.limit is not None and args.limit < 1):
@@ -252,11 +269,25 @@ def main():
     if baseline["count"] + baseline["invalid_targets"] != expected_train:
         raise ValueError("Training source count does not match manifest")
     device = torch.device(args.device)
-    model, cfg = load_model(args.checkpoint, args.config, device, route="crystal")
+    if args.model_format == "released-alm":
+        from applications.omnimodal.released_alm import ReleasedCore
+
+        model = ReleasedCore(args.checkpoint, device)
+        orb_sha = args.orb_checkpoint_sha256
+        checkpoint_hashes = {
+            "lora_adapter/adapter_model.safetensors": sha256_file(
+                args.checkpoint / "lora_adapter/adapter_model.safetensors"
+            ),
+            "projector_and_state.pt": sha256_file(args.checkpoint / "projector_and_state.pt"),
+        }
+    else:
+        model, cfg = load_model(args.checkpoint, args.config, device, route="crystal")
+        orb_sha = cfg.data.orb_checkpoint_sha256
+        checkpoint_hashes = {"model.safetensors": sha256_file(args.checkpoint / "model.safetensors")}
     records, complete = evaluate(
         model, pairs, dataset=args.dataset, split=args.split, property_name=args.property_name,
-        checkpoint_sha256=cfg.data.orb_checkpoint_sha256, max_new_tokens=args.max_new_tokens,
-        device=device, limit=args.limit,
+        checkpoint_sha256=orb_sha, max_new_tokens=args.max_new_tokens,
+        device=device, limit=args.limit, released=args.model_format == "released-alm",
     )
     if complete and len(records) != expected_heldout:
         raise ValueError("Held-out source count does not match manifest")
@@ -264,10 +295,17 @@ def main():
         "dataset": args.dataset, "split": args.split, "property": args.property_name,
         "unit_declared": args.unit, "unit_independently_verified": False,
         "complete": complete, "max_new_tokens": args.max_new_tokens,
-        "device": str(device), "autocast_dtype": "bfloat16" if device.type != "cpu" else None,
-        "checkpoint": str(args.checkpoint.resolve()), "config": str(args.config.resolve()),
-        "checkpoint_sha256": sha256_file(args.checkpoint / "model.safetensors"),
-        "config_sha256": sha256_file(args.config), "orb_checkpoint_sha256": cfg.data.orb_checkpoint_sha256,
+        "device": str(device),
+        "autocast_dtype": "bfloat16" if args.model_format == "prism" and device.type != "cpu" else None,
+        "checkpoint": str(args.checkpoint.resolve()),
+        "config": str(args.config.resolve()) if args.config else None,
+        "model_format": args.model_format, "checkpoint_hashes": checkpoint_hashes,
+        "released_base_revision": (
+            getattr(model.model.llm.config, "_commit_hash", None)
+            if args.model_format == "released-alm" else None
+        ),
+        "checkpoint_sha256": checkpoint_hashes.get("model.safetensors"),
+        "config_sha256": sha256_file(args.config) if args.config else None, "orb_checkpoint_sha256": orb_sha,
         "train": baseline, "train_shards": train_hashes,
         "source_manifest_sha256": sha256_file(manifest_path),
         "expected_heldout_records": expected_heldout,

@@ -18,6 +18,7 @@ from .tulu3 import assign_tulu3_split, encode_tulu3_sft
 
 DEFAULT_ORB_SHA256 = "5b8dcf334f0bd47a9a84b62f07cee1f819e2293cb665fe423213b23b5f9c3c49"
 _EDIT_INPUT_BUCKETS = frozenset({"atomtxt", "polymorph", "doping"})
+_EDIT_EVAL_BUCKETS = ("app", "atomtxt", "doping", "ood", "polymorph")
 logger = logging.getLogger(__name__)
 
 
@@ -396,7 +397,7 @@ def _narrative_eval_keys(understanding_root: Path) -> dict[str, set[int]]:
     return select_narrative_eval_indices(counts)
 
 
-def _load_edit_eval_filter(eval_dir: Path) -> EditSplitFilter | None:
+def _load_edit_eval_filter(eval_dir: Path, *, strict: bool = False) -> EditSplitFilter | None:
     if not eval_dir.is_dir():
         return None
     import json
@@ -416,7 +417,26 @@ def _load_edit_eval_filter(eval_dir: Path) -> EditSplitFilter | None:
                 fp = structure_fingerprint(rec.get("atoms_struct"))
                 if fp is not None:
                     fps.add(fp)
+                elif strict:
+                    raise ValueError(f"Missing target fingerprint in {shard}: {member.name}")
     return EditSplitFilter(eval_row_ids=row_ids, eval_target_fingerprints=fps)
+
+
+def _load_cross_bucket_edit_holdout(generation_root: Path) -> EditSplitFilter:
+    row_ids: set[str] = set()
+    fingerprints: set[bytes] = set()
+    for bucket in _EDIT_EVAL_BUCKETS:
+        eval_dir = generation_root / bucket / "eval"
+        if not list(eval_dir.glob("shard-*.tar")):
+            raise FileNotFoundError(f"No ALM Edit held-out shards under {eval_dir}")
+        bucket_filter = _load_edit_eval_filter(eval_dir, strict=True)
+        if bucket_filter is None:
+            raise ValueError(f"Unable to load ALM Edit holdout from {eval_dir}")
+        row_ids.update(bucket_filter.eval_row_ids)
+        fingerprints.update(bucket_filter.eval_target_fingerprints)
+    if not fingerprints:
+        raise ValueError("ALM Edit cross-bucket holdout contains no target fingerprints")
+    return EditSplitFilter(eval_row_ids=row_ids, eval_target_fingerprints=fingerprints)
 
 
 def _collate_dream_batch(samples: list[dict[str, Any]]) -> dict[str, Any]:
@@ -464,6 +484,14 @@ def build_omnimodal_joint_loader(
     source_loaders: dict[str, Any] = {}
     dna_tokenizer = None
     narrative_eval_keys = None
+    edit_holdout = None
+    if data_cfg.get("alm_edit_cross_bucket_holdout", False) and any(
+        source.startswith("alm_edit/") for source in weights
+    ):
+        alm_root = data_cfg.get("alm_root")
+        if not alm_root:
+            raise ValueError("data.alm_root is required for alm_edit")
+        edit_holdout = _load_cross_bucket_edit_holdout(Path(alm_root) / "generation")
 
     for source_key in weights:
         if source_key == "text_lm":
@@ -527,7 +555,14 @@ def build_omnimodal_joint_loader(
                 if not shards:
                     raise FileNotFoundError(f"No ALM Edit shards found under {src_dir}")
                 pairs = [(s, None) for s in shards]
-            eval_filter = _load_edit_eval_filter(Path(alm_root) / "generation" / bucket / "eval")
+            eval_filter = (
+                EditSplitFilter(
+                    eval_row_ids=edit_holdout.eval_row_ids,
+                    eval_target_fingerprints=edit_holdout.eval_target_fingerprints,
+                )
+                if edit_holdout is not None
+                else _load_edit_eval_filter(Path(alm_root) / "generation" / bucket / "eval")
+            )
             ds = ALMEditDataset(
                 pairs,
                 tokenizer,

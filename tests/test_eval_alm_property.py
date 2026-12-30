@@ -148,7 +148,100 @@ def test_limited_evaluation_is_marked_incomplete(tmp_path, tokenizer):
     assert len(records) == 1 and not complete
 
 
-def test_cli_checks_manifest_counts_and_writes_complete_results(tmp_path, tokenizer, monkeypatch):
+def test_released_predictions_use_same_strict_parser_and_metrics(tmp_path, tokenizer):
+    heldout = _shard(tmp_path, "validation", [2.0, 4.0])
+
+    class Released:
+        def __init__(self):
+            self.tokenizer = tokenizer
+            self.calls = 0
+
+        def predict_property(self, property_name, crystal, max_new_tokens):
+            assert property_name == "Ef_per_atom"
+            assert crystal.shape == (2, 256)
+            self.calls += 1
+            return {
+                "output": '{"Ef_per_atom": 2.5}' if self.calls == 1 else "value 4",
+                "generated_tokens": 5, "stop_token": 1, "token_limit_reached": False,
+            }
+
+    records, complete = evaluate(
+        Released(), [heldout], dataset="cantor_hea", split="validation",
+        property_name="Ef_per_atom", checkpoint_sha256=CHECKPOINT, max_new_tokens=30,
+        device=torch.device("cpu"), limit=None, released=True,
+    )
+    assert complete and [r["status"] for r in records] == ["ok", "invalid_output"]
+    assert metrics(records, 2.0)["coverage"] == 0.5
+
+
+def test_released_core_adapter_emits_target_free_prompt(monkeypatch):
+    from applications.omnimodal.released_alm import ReleasedCore
+
+    class Tokenizer:
+        eos_token_id = 9
+        pad_token_id = 0
+
+        def apply_chat_template(self, messages, **kwargs):
+            assert messages == [
+                {"role": "system", "content": "system"},
+                {"role": "user", "content": "<atoms>\nProperty name: formation_energy_per_atom."},
+            ]
+            assert kwargs["enable_thinking"] is False
+            assert kwargs["return_dict"] is False
+            return [1, 2]
+
+        def convert_tokens_to_ids(self, token):
+            return 9
+
+        def decode(self, tokens, skip_special_tokens):
+            assert tokens == [5, 6]
+            return '{"formation_energy_per_atom": -1}'
+
+    class LLM:
+        def get_input_embeddings(self):
+            return lambda ids: torch.ones(len(ids), 4)
+
+        def generate(self, **kwargs):
+            assert kwargs["inputs_embeds"].shape == (1, 3, 4)
+            return torch.tensor([[5, 6, 9]])
+
+    class Model:
+        llm = LLM()
+
+        def encode_cached_atoms(self, atoms):
+            return torch.ones(2, 4), (2,)
+
+        def _merge_embeddings(self, text, features, ids, labels, attention):
+            assert torch.all(labels[0] == -100)
+            return torch.ones(1, 3, 4), None, torch.ones(1, 3), None
+
+    task = {"system": "system", "user": "<atoms>\nProperty name: formation_energy_per_atom."}
+    monkeypatch.setitem(sys.modules, "utils", SimpleNamespace(_property_task=lambda _: task))
+    adapter = ReleasedCore.__new__(ReleasedCore)
+    adapter.device, adapter.tokenizer, adapter.model = torch.device("cpu"), Tokenizer(), Model()
+    result = adapter.predict_property("formation_energy_per_atom", torch.ones(2, 256), 10)
+    assert result["output"] == '{"formation_energy_per_atom": -1}'
+    assert result["stop_token"] == 9 and result["token_limit_reached"] is False
+
+
+def test_released_edit_tokenizer_preserves_upstream_list_contract():
+    from applications.omnimodal.released_alm import _LegacyChatTokenizer
+
+    class Tokenizer:
+        eos_token_id = 9
+
+        def apply_chat_template(self, messages, **kwargs):
+            assert messages == ["prompt"]
+            return [1, 2] if kwargs.get("return_dict") is False else {"input_ids": [1, 2]}
+
+    tokenizer = _LegacyChatTokenizer(Tokenizer())
+    assert tokenizer.eos_token_id == 9
+    assert tokenizer.apply_chat_template(["prompt"], tokenize=True) == [1, 2]
+    assert tokenizer.apply_chat_template(["prompt"], return_dict=True) == {"input_ids": [1, 2]}
+
+
+@pytest.mark.parametrize("released", [False, True])
+def test_cli_checks_manifest_counts_and_writes_complete_results(tmp_path, tokenizer, monkeypatch, released):
     train, _ = _shard(tmp_path, "train", [1.0, 3.0])
     validation, cache = _shard(tmp_path, "validation", [2.0, 4.0])
     source_root = tmp_path / "source"
@@ -179,8 +272,26 @@ def test_cli_checks_manifest_counts_and_writes_complete_results(tmp_path, tokeni
             Model(tokenizer), SimpleNamespace(data=SimpleNamespace(orb_checkpoint_sha256=CHECKPOINT))
         ),
     )
+    model_args = ["--config", str(config)]
+    if released:
+        import applications.omnimodal.released_alm as released_alm
+
+        class Released:
+            def __init__(self, checkpoint, device):
+                self.tokenizer = tokenizer
+                self.model = SimpleNamespace(llm=SimpleNamespace(config=SimpleNamespace(_commit_hash="revision")))
+
+            def predict_property(self, property_name, crystal, max_new_tokens):
+                return {"output": '{"Ef_per_atom": 2.5}', "generated_tokens": 5,
+                        "stop_token": 1, "token_limit_reached": False}
+
+        (checkpoint / "lora_adapter").mkdir()
+        (checkpoint / "lora_adapter" / "adapter_model.safetensors").write_bytes(b"fixture")
+        (checkpoint / "projector_and_state.pt").write_bytes(b"fixture")
+        monkeypatch.setattr(released_alm, "ReleasedCore", Released)
+        model_args = ["--model-format", "released-alm", "--orb-checkpoint-sha256", CHECKPOINT, "--device", "xpu"]
     monkeypatch.setattr(sys, "argv", [
-        "eval_alm_property", "--checkpoint", str(checkpoint), "--config", str(config),
+        "eval_alm_property", "--checkpoint", str(checkpoint), *model_args,
         "--source-root", str(source_root), "--cache-root", str(cache_root),
         "--dataset", "cantor_hea", "--property", "Ef_per_atom", "--unit", "unverified",
         "--max-new-tokens", "30", "--output", str(output),
@@ -192,3 +303,4 @@ def test_cli_checks_manifest_counts_and_writes_complete_results(tmp_path, tokeni
     assert result["train"]["mean"] == 2.0
     assert result["unit_independently_verified"] is False
     assert result["leakage_audit_complete"] is False
+    assert result["autocast_dtype"] is None

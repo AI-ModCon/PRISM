@@ -860,6 +860,79 @@ remains outstanding.
   composition-matching CIF. A further oracle-conditioned `atomtxt` smoke
   exercised the cached input-crystal path and produced a matching CIF. The
   sampling settings and tiny checkpoint are smoke-only.
+* **Core formation energy:** `applications.omnimodal.eval_alm_property`
+  evaluates the PRISM checkpoint on an official LLM4Mat split, reports
+  coverage and failure counts, and computes MAE, RMSE and MAD/MAE on the
+  same valid predictions. For MP formation energy use
+  `--dataset mp --property formation_energy_per_atom --unit eV/atom`.
+  The train-mean baseline is computed from the staged training split.
+  Structural train/evaluation independence has not been established.
+* **Edit Table 3:** `applications.omnimodal.generate_alm_bench` generates
+  candidate CIFs from input structures and instructions; it never uses the
+  held-out target structure to choose the composition. `atomtxt` and
+  `polymorph` preserve the input composition, while `doping` and `strain`
+  apply the substitution specified in the prompt. The selected rows use
+  the upstream hash ordering and the seed and row limit are recorded.
+  The 500-row staged buckets contain 480 eligible `atomtxt` rows after
+  excluding band gap and 500 rows in each other task. Six doping/strain
+  instructions name a donor absent from the input; these remain failures in
+  the denominator. The 500 staged strain prompts contain no explicit
+  percentage, although the scoring target is in the row ID; scores therefore
+  do not establish that the model followed a specified numerical strain.
+  The first 100 selected row IDs per task matched the released evaluator.
+  Synthetic success/failure examples matched its rates for all nine cells
+  using a deterministic stand-in for relaxation; this is not a full
+  real-potential parity study.
+
+  `applications.omnimodal.score_alm_bench` reads the saved generation file
+  in a separate environment. It reports six directional cells, polymorph,
+  doping and strain, with every requested candidate slot in the denominator.
+  It follows the released ALM evaluator at commit
+  `0f627bff14e3413c868c63018548bcb548a2f8a0`: MatterSim-relaxed energies
+  and geometries, the published structure matcher tolerances, a 0.5 Å
+  distance check, and a 5 percentage point strain tolerance. As in that
+  implementation, the formation-energy direction cell compares relaxed
+  **total energy per atom** and does not gate on composition or validity;
+  for density/volume, composition, geometry and distinctness are required.
+  The scorer fails explicitly if relaxation itself errors rather than
+  silently substituting unrelaxed values. Results are not yet qualified
+  against the released checkpoint or established as paper-reproducible.
+
+  On Aurora, prepare a separate environment without replacing its PyTorch:
+
+  ```bash
+  /opt/aurora/26.26.0/frameworks/aurora_frameworks-2025.3.1/bin/python \
+    -m venv --system-site-packages /path/to/alm-bench-scorer
+  /path/to/alm-bench-scorer/bin/python -m pip install --no-deps \
+    -r requirements/alm-bench-scorer.txt
+  ```
+
+  This requirements file supplies the tested scorer imports on Aurora's
+  frameworks stack, not all optional MatterSim applications. Obtain the
+  MatterSim v1.0.0 1M potential separately; record its SHA-256. A synthetic
+  unchanged-silicon pair passed through PRISM's scorer and full CPU
+  relaxation and correctly failed the distinctness gate. XPU relaxation
+  and complete benchmark scoring have not yet been qualified.
+  Generate and score one task at a time:
+
+  ```bash
+  python -m applications.omnimodal.generate_alm_bench \
+    --checkpoint /path/to/prism/checkpoint --config /path/to/config.yaml \
+    --source-root /path/to/alm-complete/generation \
+    --cache-root /path/to/alm-orbv3-cache/generation \
+    --task atomtxt --device xpu --output /path/to/new-generations.jsonl
+  /path/to/alm-bench-scorer/bin/python -m applications.omnimodal.score_alm_bench \
+    --generations /path/to/new-generations.jsonl --device cpu \
+    --potential /path/to/mattersim-v1.0.0-1M.pth --output /path/to/new-scores.json
+  ```
+
+  Repeat generation with `polymorph`, `doping`, and `strain`; the latter
+  reuses the doping rows. Pass all four JSONL paths after `--generations` to
+  score them in one Table 3 output. Doping alone does not require the
+  potential. Generation and score files record checkpoint, dataset,
+  generation, and potential hashes. Incomplete JSONL files cannot be
+  scored. Scores alone do not rule out cross-bucket or equivalent-structure
+  leakage.
 * **KEGG:** pass `--config` with the saved run config and `--train-data` with
   the training Dataset (or use a DatasetDict with a train split). The
   evaluator reports training-derived majority accuracy alongside the explicitly
@@ -985,6 +1058,117 @@ uses the target mean absolute deviation of the valid-prediction subset; the
 train-mean baseline is reported both on that subset and all valid targets.
 The evaluator checks staged split counts and fingerprints, but does not establish
 structural independence from training or other ALM tasks.
+
+### ALM Bench Table 3 evaluation (in progress)
+
+PRISM separates model inference from scoring so MatterSim does not modify the
+training environment. Create a Python 3.12 environment inheriting the Aurora
+frameworks packages and install the scorer requirements without replacing
+site PyTorch:
+
+```bash
+python -m venv --system-site-packages /path/to/alm-bench-scorer
+/path/to/alm-bench-scorer/bin/python -m pip install --no-deps \
+  -r requirements/alm-bench-scorer.txt
+```
+
+Provide a local MatterSim v1.0.0 1M potential to the scorer. The package's
+other optional dependencies are not installed by this minimal recipe. On Aurora
+job `9290852`, a full CPU relaxation of a synthetic two-atom silicon structure
+succeeded, and the PRISM scorer correctly rejected an identical candidate for
+volume increase. The same setup failed on XPU with a CPU/XPU tensor-device
+mismatch inside MatterSim; use CPU scoring unless a target stack is independently
+qualified.
+Generate one file for each of `atomtxt`, `polymorph`, `doping`, and `strain`:
+
+```bash
+python -m applications.omnimodal.generate_alm_bench \
+  --checkpoint /path/to/prism/step_final --config /path/to/run/.hydra/config.yaml \
+  --source-root /path/to/alm-complete/generation \
+  --cache-root /path/to/alm-orbv3-cache/generation \
+  --task atomtxt --device xpu --num-samples 8 --seed 0 \
+  --output /path/to/new-generations.jsonl
+
+/path/to/alm-bench-scorer/bin/python -m applications.omnimodal.score_alm_bench \
+  --generations /path/to/new-generations.jsonl --potential /path/to/mattersim-v1.0.0-1M.pth \
+  --device cpu --output /path/to/new-scores.json
+```
+
+Use the same commands with the other task names and distinct output paths.
+Pass all four generation paths after a single `--generations` to combine the
+nine cells; `all_cells_present` indicates whether every cell was represented.
+`strain` uses the official doping rows. Compositions are derived from the
+input structure and the substitution instruction, never from target structures;
+unavailable compositions, cache exclusions and missing generations count as
+failed candidate slots. The JSONL footer is required to reject interrupted runs.
+The scorer uses the released ALM implementation at commit
+`0f627bff14e3413c868c63018548bcb548a2f8a0` as its reference: directional
+formation-energy success is the sign of the relaxed MatterSim energy change,
+without composition or geometry gates; density and volume additionally require
+matching composition, valid geometry, and distinct structure. Polymorph uses
+lower relaxed energy with those gates; doping rejects naive relabeling; strain
+additionally uses a strict 5-percentage-point relaxed volume-change tolerance.
+The formation-energy rule differs from the paper's general validity language,
+so report the exact implementation and do not claim paper-level reproduction
+without further qualification. Metrics are candidate-level, not best-of-K.
+Sampling, row selection and any train/eval structure overlap must also be
+disclosed; the staged 500-row pools do not by themselves establish the paper's
+five-run row selection or structural independence.
+
+The released checkpoints use a different architecture. For a comparison, use
+the same PRISM scripts with `--model-format released-alm`, omit `--config`,
+set `--orb-checkpoint-sha256` to the cached Orb encoder hash, and point
+`--checkpoint` at the released `alm-core` or `alm-edit` directory. This path
+requires the pinned upstream ALM checkout and patched MatterGen checkout on
+`PYTHONPATH`, plus their inference dependencies; it uses the upstream model
+loader, not PRISM weights. Core uses the upstream property prompt and PRISM's
+strict JSON parser and metrics. Edit uses the upstream bridge with PRISM's
+input-derived compositions and the same PRISM Table 3 scorer as above. These
+adapters have only the limited real-data smoke qualification described below.
+
+On synthetic structures, all nine PRISM cell rates matched the released
+implementation using the same mocked relaxation, including failed candidate
+slots. For seed 0, the staged eligible row order also matched the released
+selector: 480 atomtxt rows and 500 each for polymorph, doping and strain. Six
+doping/strain rows have a donor absent from the input; they remain failures.
+These are focused protocol checks, not a full benchmark comparison.
+
+On Aurora job `9290852`, the released Core checkpoint evaluated the first 16
+staged MP validation formation-energy records using PRISM's parser and
+metrics. All 16 outputs parsed; MAE was 0.0583 and RMSE 0.0801 in the declared
+eV/atom unit, versus 0.8444 MAE for the train-mean baseline (125,825 training
+targets). MAD/MAE was 14.47. The declared unit has not been independently
+verified, and this small, nonrandom subset is not a full-split result. A
+second run on the same records produced slightly different predictions, so
+these XPU outputs are not bitwise reproducible.
+
+The released Edit checkpoint generated one candidate per row with 1,000
+diffusion steps for real ALM Bench records. PRISM's isolated scorer accepted
+both doping candidates, neither polymorph candidate, and neither strain
+candidate; it also accepted one formation-energy-increase and one
+density-decrease candidate. CPU MatterSim relaxation was used where required.
+These are execution smokes, not Table 3 estimates: there are only one or two
+rows per cell, one candidate per row, and four of the nine cells were not
+exercised on real data. The scorer's formation-energy decision follows the
+released sign-only rule described above. Neither these results nor the staged
+splits establish independence from released-model training.
+
+On the current Aurora stack, add the released-model Python packages without
+replacing platform PyTorch, and use the patched MatterGen environment described
+in [the MatterGen XPU setup](../../applications/material_science/mattergen_xpu/README.md):
+
+```bash
+/path/to/prism-python -m pip install --no-deps --target /path/to/alm-inference-deps \
+  -r requirements/alm-released-inference.txt
+export PYTHONPATH="/path/to/alm-inference-deps:/path/to/mattergen-deps:/path/to/mattergen:/path/to/alm/src/alm:/path/to/alm/src/alm/utils:/path/to/alm/src/alm/eval/lib:/path/to/alm/src/alm/eval/generation:/path/to/alm/src/alm/inference:/path/to/alm/src/alm/train:$PWD"
+```
+
+Set the Hugging Face cache to contain the exact Qwen3-8B base model and tokenizer
+before enabling offline mode. Released-model inference uses ALM's SDPA path
+rather than its CUDA-only FlashAttention default. The `alm-edit` directory
+must contain the full fine-tuned language model, projector, bridge and CSP
+backbone. A successful import or scorer test does not qualify those components.
+
 The same six-step checkpoint in Aurora job `9285680` processed three
 `cantor_hea` validation samples with 64 generated tokens each: all three
 outputs were malformed, hit the token limit and echoed/repeated prompt text.

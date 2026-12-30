@@ -1,0 +1,21 @@
+# Install with --no-deps into an isolated environment inheriting the platform
+# PyTorch stack; see docs/applications/omnimodal_joint_interference_plan.md.
+ase==3.30.0
+mattersim==1.2.5
+pymatgen==2026.10.24
+pymatgen-core==2026.12.15
+monty==2026.10.21
+spglib==2.8.0
+orjson==3.13.0
+bibtexparser==2.1.1
+palettable==3.3.3
+uncertainties==3.3.0
+deprecated==3.0.1
+e3nn==0.6.0
+opt-einsum-fx==0.1.4
+opt-einsum==3.4.0
+torch-ema==0.3
+torch-runstats==0.2.0
+torch-geometric==2.7.0
+torchmetrics==1.9.0
+lightning-utilities==0.15.3

@@ -1,0 +1,7 @@
+# Add to the existing Aurora PRISM/MatterGen environment with --no-deps.
+peft==0.22.0
+polars==2.2.0
+polars-runtime-32==2.2.0
+uncertainties==3.3.0
+palettable==3.3.3
+bibtexparser==2.1.1
