@@ -40,6 +40,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import tarfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,6 +50,8 @@ import numpy as np
 from tqdm import tqdm
 
 FORECAST_CAP = "Forecast the time series."
+MCQ_INSTRUCTION = "Begin your answer with the chosen letter (A, B, C, or D), followed by a period and an explanation."
+MCQ_FORMAT = "letter_then_explanation_v1"
 
 # Synced from SciTS/process/infer_eval_utils.py.
 DATASET_TO_TASK = {
@@ -125,6 +128,24 @@ def _gt_result_to_text(gt_result: Any) -> str:
     return json.dumps(gt_result, ensure_ascii=True, sort_keys=True)
 
 
+def format_mcq_text(text: str, gt_result: Any) -> str:
+    """Apply the MCQ prompt and target format without putting the label in the prompt."""
+    if not isinstance(gt_result, dict) or gt_result.get("answer") not in ("A", "B", "C", "D"):
+        raise ValueError("MCQ gt_result.answer must be a choice A-D")
+    answer = gt_result["answer"]
+    question, delimiter, target = text.rpartition("\nAnswer: ")
+    if not delimiter or not question.startswith("Question: ") or not target.strip():
+        raise ValueError("MCQ sample requires a question and a nonempty answer")
+    target = target.strip()
+    explicit = re.match(r"^(?:option\s+)?([A-D])(?:\s+is correct\b|[.):](?:\s|$)|$)", target, re.I)
+    if explicit and explicit[1].upper() != answer:
+        raise ValueError("MCQ target conflicts with gt_result.answer")
+    leading_letter = re.match(r"^([A-D])(?:[.):](?:\s|$)|$)", target, re.I)
+    if not leading_letter:
+        target = f"{answer}. {target}"
+    return f"{question}\n{MCQ_INSTRUCTION}\nAnswer: {target}"
+
+
 def _compose_text(example: dict[str, Any], is_forecasting: bool = False) -> str:
     """Build instruction/response text for PRISM time-series training."""
     input_text = _as_str(
@@ -147,7 +168,12 @@ def _compose_text(example: dict[str, Any], is_forecasting: bool = False) -> str:
         output_text = _gt_result_to_text(example.get("gt_result"))
 
     if input_text and output_text:
-        return f"Question: {input_text}\nAnswer: {output_text}".strip()
+        text = f"Question: {input_text}\nAnswer: {output_text}".strip()
+        if DATASET_TO_TASK.get(_normalize_task_id(example.get("task_id"))) == "mcq":
+            return format_mcq_text(text, example.get("gt_result"))
+        return text
+    if DATASET_TO_TASK.get(_normalize_task_id(example.get("task_id"))) == "mcq":
+        raise ValueError("MCQ sample requires a question and a nonempty answer")
     if input_text:
         return f"Question: {input_text}".strip()
     if output_text:
@@ -439,6 +465,9 @@ def convert_scits_to_webdataset(
             manifest_path = root / "manifest.json"
             if manifest_path.exists():
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if (manifest.get("mcq_format") != MCQ_FORMAT
+                        or manifest.get("mcq_instruction") != MCQ_INSTRUCTION):
+                    raise ValueError("Existing shards use an older MCQ format; choose a new output directory")
                 return manifest
             else:
                 raise FileNotFoundError(
@@ -474,6 +503,8 @@ def convert_scits_to_webdataset(
 
     manifest = {
         "dataset": dataset_name,
+        "mcq_format": MCQ_FORMAT,
+        "mcq_instruction": MCQ_INSTRUCTION,
         "source": str(source_root),
         "metadata_path": str(metadata_path.relative_to(source_root)),
         "total_samples": processed,

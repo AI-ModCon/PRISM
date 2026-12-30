@@ -34,6 +34,23 @@ _spec.loader.exec_module(_convert_mod)
 pytestmark = [pytest.mark.unit, pytest.mark.timeseries]
 
 
+def test_mcq_prompt_and_target_use_structured_choice():
+    example = {"task_id": ["MEU04"], "input_text": "Which?", "gt_text": "Option B is correct.",
+               "gt_result": {"answer": "B"}}
+    text = _convert_mod._compose_text(example)
+    assert "followed by a period and an explanation" in text
+    assert text == (f"Question: Which?\n{_convert_mod.MCQ_INSTRUCTION}"
+                    "\nAnswer: B. Option B is correct.")
+    example["gt_text"] = "B. Explanation"
+    assert _convert_mod._compose_text(example).endswith("\nAnswer: B. Explanation")
+    example["gt_text"] = "Option C is correct."
+    with pytest.raises(ValueError, match="conflicts"):
+        _convert_mod._compose_text(example)
+    example["gt_result"] = {}
+    with pytest.raises(ValueError, match="choice"):
+        _convert_mod._compose_text(example)
+
+
 def _write_scits_source(root: Path, records: list[dict]) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     ts_dir = root / "series"
@@ -78,7 +95,8 @@ def test_converts_canonical_scits_task_types_and_series_formats(tmp_path):
         {"id": "anomaly", "task_id": ["MEU01"], "data_type": "npy", "input_ts": "series/input.npy"},
         {"id": "classification", "task_id": ["ASU03"], "data_type": "npy", "input_ts": "series/input.npy"},
         {"id": "event", "task_id": ["ASU01", "ASG02"], "data_type": "npy", "input_ts": "series/input.npy"},
-        {"id": "mcq", "task_id": ["MEU04"], "data_type": "npy", "input_ts": "series/input.npy"},
+        {"id": "mcq", "task_id": ["MEU04"], "data_type": "npy", "input_ts": "series/input.npy",
+         "input_text": "Choose one.", "gt_text": "Option B is correct.", "gt_result": {"answer": "B"}},
         {"id": "synthesize", "task_id": ["ENG01"], "data_type": "npy", "input_ts": "series/input.npy"},
     ]
     (source_dir / "meta_data.jsonl").write_text(

@@ -89,6 +89,22 @@ def test_joint_prompt_matches_training_adapter_and_contains_no_answer():
     assert tok.decode(prompt["text"][2:].tolist()) == "Question: Choose a letter.\nAnswer:"
 
 
+def test_joint_mcq_prompt_includes_instruction_but_not_target():
+    from applications.timeseries.convert_scits_to_webdataset import MCQ_INSTRUCTION, _compose_text
+
+    caption = _compose_text({
+        "task_id": ["MEU04"], "input_text": "Choose a letter.",
+        "gt_text": "Option B is correct.", "gt_result": {"answer": "B"},
+    })
+    config = _config()
+    tok = _Tokenizer()
+    transform = ModalityAwareWebDatasetWrapper.sample_transform(tok, "time_series", config, max_length=254)
+    _, prompt = _prepare_sample(_raw(caption), transform, config, 3)
+    assert tok.decode(prompt["text"][2:].tolist()) == (
+        f"Question: Choose a letter.\n{MCQ_INSTRUCTION}\nAnswer:"
+    )
+
+
 def test_evaluate_reads_shards_generates_continuation_and_scores(tmp_path):
     shard = tmp_path / "val.tar"
     _shard(shard, [_raw(), _raw(sample_id="2")])

@@ -148,6 +148,12 @@ def parse_prediction(
             _clean(text),
             flags=re.IGNORECASE,
         )
+        if not match:
+            match = re.match(
+                r"^\s*([A-D])[.):]\s+(?!(?:(?:or|and)\s+[A-D]\b|[A-D][.):](?:\s|$)))\S",
+                text,
+                flags=re.IGNORECASE,
+            )
         return (match[1].upper() if match else None), None
     if task_type == "anomaly_detection":
         return _binary(text), None
@@ -209,6 +215,8 @@ def _metrics(records: list[dict[str, Any]], task_type: str, dataset_id: str) -> 
     }
     if task_type == "mcq":
         result["uar_parsed"] = None
+        result["f1_parsed"] = None
+        result["f1_all"] = _mcq_f1(records)
     else:
         result["f1_parsed"] = None
     if task_type == "classification" and dataset_id == "MFU01_MFU02":
@@ -250,6 +258,7 @@ def _metrics(records: list[dict[str, Any]], task_type: str, dataset_id: str) -> 
     elif task_type == "classification":
         result["f1_parsed"] = _macro_f1(valid)
     else:
+        result["f1_parsed"] = _mcq_f1(valid)
         labels = {record["ground_truth"] for record in valid}
         result["uar_parsed"] = sum(
             sum(record["parsed_prediction"] == label for record in valid if record["ground_truth"] == label)
@@ -257,6 +266,16 @@ def _metrics(records: list[dict[str, Any]], task_type: str, dataset_id: str) -> 
             for label in labels
         ) / len(labels)
     return result
+
+
+def _mcq_f1(records: list[dict[str, Any]]) -> float:
+    gold = [record["ground_truth"] for record in records]
+    predicted = [record["parsed_prediction"] for record in records]
+    labels = set(gold) | {value for value in predicted if value is not None}
+    return sum(
+        _f1([value == label for value in gold], [value == label for value in predicted])
+        for label in labels
+    ) / len(labels)
 
 
 def _macro_f1(records: list[dict[str, Any]], key: str | None = None) -> float:

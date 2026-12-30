@@ -65,8 +65,27 @@ def test_anomaly_negation_and_ambiguity(text, expected):
 
 def test_mcq_requires_an_explicit_unambiguous_choice():
     assert parse_prediction("Option B is correct.", "MEU04", "mcq")[0] == "B"
+    assert parse_prediction("B. Temperatures rose.", "MEU04", "mcq")[0] == "B"
+    assert parse_prediction("C: The answer follows.", "MEU04", "mcq")[0] == "C"
+    assert parse_prediction("B. or C might be correct", "MEU04", "mcq")[0] is None
+    assert parse_prediction("B. C. Both are possible", "MEU04", "mcq")[0] is None
     assert parse_prediction("A or B", "MEU04", "mcq")[0] is None
     assert parse_prediction("not B", "MEU04", "mcq")[0] is None
+
+
+def test_mcq_macro_f1_includes_parse_failures():
+    records = [
+        _record("MEU04", "mcq", {"answer": "A"}, "A. Explanation", "1"),
+        _record("MEU04", "mcq", {"answer": "B"}, "A. Explanation", "2"),
+        _record("MEU04", "mcq", {"answer": "A"}, "unclear", "3"),
+    ]
+    metrics = score_records(records)["datasets"]["MEU04"]["metrics"]
+    assert metrics["coverage"] == pytest.approx(2 / 3)
+    assert metrics["f1_all"] == pytest.approx(1 / 4)
+    assert metrics["f1_parsed"] == pytest.approx(1 / 3)
+    no_parse = score_records([records[2]])["datasets"]["MEU04"]["metrics"]
+    assert no_parse["f1_all"] == 0
+    assert no_parse["f1_parsed"] is None
 
 
 def test_event_times_and_conflicting_answers():
