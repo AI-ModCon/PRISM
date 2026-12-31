@@ -76,8 +76,48 @@ def test_production_pair_overrides_use_frozen_1000_step_budget(preset):
     assert cfg.training.max_steps == 1000
     assert cfg.training.omnimodal_validation is True
     assert cfg.data.mixture_preset == preset
-    with pytest.raises(ValueError, match="requires the maximal_frozen regime"):
-        build_hydra_overrides(preset=preset, regime="lora", seed=42)
+    if preset.endswith("_tulu3"):
+        with pytest.raises(ValueError, match="requires the maximal_frozen regime"):
+            build_hydra_overrides(preset=preset, regime="lora", seed=42)
+
+
+@pytest.mark.parametrize(("preset", "tasks"), [
+    ("pair_crystal_no_text", ("alm_core", "alm_edit")),
+    ("pair_time_series_no_text", ("scits_qa", "scits_forecast")),
+    ("pair_dna_no_text", ("kegg_qa", "dream_expr")),
+])
+def test_lora_pair_experiments_keep_training_and_validation_protocol(preset, tasks):
+    from pathlib import Path
+
+    import yaml
+    from hydra import compose, initialize_config_dir
+    from src.data.hierarchical_mixture import resolve_hierarchical_preset
+
+    experiment_path = Path("experiments") / f"omnimodal_{preset.removesuffix('_no_text')}_lora.yaml"
+    experiment = yaml.safe_load(experiment_path.read_text())
+    assert experiment["overrides"]["training.lora_enabled"] is True
+
+    variant, overrides, cli = build_hydra_overrides(preset=preset, regime="lora", seed=42)
+    assert variant == "PRISM-OMNIMODAL-1B-LORA"
+    assert overrides["training.max_steps"] == 1000
+    assert overrides["training.eval_every_n_steps"] == 250
+    assert overrides["training.save_every_n_steps"] == 250
+    assert overrides["training.omnimodal_validation"] is True
+    assert overrides["training.freeze_llm"] is True
+    assert overrides["training.lora_enabled"] is True
+    assert overrides["training.lora_r"] == 32
+    assert overrides["training.lora_alpha"] == 64
+    assert overrides["training.lora_dropout"] == 0.05
+    assert overrides["training.lora_target_modules"] is None
+    with initialize_config_dir(version_base=None, config_dir=str(Path("src/conf").resolve())):
+        cfg = compose(config_name="config", overrides=cli)
+    mixture = yaml.safe_load(Path(cfg.data.mixture_config).read_text())
+    assert resolve_hierarchical_preset(mixture, cfg.data.mixture_preset) == pytest.approx(
+        {tasks[0]: 0.5, tasks[1]: 0.5}
+    )
+    assert cfg.training.omnimodal_validation is True
+    with pytest.raises(ValueError, match="requires the maximal_frozen or lora regime"):
+        build_hydra_overrides(preset=preset, regime="smoke", seed=42)
 
 
 def test_cli_dry_run_writes_run_manifest(tmp_path, capsys):

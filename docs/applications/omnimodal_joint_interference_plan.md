@@ -1164,6 +1164,18 @@ task: Tulu eval, MP formation energy for Core, atomtxt for Edit, SciTS QA
 and numerical validation, KEGG validation, and DREAM validation. These are
 loss probes of representative subsets, not full-task validation losses.
 
+The matching LoRA training configurations are
+`experiments/omnimodal_pair_{crystal,time_series,dna}_lora.yaml`. Select a
+`pair_*_no_text` preset with `REGIME=lora` in
+`applications/omnimodal/submit_omnimodal_aurora.sh`; the pair files explicitly
+enable LoRA, while `REGIME=lora` selects them and supplies the catalog's LoRA
+hyperparameters. LoRA uses the same
+training mixture and validation cadence, with rank 32, alpha 64, and dropout
+0.05. These configurations have not been qualified end-to-end. The pair
+workflow scripts still launch frozen training only, and the SciTS and KEGG
+checkpoint evaluators explicitly reject LoRA checkpoints; do not treat these
+configurations as ready for automated post-training scoring.
+
 The three `applications/omnimodal/launch_pair_*.sh` scripts submit a training
 job followed by a dependent evaluation job. Set `PRISM_PROJECT`; for crystal,
 also set `PRISM_MATTERGEN_PYTHONPATH` to the qualified patched dependencies.

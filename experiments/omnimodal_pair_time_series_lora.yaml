@@ -1,0 +1,7 @@
+preset: pair_time_series_no_text
+overrides:
+  training.lora_enabled: true
+  training.max_steps: 1000
+  training.eval_every_n_steps: 250
+  training.save_every_n_steps: 250
+  training.omnimodal_validation: true

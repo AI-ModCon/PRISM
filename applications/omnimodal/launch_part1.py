@@ -90,12 +90,19 @@ def build_hydra_overrides(
     _, _, overrides = lookup_experiment(catalog_path, variant_id)
     merged = dict(overrides)
     if preset in PAIR_EXPERIMENTS:
-        if regime != "maximal_frozen":
-            raise ValueError(f"{preset} requires the maximal_frozen regime")
-        experiment = yaml.safe_load(PAIR_EXPERIMENTS[preset].read_text(encoding="utf-8"))
+        if regime == "lora" and preset.endswith("_no_text"):
+            experiment_path = PAIR_EXPERIMENTS[preset].with_name(
+                f"{PAIR_EXPERIMENTS[preset].stem}_lora.yaml"
+            )
+        elif regime == "maximal_frozen":
+            experiment_path = PAIR_EXPERIMENTS[preset]
+        else:
+            allowed = "maximal_frozen or lora" if preset.endswith("_no_text") else "maximal_frozen"
+            raise ValueError(f"{preset} requires the {allowed} regime")
+        experiment = yaml.safe_load(experiment_path.read_text(encoding="utf-8"))
         expected_preset = preset.removesuffix("_tulu3").removesuffix("_no_text") + "_no_text"
         if experiment.get("preset") != expected_preset or not isinstance(experiment.get("overrides"), dict):
-            raise ValueError(f"Invalid pair experiment configuration: {PAIR_EXPERIMENTS[preset]}")
+            raise ValueError(f"Invalid pair experiment configuration: {experiment_path}")
         merged.update(experiment["overrides"])
     merged["data.mixture_preset"] = preset
     merged["system.seed"] = int(seed)
