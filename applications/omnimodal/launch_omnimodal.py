@@ -73,6 +73,7 @@ def build_hydra_overrides(
     regime: str,
     seed: int,
     scale: str = "1b",
+    experiment_card: Path | None = None,
     catalog_path: Path = DEFAULT_CATALOG,
     mixture_path: Path = DEFAULT_MIXTURE,
 ) -> tuple[str, dict[str, Any], list[str]]:
@@ -104,6 +105,17 @@ def build_hydra_overrides(
         if experiment.get("preset") != expected_preset or not isinstance(experiment.get("overrides"), dict):
             raise ValueError(f"Invalid pair experiment configuration: {experiment_path}")
         merged.update(experiment["overrides"])
+    if experiment_card is not None:
+        experiment = yaml.safe_load(experiment_card.read_text(encoding="utf-8"))
+        if not isinstance(experiment, dict) or not isinstance(experiment.get("overrides"), dict):
+            raise ValueError(f"Invalid experiment card: {experiment_card}")
+        if experiment.get("preset", preset) != preset:
+            raise ValueError(f"Experiment card preset does not match {preset!r}: {experiment_card}")
+        card_overrides = experiment["overrides"]
+        if (any(not isinstance(key, str) or not key for key in card_overrides)
+                or {"data.mixture_preset", "system.seed"} & card_overrides.keys()):
+            raise ValueError(f"Experiment card has invalid or reserved override keys: {experiment_card}")
+        merged.update(card_overrides)
     merged["data.mixture_preset"] = preset
     merged["system.seed"] = int(seed)
     cli = [f"{key}={_format_override_value(merged[key])}" for key in sorted(merged)]
@@ -176,6 +188,7 @@ def build_run_manifest(
     regime: str,
     seed: int,
     scale: str = "1b",
+    experiment_card: Path | None = None,
     preflight: dict[str, Any],
     catalog_path: Path = DEFAULT_CATALOG,
     mixture_path: Path = DEFAULT_MIXTURE,
@@ -186,6 +199,7 @@ def build_run_manifest(
         regime=regime,
         seed=seed,
         scale=scale,
+        experiment_card=experiment_card,
         catalog_path=catalog_path,
         mixture_path=mixture_path,
     )
@@ -196,6 +210,7 @@ def build_run_manifest(
         "scale": scale,
         "regime": regime,
         "preset": preset,
+        "experiment_card": str(experiment_card.resolve()) if experiment_card is not None else None,
         "seed": int(seed),
         "tokenizer_sha256": preflight.get("tokenizer_sha256"),
         "resolved_weights": preflight.get("resolved_weights", {}),
@@ -213,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--regime", choices=sorted(REGIME_TO_VARIANT), default="maximal_frozen")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--scale", default="1b")
+    parser.add_argument("--experiment-card", type=Path, help="YAML card with additional Hydra overrides")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved Hydra overrides and exit")
     parser.add_argument("--preflight", action="store_true", help="Run offline preflight gate")
     parser.add_argument("--backbone-dir", type=Path, default=None)
@@ -221,7 +237,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     variant_id, _, cli = build_hydra_overrides(
-        preset=args.preset, regime=args.regime, seed=args.seed, scale=args.scale
+        preset=args.preset, regime=args.regime, seed=args.seed, scale=args.scale,
+        experiment_card=args.experiment_card,
     )
     preflight = run_preflight(
         preset=args.preset, backbone_dir=args.backbone_dir, csp_dir=args.csp_dir
@@ -233,6 +250,7 @@ def main(argv: list[str] | None = None) -> int:
             regime=args.regime,
             seed=args.seed,
             scale=args.scale,
+            experiment_card=args.experiment_card,
             preflight=preflight,
         )
         args.write_manifest.parent.mkdir(parents=True, exist_ok=True)

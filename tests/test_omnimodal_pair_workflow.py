@@ -27,6 +27,34 @@ def test_pair_evaluation_commands_cover_both_tasks(pair, expected, tmp_path):
         assert all(command[command.index("--num-samples") + 1] == "8" for command in generations)
 
 
+@pytest.mark.parametrize(("preset", "modules"), [
+    ("single_alm_core", {"applications.omnimodal.eval_alm_property"}),
+    ("single_alm_edit", {"applications.omnimodal.generate_alm_bench", "applications.omnimodal.score_alm_bench"}),
+    ("single_scits_qa", {"applications.timeseries.eval_scits_joint"}),
+    ("single_scits_forecast", {"applications.timeseries.eval_scits_numerical"}),
+    ("single_kegg_qa", {"applications.bioreason.eval_kegg_aurora"}),
+    ("single_dream_expr", {"applications.omnimodal.eval_dream"}),
+])
+def test_specialist_evaluation_runs_only_its_task(preset, modules, tmp_path):
+    data = SimpleNamespace(
+        alm_root="/alm", alm_orb_cache="/cache", scits_root="/scits",
+        kegg_validation_root="/kegg-val", kegg_root="/kegg", dream_root="/dream",
+    )
+    commands = build_commands(preset, tmp_path / "checkpoint", tmp_path / "config",
+                              tmp_path, data, "/scorer/python", "/potential")
+    assert {command[2] for command in commands} == modules
+
+
+def test_specialist_results_do_not_require_sibling_results(tmp_path):
+    (tmp_path / "scits-numerical.json").write_text(json.dumps({
+        "complete": True,
+        "tasks": {"forecasting": {"samples_evaluated": 1}, "imputation": {"samples_evaluated": 1}},
+    }))
+    verify_results("single_scits_forecast", tmp_path)
+    with pytest.raises(FileNotFoundError):
+        verify_results("time_series", tmp_path)
+
+
 def test_post_training_evaluation_requires_exact_final_step(tmp_path):
     checkpoint = tmp_path / "checkpoints/step_final"
     checkpoint.mkdir(parents=True)
@@ -122,3 +150,28 @@ def test_launch_submits_training_then_dependent_evaluation(tmp_path, monkeypatch
     assert "PRESET=pair_dna_no_text" in calls[0]
     assert "depend=afterok:123.pbs" in calls[1]
     assert "PAIR=dna" in calls[1]
+
+
+@pytest.mark.parametrize(("target", "preset", "has_card"), [
+    ("single_scits_forecast", "single_scits_forecast", True),
+    ("time_series", "pair_time_series_no_text", False),
+])
+def test_workflow_submits_lora_with_correct_protocol(tmp_path, monkeypatch, target, preset, has_card):
+    qsub = tmp_path / "qsub"
+    qsub.write_text('#!/bin/bash\nprintf "%s\\n" "$*" >> "$AUDIT"\necho 123.pbs\n')
+    qsub.chmod(0o755)
+    audit = tmp_path / "audit"
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    monkeypatch.setenv("AUDIT", str(audit))
+    monkeypatch.setenv("PRISM_PROJECT", "test-project")
+    monkeypatch.setenv("PRISM_REGIME", "lora")
+    monkeypatch.setenv("RUN_DIR", str(tmp_path / "run"))
+    subprocess.run(["bash", "applications/omnimodal/submit_pair_workflow.sh", target], check=True)
+    train, evaluation = audit.read_text().splitlines()
+    assert f"PRESET={preset}" in train
+    assert "REGIME=lora" in train
+    assert ("PRISM_EXPERIMENT_CARD=" in train) is has_card
+    if has_card:
+        assert "experiments/omnimodal_single_task.yaml" in train
+    assert f"PAIR={target}" in evaluation
+    assert "depend=afterok:123.pbs" in evaluation

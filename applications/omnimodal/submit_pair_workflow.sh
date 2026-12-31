@@ -1,13 +1,20 @@
 #!/bin/bash
 set -eo pipefail
 
-PAIR="${1:?expected crystal, time_series, or dna}"
+PAIR="${1:?expected a modality pair or single-task preset}"
 case "$PAIR" in
-  crystal|time_series|dna) ;;
-  *) echo "Unknown pair: $PAIR" >&2; exit 2 ;;
+  crystal|time_series|dna) PRESET="pair_${PAIR}_no_text"; EXPERIMENT_CARD="" ;;
+  single_alm_core|single_alm_edit|single_scits_qa|single_scits_forecast|single_kegg_qa|single_dream_expr)
+    PRESET="$PAIR"; EXPERIMENT_CARD="experiments/omnimodal_single_task.yaml" ;;
+  *) echo "Unknown evaluation target: $PAIR" >&2; exit 2 ;;
+esac
+REGIME="${PRISM_REGIME:-maximal_frozen}"
+case "$REGIME" in
+  maximal_frozen|lora) ;;
+  *) echo "Unsupported regime: $REGIME" >&2; exit 2 ;;
 esac
 : "${PRISM_PROJECT:?Set PRISM_PROJECT to the PBS allocation}"
-if [ "$PAIR" = crystal ] && [ -z "${PRISM_MATTERGEN_PYTHONPATH:-}" ]; then
+if [[ "$PAIR" = crystal || "$PAIR" = single_alm_core || "$PAIR" = single_alm_edit ]] && [ -z "${PRISM_MATTERGEN_PYTHONPATH:-}" ]; then
   echo "Set PRISM_MATTERGEN_PYTHONPATH to the qualified MatterGen dependencies" >&2
   exit 2
 fi
@@ -48,8 +55,11 @@ add_env PRISM_CSP_DIR "${PRISM_CSP_DIR:-}"
 add_env PRISM_ALM_SCORER_PYTHON "${PRISM_ALM_SCORER_PYTHON:-}"
 add_env PRISM_MATTERSIM_POTENTIAL "${PRISM_MATTERSIM_POTENTIAL:-}"
 add_env HF_HOME "${HF_HOME:-}"
+if [ -n "$EXPERIMENT_CARD" ]; then
+  add_env PRISM_EXPERIMENT_CARD "$ROOT/$EXPERIMENT_CARD"
+fi
 TRAIN_JOB=$(qsub -A "$PRISM_PROJECT" -q "$QUEUE" -l select=1 -l "walltime=$TRAIN_WALLTIME" \
-  -N "pr-$PAIR" -v "$COMMON,REGIME=maximal_frozen,PRESET=pair_${PAIR}_no_text" \
+  -N "pr-$PAIR" -v "$COMMON,REGIME=$REGIME,PRESET=$PRESET" \
   "$ROOT/applications/omnimodal/submit_omnimodal_aurora.sh")
 echo "Training submitted: $TRAIN_JOB; run directory: $RUN_DIR"
 if ! [[ "$TRAIN_JOB" =~ ^[0-9]+([.][A-Za-z0-9._-]+)?$ ]]; then

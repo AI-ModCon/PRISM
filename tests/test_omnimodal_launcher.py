@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
-
 from applications.omnimodal.launch_omnimodal import (
     build_hydra_overrides,
-    build_run_manifest,
     main,
     run_preflight,
 )
@@ -55,12 +54,61 @@ def test_offline_preflight_validates_tokenizer_and_flags_missing_assets(tmp_path
 
 
 @pytest.mark.parametrize("preset", [
+    "single_alm_core", "single_alm_edit", "single_scits_qa",
+    "single_scits_forecast", "single_kegg_qa", "single_dream_expr",
+])
+@pytest.mark.parametrize("regime", ["maximal_frozen", "lora"])
+def test_single_task_1k_protocol_is_opt_in(preset, regime):
+    from hydra import compose, initialize_config_dir
+
+    _, default, _ = build_hydra_overrides(preset=preset, regime=regime, seed=42)
+    _, overrides, cli = build_hydra_overrides(
+        preset=preset, regime=regime, seed=42,
+        experiment_card=Path("experiments/omnimodal_single_task.yaml"),
+    )
+    assert default["training.max_steps"] == 5000
+    assert overrides["training.max_steps"] == 1000
+    assert overrides["training.eval_every_n_steps"] == 250
+    assert overrides["training.save_every_n_steps"] == 250
+    assert overrides["training.omnimodal_validation"] is True
+    assert overrides["training.lora_enabled"] is (regime == "lora")
+    with initialize_config_dir(version_base=None, config_dir=str(Path("src/conf").resolve())):
+        cfg = compose(config_name="config", overrides=cli)
+    assert cfg.data.mixture_preset == preset
+    assert cfg.data.kegg_validation_root
+
+
+def test_experiment_card_can_override_pair_defaults_and_support_smoke(tmp_path):
+    card = tmp_path / "custom.yaml"
+    card.write_text("overrides:\n  training.max_steps: 123\n")
+    _, pair, _ = build_hydra_overrides(
+        preset="pair_crystal_no_text", regime="lora", seed=42, experiment_card=card,
+    )
+    _, smoke, _ = build_hydra_overrides(
+        preset="single_alm_core", regime="smoke", seed=42, experiment_card=card,
+    )
+    assert pair["training.max_steps"] == smoke["training.max_steps"] == 123
+
+
+@pytest.mark.parametrize("contents", [
+    "overrides: []\n",
+    "overrides:\n  data.mixture_preset: single_alm_core\n",
+    "overrides:\n  system.seed: 4\n",
+    "preset: single_alm_edit\noverrides: {}\n",
+])
+def test_experiment_card_rejects_invalid_or_conflicting_content(tmp_path, contents):
+    card = tmp_path / "invalid.yaml"
+    card.write_text(contents)
+    with pytest.raises(ValueError, match="Experiment card|experiment card"):
+        build_hydra_overrides(preset="single_alm_core", regime="lora", seed=42, experiment_card=card)
+
+
+@pytest.mark.parametrize("preset", [
     "pair_crystal_no_text", "pair_time_series_no_text", "pair_dna_no_text",
     "pair_crystal_tulu3", "pair_time_series_tulu3", "pair_dna_tulu3",
 ])
 def test_production_pair_overrides_use_frozen_1000_step_budget(preset):
     from hydra import compose, initialize_config_dir
-    from pathlib import Path
 
     _, overrides, _ = build_hydra_overrides(preset=preset, regime="maximal_frozen", seed=42)
     assert overrides["data.mixture_preset"] == preset
@@ -122,11 +170,14 @@ def test_lora_pair_experiments_keep_training_and_validation_protocol(preset, tas
 
 def test_cli_dry_run_writes_run_manifest(tmp_path, capsys):
     manifest_path = tmp_path / "run_manifest.json"
+    card = tmp_path / "custom.yaml"
+    card.write_text("overrides:\n  training.max_steps: 123\n")
     rc = main([
         "--preset", "joint_6task_tulu3",
         "--regime", "lora",
         "--seed", "99",
         "--dry-run",
+        "--experiment-card", str(card),
         "--write-manifest", str(manifest_path),
     ])
     assert rc == 0
@@ -135,6 +186,9 @@ def test_cli_dry_run_writes_run_manifest(tmp_path, capsys):
     manifest = json.loads(manifest_path.read_text())
     assert manifest["variant_id"] == "PRISM-OMNIMODAL-1B-LORA"
     assert manifest["seed"] == 99
+    assert manifest["experiment_card"] == str(card.resolve())
+    assert manifest["hydra_overrides"]["training.max_steps"] == 123
+    assert "training.max_steps=123" in manifest["hydra_cli"]
     assert manifest["preflight_ok"] is True
     assert len(manifest["tokenizer_sha256"]) == 64
     assert manifest["expanded_weights"]["alm_edit/atomtxt"] == pytest.approx(0.15 * 0.40)
@@ -197,6 +251,7 @@ def test_aurora_launcher_forwards_runtime_settings(tmp_path):
         """#!/bin/bash
 case "$1" in
   applications/omnimodal/launch_omnimodal.py)
+    printf '%s\\n' "$@" > "$ARGS_FILE"
     while [ "$1" != "--write-manifest" ]; do shift; done
     printf '{"hydra_cli": []}' > "$2" ;;
   -c) ;;
@@ -224,6 +279,8 @@ exec "$@"
         "PRISM_PYTHON": str(python), "PRISM_MPIEXEC": str(mpi),
         "PRISM_FI_PROVIDER": "test-provider", "WANDB_MODE": "offline",
         "NUM_XPUS": "2", "RUN_DIR": str(tmp_path / "run"), "AUDIT_FILE": str(audit),
+        "PRISM_EXPERIMENT_CARD": str(tmp_path / "card with spaces.yaml"),
+        "ARGS_FILE": str(tmp_path / "launcher-args"),
     }
     for key in ("PMI_RANK", "PMI_SIZE", "MPI_LOCALRANKID", "PALS_SIZE"):
         env.pop(key, None)
@@ -234,3 +291,5 @@ exec "$@"
     lines = audit.read_text(encoding="utf-8").splitlines()
     assert lines[:4] == ["test-provider", "0", "2", "0"]
     assert "wandb.mode=offline" in lines
+    args = (tmp_path / "launcher-args").read_text().splitlines()
+    assert args[args.index("--experiment-card") + 1] == str(tmp_path / "card with spaces.yaml")

@@ -50,7 +50,11 @@ def test_pair_validation_rejects_empty_and_nonfinite_losses():
                                "cpu", 1, nullcontext)
 
 
-def test_pair_validation_includes_tulu_when_absent_from_training(monkeypatch):
+@pytest.mark.parametrize(("preset", "expected"), [
+    ("pair_crystal_no_text", {"text_lm": "tulu-eval", "alm_core": "core", "alm_edit": "edit"}),
+    ("single_alm_edit", {"text_lm": "tulu-eval", "alm_edit": "edit"}),
+])
+def test_validation_includes_tulu_when_absent_from_training(monkeypatch, preset, expected):
     import src.data.omnimodal_validation as validation
 
     calls = []
@@ -66,7 +70,7 @@ def test_pair_validation_includes_tulu_when_absent_from_training(monkeypatch):
     monkeypatch.setattr(validation, "DataLoader", lambda dataset, **kwargs: dataset)
     data = {
         "mixture_config": "src/conf/data/omnimodal_mixture.yaml",
-        "mixture_preset": "pair_crystal_no_text",
+        "mixture_preset": preset,
         "tulu3_root": "/tulu",
         "alm_root": "/alm",
         "alm_orb_cache": "/cache",
@@ -81,5 +85,5 @@ def test_pair_validation_includes_tulu_when_absent_from_training(monkeypatch):
     loaders = validation.build_pair_validation_loaders(
         SimpleNamespace(data=Config(data)), model, object(), object()
     )
-    assert loaders == {"text_lm": "tulu-eval", "alm_core": "core", "alm_edit": "edit"}
+    assert loaders == expected
     assert calls[0]["split"] == "eval"

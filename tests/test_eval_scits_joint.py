@@ -255,6 +255,40 @@ def test_checkpoint_validation_fails_closed(tmp_path):
         _load_checkpoint(model, tmp_path, config)
 
 
+def test_joint_checkpoint_restores_lora_and_checks_metadata(tmp_path):
+    from applications.timeseries.eval_scits_joint import _load_checkpoint
+    from omegaconf import OmegaConf
+    from safetensors.torch import save_file
+    from src.utils.lora_utils import apply_lora_torchtune
+
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.backbone = torch.nn.Sequential(torch.nn.Linear(3, 2))
+
+    config = tmp_path / "config.yaml"
+    OmegaConf.save(OmegaConf.create({"training": {
+        "lora_enabled": True, "lora_r": 2, "lora_alpha": 4,
+        "lora_dropout": 0.0, "lora_target_modules": None,
+    }}), config)
+    original = Model()
+    original.backbone = apply_lora_torchtune(original.backbone, rank=2, alpha=4, dropout=0.0)
+    with torch.no_grad():
+        original.backbone[0].lora_b.weight.fill_(0.25)
+    original.eval()
+    save_file(original.state_dict(), tmp_path / "model.safetensors")
+    meta = tmp_path / "lora_adapter.pt.meta.json"
+    meta.write_text(json.dumps({"rank": 2, "alpha": 4, "target_modules": None}))
+    restored = Model()
+    _load_checkpoint(restored, tmp_path, config)
+    restored.eval()
+    inputs = torch.tensor([[1., 2., 3.]])
+    torch.testing.assert_close(restored.backbone(inputs), original.backbone(inputs))
+    meta.write_text(json.dumps({"rank": 2, "alpha": 8, "target_modules": None}))
+    with pytest.raises(ValueError, match="metadata"):
+        _load_checkpoint(Model(), tmp_path, config)
+
+
 def test_main_preserves_legacy_final_checkpoint_tag(tmp_path, monkeypatch):
     import sys
 

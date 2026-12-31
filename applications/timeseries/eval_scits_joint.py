@@ -37,8 +37,28 @@ def _load_checkpoint(model, checkpoint: Path, config_path: Path) -> int | str:
     from src.training.distributed import load_model_weights_only
 
     cfg = OmegaConf.load(config_path)
-    if cfg.training.get("lora_enabled", False) or (checkpoint / "lora_adapter.pt").exists():
-        raise ValueError("LoRA joint checkpoints are not yet qualified for SciTS evaluation")
+    lora_enabled = cfg.training.get("lora_enabled", False)
+    if lora_enabled:
+        from src.utils.lora_utils import _load_adapter_meta, apply_lora_torchtune
+
+        if getattr(model, "backbone", None) is None:
+            raise ValueError("LoRA configuration requires a model backbone")
+        rank = cfg.training.lora_r
+        alpha = cfg.training.lora_alpha
+        dropout = cfg.training.lora_dropout
+        configured_targets = cfg.training.get("lora_target_modules")
+        targets = None if configured_targets is None else list(configured_targets)
+        metadata = _load_adapter_meta(str(checkpoint / "lora_adapter.pt"))
+        if metadata is not None and (
+            metadata.get("rank") != rank or metadata.get("alpha") != alpha
+            or metadata.get("target_modules") != targets
+        ):
+            raise ValueError("LoRA adapter metadata does not match the saved configuration")
+        model.backbone = apply_lora_torchtune(
+            model.backbone, rank=rank, alpha=alpha, dropout=dropout, target_modules=targets,
+        )
+    elif (checkpoint / "lora_adapter.pt").exists():
+        raise ValueError("LoRA adapter exists but is disabled in the saved configuration")
     weights = checkpoint / "model.safetensors"
     with safe_open(weights, framework="pt", device="cpu") as archive:
         saved_shapes = {
@@ -48,8 +68,8 @@ def _load_checkpoint(model, checkpoint: Path, config_path: Path) -> int | str:
         if len(saved_shapes) != len(archive.keys()):
             raise ValueError("Checkpoint contains duplicate keys after removing the DDP prefix")
     saved = set(saved_shapes)
-    if any("lora_a" in key or "lora_b" in key for key in saved):
-        raise ValueError("Checkpoint contains LoRA weights, which are not yet qualified")
+    if not lora_enabled and any("lora_a" in key or "lora_b" in key for key in saved):
+        raise ValueError("Checkpoint contains LoRA weights but LoRA is disabled in the saved configuration")
     if any(key.startswith("decoders.crystal.backend._diffusion_module.") for key in saved):
         if "crystal" not in model.decoders:
             raise ValueError("Checkpoint has a crystal backend but the configured model does not")

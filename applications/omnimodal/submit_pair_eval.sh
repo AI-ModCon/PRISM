@@ -17,7 +17,7 @@ export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 ZE_AFFINITY_MASK=0
 export PYTHONPATH="$PROJ_DIR${PRISM_MATTERGEN_PYTHONPATH:+:$PRISM_MATTERGEN_PYTHONPATH}:${PYTHONPATH:-}"
 PYTHON="${PRISM_PYTHON:-/flare/ModCon/${USER}/prism-envs/py3.12-intern-s2-torchtune/bin/python}"
 ARGS=()
-if [ "$PAIR" = crystal ]; then
+if [ "$PAIR" = crystal ] || [ "$PAIR" = single_alm_edit ]; then
   ARGS+=(--scorer-python "${PRISM_ALM_SCORER_PYTHON:-/flare/ModCon/${USER}/prism-envs/alm-bench-scorer/bin/python}")
   ARGS+=(--potential "${PRISM_MATTERSIM_POTENTIAL:-/flare/ModCon/${USER}/data/mattersim-v1.0.0-1M.pth}")
 fi

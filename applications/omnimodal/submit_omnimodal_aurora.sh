@@ -92,6 +92,10 @@ export PRISM_MATTERGEN_PYTHONPATH="${PRISM_MATTERGEN_PYTHONPATH:-}"
 export PYTHONPATH="${PROJ_DIR}${PRISM_MATTERGEN_PYTHONPATH:+:${PRISM_MATTERGEN_PYTHONPATH}}:${PYTHONPATH:-}"
 
 # 1. Offline preflight + reproducible run manifest.
+CARD_ARGS=()
+if [ -n "${PRISM_EXPERIMENT_CARD:-}" ]; then
+  CARD_ARGS+=(--experiment-card "${PRISM_EXPERIMENT_CARD}")
+fi
 "${PRISM_PYTHON}" applications/omnimodal/launch_omnimodal.py \
   --preset "${PRESET}" \
   --regime "${REGIME}" \
@@ -100,6 +104,7 @@ export PYTHONPATH="${PROJ_DIR}${PRISM_MATTERGEN_PYTHONPATH:+:${PRISM_MATTERGEN_P
   --preflight \
   --backbone-dir "${PRISM_OLMO_SNAPSHOT}" \
   --csp-dir "${PRISM_CSP_DIR}" \
+  "${CARD_ARGS[@]}" \
   --write-manifest "${MANIFEST_PATH}"
 
 if [ "${DRY_RUN}" = "1" ]; then
