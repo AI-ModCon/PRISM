@@ -161,9 +161,10 @@ def compile_inputs(model, inputs, embeddings):
                 f"Merged sequence length {offset} exceeds max_merged_seq_length={limit}"
             )
         rows.append(torch.cat(row, dim=0))
-    # Right-pad with F.pad + stack instead of nn.utils.rnn.pad_sequence: on
-    # Aurora XPU with IPEX imported, torch._C._nn.pad_sequence dispatches to a
-    # WarnNotImplemented autograd node for batch_size > 1 and drops gradients.
+    # Right-pad with F.pad + stack instead of nn.utils.rnn.pad_sequence.
+    # On Aurora frameworks 2025.3.1 (PyTorch 2.10.0a0+git449b176, IPEX
+    # 2.10.10+gitd0f992f), XPU pad_sequence used WarnNotImplemented and dropped
+    # input gradients for float32 batches of 2 and 4; this workaround did not.
     max_len = max(len(row) for row in rows)
     x = torch.stack(
         [F.pad(row, (0, 0, 0, max_len - len(row))) if len(row) < max_len else row for row in rows],
