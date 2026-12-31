@@ -160,6 +160,8 @@ class ZoneDTrainer:
         tokenizer=None,
         ref_model: UnifiedTransformer | None = None,
     ):
+        if getattr(config, "frozen_projectors", None):
+            raise ValueError("frozen_projectors is not supported by ZoneDTrainer")
         self.model = model
         self.config = config
         self.train_loader = train_loader
@@ -231,6 +233,7 @@ class ZoneDTrainer:
                 rank=config.lora_r,
                 alpha=config.lora_alpha,
                 dropout=config.lora_dropout,
+                target_modules=config.lora_target_modules,
             )
 
             # Verify the freshly created LoRA layers are actually rank config.lora_r

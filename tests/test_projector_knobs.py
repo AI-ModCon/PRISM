@@ -15,6 +15,46 @@ import torch
 from src.modules.projector import ModalityProjector
 
 
+def test_per_modality_overrides_preserve_other_projector_defaults(monkeypatch):
+    from torch import nn
+    import src.model as model_module
+    from src.config import ModelConfig
+
+    class Encoder(nn.Module):
+        def __init__(self, **kwargs):
+            super().__init__()
+            self.hidden_dim = 4
+
+    monkeypatch.setattr(model_module, "TextEncoder", Encoder)
+    monkeypatch.setattr(model_module, "TimeSeriesEncoder", Encoder)
+    config = ModelConfig(
+        modalities=["text", "time_series"], d_text=4, d_ts=4,
+        d_model=8, num_heads=1, num_layers=1, num_experts=1, vocab_size=32,
+        projector_norm_mode="l2_token", projector_target_norm=0.25,
+        projector_overrides={"time_series": {"norm_mode": "l2_token", "target_norm": 0.5}},
+    )
+    model = model_module.UnifiedTransformer(config)
+    assert model.projectors["text"].norm_mode == "l2_token"
+    assert model.projectors["text"].target_norm == 0.25
+    assert model.projectors["time_series"].norm_mode == "l2_token"
+    assert model.projectors["time_series"].target_norm == 0.5
+
+
+def test_overrides_for_absent_or_unsupported_projectors_raise(monkeypatch):
+    from torch import nn
+    import src.model as model_module
+    from src.config import ModelConfig
+
+    monkeypatch.setattr(model_module, "TextEncoder", lambda **kwargs: nn.Identity())
+    for overrides in ({"dna": {"norm_mode": "none"}}, {"graph": {"norm_mode": "none"}}):
+        config = ModelConfig(
+            modalities=["text"], d_text=4, d_model=8, num_heads=1, num_layers=1,
+            num_experts=1, vocab_size=32, projector_overrides=overrides,
+        )
+        with pytest.raises(ValueError, match="projector"):
+            model_module.UnifiedTransformer(config)
+
+
 def _expected_params(input_dim: int, d_model: int, hidden_mult: int, num_layers: int) -> int:
     """Closed-form parameter count (matching the constructor)."""
     h = d_model * hidden_mult

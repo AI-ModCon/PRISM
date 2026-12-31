@@ -35,6 +35,14 @@ lr_llm: null
 # Freezing
 freeze_llm: true
 freeze_vit: true
+freeze_connector: false
+
+# LoRA (disabled by default; matches TrainingConfig defaults)
+lora_enabled: false
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_target_modules: null
 
 # Data
 data_num_workers: 4
@@ -92,5 +100,8 @@ ddp:
 # Defaults to false so non-IsoFLOP runs are bit-identical to today.
 # IsoFLOP launches flip this to true to emit per-family eval-loss perf records.
 eval_enabled: false
+omnimodal_validation: false
 validation_batches: 8
 validation_per_source: false
+kegg_eval_max_examples: null
+kegg_eval_max_new_tokens: 1024

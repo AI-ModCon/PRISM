@@ -5,11 +5,25 @@ empty OmegaConf containers from polluting perf.jsonl with "sweep_id": "{}".
 """
 
 import pytest
-from src.train import _coerce_str_or_none
+from src.train import _coerce_str_or_none, _projector_overrides
 
 
 def test_none_passes_through():
     assert _coerce_str_or_none(None) is None
+
+
+def test_projector_overrides_resolve_hydra_values():
+    omegaconf = pytest.importorskip("omegaconf")
+    config = omegaconf.OmegaConf.create({
+        "target": 0.25,
+        "overrides": {"time_series": {"norm_mode": "l2_token", "target_norm": "${target}"}},
+    })
+    assert _projector_overrides(config.overrides) == {
+        "time_series": {"norm_mode": "l2_token", "target_norm": 0.25}
+    }
+    assert _projector_overrides(None) == {}
+    with pytest.raises(TypeError, match="mapping"):
+        _projector_overrides(["time_series"])
 
 
 def test_plain_string_passes_through():

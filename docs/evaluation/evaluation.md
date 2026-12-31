@@ -2,6 +2,32 @@
 
 PRISM includes a unified evaluation tool, `tools/universal_evaluator.py`, designed to verify the model pipeline at every stage—from data loading to final quantitative benchmarking.
 
+## Omnimodal pair and specialist workflows
+
+The separate `applications/omnimodal/eval_pair.py` workflow reconstructs an
+omnimodal checkpoint from its saved configuration and runs the task-specific
+evaluators. Its `--pair` argument accepts `crystal`, `time_series`, `dna`, or
+one of `single_alm_core`, `single_alm_edit`, `single_scits_qa`,
+`single_scits_forecast`, `single_kegg_qa`, and `single_dream_expr`.
+The historical `scits_forecast` name includes both forecasting and imputation.
+The workflow requires a 1,000-step final checkpoint and an XPU; Edit scoring
+also requires the MatterSim scorer environment and potential. It writes
+`evaluation/complete.json` only after all selected results pass verification.
+
+`applications/omnimodal/submit_pair_workflow.sh <target>` submits training
+and an `afterok` evaluation job. Set `PRISM_PROJECT` and optionally
+`PRISM_QUEUE` and `PRISM_REGIME` (`maximal_frozen` or `lora`); crystal
+targets also require `PRISM_MATTERGEN_PYTHONPATH`. Single-task targets use
+the opt-in 1,000-step protocol, with validation and checkpoints every 250
+steps. This command submits one workflow; it does not manage a sweep or
+wait for queue slots.
+
+For other configurations, `launch_omnimodal.py --experiment-card <path>`
+loads a YAML card's `overrides` after the selected catalog and pair defaults.
+The preset and seed remain controlled by their CLI arguments. The card path
+and resolved overrides are recorded in the run manifest; the Aurora job
+template accepts the same card through `PRISM_EXPERIMENT_CARD`.
+
 ## Universal Evaluator (`tools/universal_evaluator.py`)
 
 This tool consolidates inspection, visualization, and evaluation into a single CLI.

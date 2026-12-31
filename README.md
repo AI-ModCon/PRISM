@@ -186,9 +186,10 @@ Dimensions are the `d_*` defaults in `src/config.py`; `d_img` defaults to 1152
 
 ### Modality support status
 
-All seven modalities have an encoder, projector, and collator; five of the seven also
-have an output decoder (table and DNA are input-only — `src/decoders/` registers no
-`table` or `dna` key). Maturity beyond that varies widely. This table reflects what is
+Seven established modalities have an encoder, projector, and collator; five also
+have an output decoder. Crystal input is experimental and accepts cached OrbV3
+features only; it has no integrated dataset or output decoder. Maturity varies widely.
+This table reflects what is
 actually exercised by shipped configs and CI, not what the architecture permits.
 
 | Modality | Status | Shipped model configs | Notes |
@@ -200,6 +201,7 @@ actually exercised by shipped configs and CI, not what the architecture permits.
 | **Graph** | Experimental | 0 | Requires `torch_geometric`. Runs in the per-modality sweep (172.7 samp/s) but no shipped model config enables it, and the handler is labelled untested in its own smoke config. |
 | **Table** | Experimental | 0 | TAPAS-based; runs in the sweep (65.5 samp/s). Input-only — no output decoder. No shipped model config enables it. |
 | **Geometry** | Experimental | 0 | Requires `walrus` and `the_well`. Runs in the sweep (69.4 samp/s) **on synthetic data** — no real PDEBench corpus is staged, and `GeometryEncoder` hardcodes `input_dim=6`. A `WALRUS_FALLBACK=1` stub exists for smoke runs and produces meaningless features. |
+| **Crystal** | Experimental | 0 | Interleaved cached per-atom OrbV3 features only; cache generation and a training dataset are not integrated. |
 
 "Experimental" means: the code path exists and has been run, but it is not enabled by any
 shipped model config, has no dedicated test that instantiates the real encoder, and its

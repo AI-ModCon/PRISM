@@ -167,6 +167,7 @@ class TimeSeriesDecoder(OutputDecoder):
             attention_mask=condition.attention_mask,
             modality_spans=condition.modality_spans,
             provenance=condition.provenance,
+            token_ids=condition.token_ids,
         )
         context = self.connector.connect(self.readout(features))
         context.provenance["conditioning_contract"] = self.conditioning_contract()

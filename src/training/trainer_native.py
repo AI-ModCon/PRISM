@@ -281,6 +281,8 @@ def compute_loss_components(summed, names) -> dict[str, dict[str, float]]:
 
 def train_native_ddp(model, config, train_loader, rank, world_size, local_rank, device):
     """Native DDP/FSDP training loop without Accelerate - for timing comparison."""
+    if getattr(config, "frozen_projectors", None):
+        raise ValueError("frozen_projectors is not supported by native DDP/FSDP")
     import signal
     import time
 
@@ -828,6 +830,10 @@ def train_native_ddp(model, config, train_loader, rank, world_size, local_rank, 
 
         optimizer = torch.optim.AdamW(param_groups, weight_decay=config.weight_decay)
 
+    from .freeze_policy import isolate_token_embedding_optimizer_groups
+
+    isolate_token_embedding_optimizer_groups(resume_unwrapped_model, optimizer)
+
     grad_accum = config.gradient_accumulation_steps
     max_steps = config.max_steps
 
@@ -917,6 +923,9 @@ def train_native_ddp(model, config, train_loader, rank, world_size, local_rank, 
             logger.warning(
                 f"[Native DDP] No optimizer state found in {resume_checkpoint}"
             )
+        from .freeze_policy import clear_placeholder_optimizer_state
+
+        clear_placeholder_optimizer_state(resume_unwrapped_model, optimizer)
         if "scheduler" in resume_state:
             scheduler.load_state_dict(resume_state["scheduler"])
             if is_main:

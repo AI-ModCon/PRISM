@@ -34,6 +34,10 @@ def test_graph_dummy_is_dict():
     assert g["edge_index"].dtype == torch.long
 
 
+def test_crystal_dummy_is_one_cached_feature():
+    assert make_dummy_batch(Modality.CRYSTAL).shape == (1, 256)
+
+
 def test_text_dummy_is_none():
     """Text dummy is handled by the tokenizer downstream, not here."""
     assert make_dummy_batch(Modality.TEXT) is None

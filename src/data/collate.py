@@ -9,6 +9,31 @@ logger = logging.getLogger(__name__)
 _seq_len_stats = {"count": 0, "total_len": 0, "max_len": 0, "min_len": float("inf")}
 
 
+def _collate_text_labels(batch, max_seq_length):
+    if not any("text_labels" in sample for sample in batch):
+        return None
+    labels = []
+    for sample in batch:
+        text, target = sample.get("text"), sample.get("text_labels")
+        if (
+            not isinstance(text, torch.Tensor)
+            or not isinstance(target, torch.Tensor)
+            or text.ndim != 1
+            or target.shape != text.shape
+            or target.dtype != torch.long
+        ):
+            raise ValueError("Every sample must have int64 text_labels matching its 1D text")
+        labels.append(target[:max_seq_length] if max_seq_length is not None else target)
+    return pad_sequence(labels, batch_first=True, padding_value=-100)
+
+
+def _validate_crystal_batch(batch):
+    if any("crystal" in sample for sample in batch) and not all(
+        "crystal" in sample for sample in batch
+    ):
+        raise ValueError("Every sample in a crystal batch needs a crystal tensor; use an empty tensor for no crystal")
+
+
 class MultimodalCollator:
     """
     Collate function for multimodal batches of dicts.
@@ -63,6 +88,10 @@ class MultimodalCollator:
         # batch[0] = {"image": tensor, "text": tensor, ...}
 
         collated = {}
+        _validate_crystal_batch(batch)
+        text_labels = _collate_text_labels(batch, self.max_seq_length)
+        if text_labels is not None:
+            collated["text_labels"] = text_labels
         for stat_name, default in (("mean", 0.0), ("scale", 1.0)):
             key = f"time_series_history_{stat_name}"
             statistics = [sample.get(key) for sample in batch]
@@ -124,7 +153,7 @@ class MultimodalCollator:
         keys = batch[0].keys()
 
         for k in keys:
-            if k in ("time_series_target", "time_series_target_mask", "time_series_history_mean", "time_series_history_scale"):
+            if k in ("text_labels", "time_series_target", "time_series_target_mask", "time_series_history_mean", "time_series_history_scale"):
                 continue
             # Grab every item for this modality across the batch
             # items is a list of tensors/dicts/lists for modality k: [sample1[k], sample2[k], ...]
@@ -187,6 +216,9 @@ class MultimodalCollator:
                     # Raw strings from some dataloaders (e.g., val_loader with WebDataset)
                     # Keep as list - let downstream code (batch_viz) handle tokenization
                     collated[k] = items
+
+            elif k in ("crystal", "crystal_target"):
+                collated[k] = items
 
             elif (
                 k == "time_series"
@@ -309,6 +341,7 @@ class BucketedCollator:
         """
         if not batch:
             return {}
+        _validate_crystal_batch(batch)
 
         # Sort batch by text length if enabled
         if self.sort_within_batch and "text" in batch[0]:
@@ -326,6 +359,10 @@ class BucketedCollator:
             lengths.sort(key=lambda x: x[1], reverse=True)
             sorted_indices = [i for i, _ in lengths]
             batch = [batch[i] for i in sorted_indices]
+
+        text_labels = _collate_text_labels(batch, self.max_seq_length)
+        if text_labels is not None:
+            batch = [dict(sample) for sample in batch]
 
         # --- Hard sequence length cap ---
         # Truncate sequences exceeding max_seq_length BEFORE padding.
@@ -360,8 +397,12 @@ class BucketedCollator:
         # Now collate using standard logic
         keys = batch[0].keys()
         collated = {}
+        if text_labels is not None:
+            collated["text_labels"] = text_labels
 
         for k in keys:
+            if k == "text_labels":
+                continue
             items = [d[k] for d in batch]
 
             if k == "text":
@@ -403,6 +444,9 @@ class BucketedCollator:
                     )
                 else:
                     collated[k] = items
+
+            elif k == "crystal":
+                collated[k] = items
 
             elif isinstance(items[0], torch.Tensor):
                 shapes = [t.shape for t in items]

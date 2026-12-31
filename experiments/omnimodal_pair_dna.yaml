@@ -1,0 +1,7 @@
+preset: pair_dna_no_text
+overrides:
+  training.max_steps: 1000
+  training.eval_every_n_steps: 250
+  training.save_every_n_steps: 250
+  training.omnimodal_validation: true
+  data.kegg_validation_root: "${oc.env:PRISM_KEGG_EVAL_ROOT,/flare/ModCon/pemami/data/kegg-validation}"

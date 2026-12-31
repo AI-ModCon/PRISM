@@ -121,3 +121,78 @@ def test_resize_deterministic_across_ranks(offline_hf):
         results.append(backbone.get_input_embeddings().weight.detach().clone())
 
     torch.testing.assert_close(results[0], results[1])
+
+
+def test_trainable_token_ids_masks_base_rows_and_survives_lora_refreeze(offline_hf):
+    class _UntiedBackbone(_StubBackbone):
+        def __init__(self, vocab_size: int, hidden_size: int):
+            super().__init__(vocab_size, hidden_size)
+            self._lm_head = nn.Linear(hidden_size, vocab_size, bias=False)
+
+        def get_output_embeddings(self):
+            return self._lm_head
+
+        def resize_token_embeddings(self, new_size: int):
+            super().resize_token_embeddings(new_size)
+            self._lm_head = nn.Linear(self._embed.embedding_dim, new_size, bias=False)
+            return self._embed
+
+        def parameters(self, recurse: bool = True):
+            yield from self._embed.parameters(recurse=recurse)
+            yield from self._lm_head.parameters(recurse=recurse)
+
+    backbone = _UntiedBackbone(vocab_size=10, hidden_size=4)
+    tokenizer = _make_tokenizer(12)
+    tokenizer.get_vocab = lambda: {"<base>": 2, "<crystal_start>": 10, "<|im_end|>": 11}
+    cfg = _config()
+    cfg.trainable_token_ids = ["<crystal_start>", "<|im_end|>"]
+
+    with (
+        patch("transformers.AutoModelForCausalLM.from_pretrained", return_value=backbone),
+        patch("transformers.AutoTokenizer.from_pretrained", return_value=tokenizer),
+    ):
+        model = UnifiedTransformer(cfg)
+
+    # Simulate apply_lora_torchtune re-freezing all non-LoRA params, then re-enabling.
+    for p in model.backbone.parameters():
+        p.requires_grad = False
+    params = model.configure_trainable_token_embeddings()
+    assert len(params) == 2
+    assert len(model._embedding_grad_hook_handles) == 2
+    # Idempotent: calling twice must not stack hooks.
+    params = model.configure_trainable_token_embeddings()
+    assert len(model._embedding_grad_hook_handles) == 2
+
+    in_before = model.backbone.get_input_embeddings().weight.detach().clone()
+    out_before = model.backbone.get_output_embeddings().weight.detach().clone()
+    opt = torch.optim.AdamW(params, lr=0.1, weight_decay=0.0)
+
+    ids = torch.tensor([[2, 10, 11]])
+    logits = model.backbone.get_output_embeddings()(model.backbone.get_input_embeddings()(ids))
+    loss = logits.square().mean()
+    loss.backward()
+    opt.step()
+
+    in_after = model.backbone.get_input_embeddings().weight.detach()
+    out_after = model.backbone.get_output_embeddings().weight.detach()
+    # Base rows [0..9] are bit-identical; new rows [10, 11] updated.
+    assert torch.equal(in_after[:10], in_before[:10])
+    assert torch.equal(out_after[:10], out_before[:10])
+    assert not torch.equal(in_after[10:], in_before[10:])
+    assert not torch.equal(out_after[10:], out_before[10:])
+
+
+def test_trainable_token_ids_rejects_unknown_or_out_of_range(offline_hf):
+    backbone = _StubBackbone(vocab_size=10, hidden_size=4)
+    tokenizer = _make_tokenizer(10)
+    tokenizer.get_vocab = lambda: {"a": 0}
+    with (
+        patch("transformers.AutoModelForCausalLM.from_pretrained", return_value=backbone),
+        patch("transformers.AutoTokenizer.from_pretrained", return_value=tokenizer),
+    ):
+        model = UnifiedTransformer(_config())
+
+    with pytest.raises(ValueError, match="Unknown trainable token"):
+        model.configure_trainable_token_embeddings(["<missing>"])
+    with pytest.raises(ValueError, match="out of range"):
+        model.configure_trainable_token_embeddings([10])

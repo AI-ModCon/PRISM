@@ -161,6 +161,51 @@ def test_forecast_loader_uses_task_and_history_layout_metadata():
     assert torch.isfinite(loss)
 
 
+def test_imputation_loader_uses_explicit_history_layout():
+    history = torch.tensor([[1.0, 10.0, 1.0, 1.0], [3.0, 20.0, 1.0, 0.0]])
+    wrapper = _forecast_wrapper([{
+        "time_series": history,
+        "time_series_target": torch.tensor([7.0, 8.0]),
+        "text": "impute",
+        "metadata": {
+            "task_type": "imputation",
+            "history_value_channels": 2,
+            "history_has_observation_mask": True,
+        },
+    }])
+    sample = next(iter(wrapper))
+    torch.testing.assert_close(sample["time_series_history_mean"], torch.tensor([2.0, 10.0]))
+    torch.testing.assert_close(sample["time_series_history_scale"], torch.tensor([1.0, 1.0]))
+
+
+def test_forecast_loader_does_not_misclassify_binary_value_channel():
+    history = torch.tensor([[2.0, 1.0], [4.0, 0.0], [6.0, 1.0]])
+    wrapper = _forecast_wrapper([{
+        "time_series": history,
+        "time_series_target": torch.tensor([7.0]),
+        "text": "forecast",
+        "metadata": {
+            "task_type": "forecasting",
+            "history_value_channels": 2,
+            "history_has_observation_mask": False,
+        },
+    }])
+    sample = next(iter(wrapper))
+    torch.testing.assert_close(sample["time_series_history_mean"], torch.tensor([4.0, 2 / 3]))
+
+
+def test_numerical_loader_rejects_incomplete_history_layout_metadata():
+    sample = {
+        "time_series": torch.tensor([[1.0], [2.0]]),
+        "time_series_target": torch.tensor([3.0]),
+        "text": "forecast",
+        "metadata": {"task_type": "forecasting", "history_value_channels": 1},
+    }
+    wrapper = _forecast_wrapper([sample])
+    with pytest.raises(ValueError, match="Both history layout"):
+        wrapper.transform_sample(sample)
+
+
 @pytest.mark.parametrize("length", [2, 3])
 def test_forecast_loader_leaves_history_at_or_below_cap_untouched(length):
     history = torch.arange(length, dtype=torch.float32)

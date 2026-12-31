@@ -11,7 +11,7 @@ from src.modalities import ALL_MODALITIES, Modality
 def test_default_modalities_are_enum_members():
     cfg = ModelConfig()
     assert all(isinstance(m, Modality) for m in cfg.modalities)
-    assert set(cfg.modalities) == set(ALL_MODALITIES)
+    assert set(cfg.modalities) == set(ALL_MODALITIES) - {Modality.CRYSTAL}
 
 
 def test_string_init_coerces_to_enum():

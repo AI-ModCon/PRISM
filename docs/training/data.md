@@ -271,6 +271,24 @@ assistant: <points coords="1 1 452 321;1 2 485 350">the red car</points>
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
+For interleaved QA, a data source may supply `text_labels` alongside `text`:
+an int64 vector of the same length containing the input token ID at supervised
+positions and `-100` elsewhere. Both collators pad labels with `-100` and
+truncate them alongside text. The model maps them through modality splicing;
+padding and modality markers must not be supervised. When present,
+`text_labels` takes precedence over legacy `_metadata` prompt/answer lengths.
+Sources are responsible for constructing the intended assistant-only mask;
+`src.data.chatml.encode_chatml` builds one unpadded training example from
+role/content messages. It supervises assistant content and the assistant
+`<|im_end|>` token, but not role headers, other turns, or separating newlines.
+It requires ChatML delimiters to be registered as single special tokens and
+rejects literal delimiter strings inside message content. It encodes headers
+and content separately to prevent token merges across the loss-mask boundary.
+The omnimodal OLMo tokenizer includes these delimiters; other tokenizers may not.
+The tokenizer's original EOS is unchanged. For ChatML generation, pass
+`eos_token_id=tokenizer.convert_tokens_to_ids("<|im_end|>")` explicitly so
+generation stops at the supervised assistant end marker.
+
 ### Dataset Classes
 
 | Class | Purpose | Use Case |

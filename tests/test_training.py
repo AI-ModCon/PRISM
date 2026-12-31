@@ -205,6 +205,63 @@ class _ZoneAModalityDataset(torch.utils.data.Dataset):
         return sample
 
 
+@pytest.mark.parametrize("frozen", [["image"], ["image", "time_series"], ["unknown"]])
+def test_zone_a_freezes_selected_projectors(frozen):
+    train_config = TrainingConfig(
+        batch_size=2, max_steps=1, wandb_project=None, device="cpu",
+        freeze_llm=False, frozen_projectors=frozen,
+    )
+    model_config = ModelConfig(
+        vocab_size=100, d_model=32, num_layers=1, num_heads=2, num_experts=2,
+        d_img=32, d_ts=32, llm_backbone_id="dummy", modalities=["image", "time_series"],
+    )
+    dataset = _ZoneAModalityDataset("image")
+    dataset.active_modalities = ["image", "time_series"]
+    loader = torch.utils.data.DataLoader(dataset, batch_size=2)
+    with (
+        patch("transformers.AutoModelForCausalLM.from_pretrained", return_value=_DummyHFBackbone()),
+        patch("src.model.load_cached_tokenizer", return_value=_DummyTokenizer()),
+        patch("src.model.ImageEncoder", side_effect=lambda **kw: _DummyModalityEncoder()),
+        patch("src.model.TimeSeriesEncoder", side_effect=lambda **kw: _DummyModalityEncoder()),
+        patch("src.training.trainer_zone_a.EvaluatorRegistry.get", return_value=None),
+    ):
+        model = UnifiedTransformer(model_config)
+        if frozen == ["unknown"]:
+            with pytest.raises(ValueError, match="Unknown frozen projectors"):
+                ZoneATrainer(model, train_config, loader)
+            return
+        trainer = ZoneATrainer(model, train_config, loader)
+
+    unwrapped = trainer.accelerator.unwrap_model(trainer.model)
+    optimizer_params = {id(p) for group in trainer.optimizer.param_groups for p in group["params"]}
+    for name in ("image", "time_series"):
+        for param in unwrapped.projectors[name].parameters():
+            assert param.requires_grad is (name not in frozen)
+            assert (id(param) in optimizer_params) is (name not in frozen)
+    trainer.check_parameter_status(0)
+
+
+def test_other_trainers_reject_selective_freezing(monkeypatch):
+    from types import ModuleType
+
+    for name in ("torchtune", "torchtune.dev", "torchtune.dev.rl", "torchtune.dev.rl.loss"):
+        monkeypatch.setitem(sys.modules, name, ModuleType(name))
+    sys.modules["torchtune.dev.rl.loss"].GRPOSimpleLoss = object
+    monkeypatch.delitem(sys.modules, "src.training.trainer_grpo", raising=False)
+    from src.training.trainer_grpo import ZoneDTrainer
+    from src.training.trainer_native import train_native_ddp
+    from src.training.trainer_zone_a_vla import ZoneAVLATrainer
+
+    config = TrainingConfig(frozen_projectors=["image"])
+    with pytest.raises(ValueError, match="frozen_projectors"):
+        ZoneAVLATrainer(None, config, None)
+    with pytest.raises(ValueError, match="frozen_projectors"):
+        ZoneDTrainer(None, config, None)
+    with pytest.raises(ValueError, match="frozen_projectors"):
+        train_native_ddp(None, config, None, 0, 1, 0, "cpu")
+    monkeypatch.delitem(sys.modules, "src.training.trainer_grpo")
+
+
 @pytest.mark.parametrize("backbone_id", OLMO_BACKBONES)
 @pytest.mark.parametrize(
     "modality,patch_target",

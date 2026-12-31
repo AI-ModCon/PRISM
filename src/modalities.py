@@ -46,6 +46,7 @@ class Modality(str, Enum):
     GEOMETRY = "geometry"
     GRAPH = "graph"
     DNA = "dna"
+    CRYSTAL = "crystal"
 
     def __str__(self) -> str:
         return self.value
@@ -98,6 +99,7 @@ def make_dummy_batch(
       — the DNA encoder tokenizes text inputs itself, so the dummy is a
       placeholder text example rather than a pre-tokenized tensor, matching
       the shape KEGG/variant-effect examples take before encoding
+    - crystal: one dummy cached per-atom OrbV3 feature (1, 256)
     """
     import torch  # local import keeps modalities.py import-cheap
 
@@ -121,4 +123,6 @@ def make_dummy_batch(
             "question": "What disease does this sequence exhibit?",
             "answer": "No DNA sequence information available.",
         }
+    if m is Modality.CRYSTAL:
+        return torch.zeros(1, 256)
     raise AssertionError(f"Unhandled modality {m!r}")  # exhaustive

@@ -37,6 +37,12 @@ implements `forward(inputs) -> (B, T, output_dim)`. Two other members matter:
 
 All eight are re-exported from `src.encoders`.
 
+### Cached OrbV3 features (experimental)
+
+`CachedOrbV3Encoder` batches precomputed per-atom features for the crystal
+modality. See [Atomistic language models](../applications/atomistic_language_models.md)
+for caching, datasets, and split audits.
+
 ## Time series has three backends
 
 `TimeSeriesEncoder` is the one encoder with a mode switch, selected by

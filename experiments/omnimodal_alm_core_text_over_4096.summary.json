@@ -1,0 +1,3619 @@
+{
+  "format": "prism-alm-core-text-length-audit-v1",
+  "complete": true,
+  "max_text_tokens": 4096,
+  "tokenizer_json_sha256": "3557b87c25173714d4422a0d738831656e98430d25d923f8aa1b419957e86c98",
+  "narrative_source_manifest_sha256": "98a3adbfe75d3fad2633883ef3dfc872e304d20b5e01cb42b847e0dc19fa706a",
+  "output_sha256": "dcdf8f505520313cddb16efe7a1f0f678224ab92b6488cfa35d36964acfe641d",
+  "scope": "Narrative training rows exclude held-out indices and cache exclusions. Both potentially sampled narrative targets are included. Text bucket records are before rank-dependent deduplication.",
+  "shards": [
+    {
+      "kind": "arxiv",
+      "shard": "shard-000000.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "4f5c3bcef3e86627614d6d9059202ee08dcd692666e61261be1a054b884d117b"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000001.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "6f90827e658de3b1efa1c0a4125f1cf3f05fbaf8db78cf5b4182721357fee0df"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000002.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "412e324da144011c8ec68bef8f78aec4005a1eb87ba8a729c2416a8baf5eacc5"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000003.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "d0a4e7088d94fee3f618d7756637e8ee241dac95b4ef78336300ecaf2e674730"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000004.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "b403a1020970c5bd11991f3b33a616447cf8304fecbf6e0af3fd9188eb1ad237"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000005.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "094e6154b84b7b507144fb4085d14937f8d61d667195a52ffb9542306d240ba4"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000006.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "0a1ae7040487cb0ab63a821a500fdd1e209101cdbe85a82d721219fd1556e730"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000007.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "9b5e629e2029a74d015755bf8c0dacd88b634ec66952f3d39fafab14de0bda05"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000008.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "55c95b30a16269c422daa04ff9c6c95402a976ccaa8e33c26712648b4aea743e"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000009.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "6dea80fcc4687eab0dfcda878a2cfc05bef2457c398ab320911548a0d4b0f492"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000010.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "43896c76e829954958ea61b89b587027e7f995eefac58318c74dce2197da5654"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000011.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "6caf526b85edbb36c6f26a1c485b4fbb8753fa86420fa5118e161e06c85aace4"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000012.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "be57251ab011edb4f93fa4c01f7004c11db5bb984a2e58e2e947f8560de8ea38"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000013.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "c30d651ed564e4e10dc1d1686f8a234bb7d4b30d6a9027a7b18d0052c987e6a7"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000014.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "d70ce4a56e52372301d93e42b08aacd9aa1a1a5e98900581a2550c8e7e8e7cb0"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000015.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ce129751dc37160a753c489c39ef660db4857935d65f26b8be1e18aa7088e6ef"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000016.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "54248dad95363bd144026a019f4b34855b07a3f3bc194bc823f17488d9009e79"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000017.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "6d9b41b9ea37c17c6ac3118c500a890d737c23c5a6d3dd72a80a32059674be6b"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000018.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "7e2f37f18748fcb71ff85ce5e8453b96a5e763918c3f78300fa5963c4652eed6"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000019.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "5acc08420f821eceb15cc61c1444fe9d44a645aa9c11b700481bb722dd0bc13a"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000020.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "1ae4a444d4812dfd0d94accffe2d87e4e300efd8f4243e78848d4db62c8d6cef"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000021.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "1b8e82dc4ae1c1ba08b7164c85d057b45770b8d822701b35d5d6bfc9e58e1525"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000022.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e0fd488faf12bebfa9134cf6255e9b87410f487682f754793960901d1dd2b76b"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000023.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "c43721e38620acfb90a376f4b99a8db2e92a70ef01823758cbf7daf6c02d1021"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000024.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "fda98a4b88a4fa10048e9fbd9c7e907ac8681d06819e6fb14c911d08283a4194"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000025.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "9bcd5c76a1ad6966d349092790b17d6e38f5a3c529d9da5378b6c8bff91dff81"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000026.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "79f78d3e559d767f80c30320c91eda901bd9d31bee38d618bafc8bbe1de2b60f"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000027.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ae72e93503f33997c266ce3306949c350f4df2835ed7496e5859101cb5a5817c"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000028.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "9a830adc5bb2da0b4de852da37c5e4008cf63fa542e90372dee3e1c33052bb8d"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000029.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "143538f79fb53f465596978d0ef105ca94d1cbf3f50868aacacd29f7e332ad18"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000030.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "846f38bbff7862b76696137f347ed60dda806a6795b861c65799501f3c5b23b3"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000031.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "b7e70982fc0b3b1784b737ee627fb0191a8b962eeffe91cf05ab34405baa672b"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000032.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e969ddcd8589e688f01ce36e1ba612d03e2c0837b1734f06d67bf772f7850119"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000033.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "5edf9f110c2d8180f48c1a858fdecf19b5a0b0b9c80a7a27deedfd8c4ef28930"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000034.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "452e9757eff25ad1b6e468b13946ba0a06fa0df40b2b40fca23d778c874a9b4c"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000035.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "67cda983370cdeb5e7eea8d02dab62894c0280e45c4a15015c61749c9e02d8c7"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000036.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "b98bce5346efd5d49619af7054c05663cde7eba2ef9582858950792e1f788ad4"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000037.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "9eb7a3b6283eded130b6d4741429c8cb72c3db0597269c2618b80c0baa738453"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000038.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "85dde2ff3da77dbcb8f3efebd88cc497353e5de5af960b4e9e8977e9493f7846"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000039.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "28958a7fef3933adb47eb30c94e8eba71be2a137e02dca9260a4e707ed2062a1"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000040.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "b0275d490b85efcf377addac028f1dd37128063a820f8c7f44c681435e1e7cc3"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000041.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "52970a6f3731c24a7267d5bf87ecb8648584b95364727a7bf169ac4f8a238e8a"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000042.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "4acc11085d761903ad2b2a6bbcacf1e624f5dc7fb98a10065c227802ddfac9ef"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000043.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "fd860a6dac42557550996220147408bad4d34c26509d548180da1e6c23ebd1d3"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000044.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e82418863dafcc248d46f08dadbf0e65c6e8895dba716544d57fc86fed875e9e"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000045.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "08ed629c60cff59b1ade562b40a5dfd3baa5cf830ee1fbec7c1def3597903407"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000046.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "91905310dcabb176ea36dad498aaf3f82f40023e38e84d9425f8498e064dc5b1"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000047.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "8863e43cd293de22b3b26303ba9e47533c2dc7e275cd642c87a7b35a684b7eae"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000048.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "f9c46a974799f6d532d51e258129a6bd5e672a392dc2dac0ca603c7f662669e7"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000049.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "17a71f5f68d1ee37d70d1bc747e426783e66fd3512fab2b34a1e7f14f9d7adb4"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000050.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "29ca16dcf6305ddcf30d1c746e784988d71f7cf1e70e51b92b8dcacee314fe3f"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000051.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "d7c060b0fd04caa12066f82efbd0039c3e1898e3407b0c76b4f108886cd98203"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000052.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "bba3612afc1f68f13bb98126ce4c715e0d9350eea0adaf9506e3064540cf0da1"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000053.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "1198f7c72b45a95e55477fedad2854efae789e1ed33a8b2dc494833deba9f1c9"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000054.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "8b5eabc48e0ee6f509db9b3610e8af2640b55d90d34b2f6faacad078794f5f80"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000055.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "113cdfab1bf9342238abb39f0bc6ce3805fcfb57c9cc66a56ffd31b90fa99095"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000056.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "b339b379b1db94150b5b885189b571499e1a69f6cc0d430ad06ac89c59a0e362"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000057.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "cd2d782545a4a07cbe9defbe8a6134ff04c1c10420a4ab45d86235f0726c287c"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000058.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "2c6af41acf693a87bd56bb1f628bd9ba8c7aeb7c7e7917078d9ea77d36da1166"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000059.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e945617044acf97441baea114de4fe8d191626a8c537b0a8ff991d96d76d2795"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000060.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e7e6d54caff541f043d4d0bc99e4d45f10934e5322dd78e679da46ecf312a6a1"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000061.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "1b0e7dabef4b3fdf8c1767db79b848fbd564cd7023e9d0e3aa3ef693bee2aefd"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000062.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "850cf8a0568f2cfede69045875b36acd987c075164a3daf53cd146644b292f32"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000063.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "6c194a12fb7ae71b62848df8e94cb09cdb1257d25d376997e9db60c848c09883"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000064.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "4f0128742f757fbff210f5c68896ab3d094fa48e88e3d6b9108bdf0f946032ea"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000065.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "82fc8db83f56b2e5167bb103ba386a32b885d1aa393ac8f2c8cccf9e6ded7d0e"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000066.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "32450b394a8138a281251103273b75e82aba7cdaa1e62c3b643197c860a58b7a"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000067.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "9d0644fb49141d402655214bd62a0117d6d5c2a681bb73fdb06d9e2781fb5eff"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000068.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "f869fa83a9e9eebb6dc936c86c7a1c1cc70e28037bba7e38589ae3d1857e01df"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000069.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "c4d52b80fe27539d960050339dbc53595b63d36f036e3c10f6d0a4948987657c"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000070.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "a81b9a13e2a58dcfbfb74132804ed114d81ef2f21eaf0e48bd65914fa92ae051"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000071.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "22869baad4860bfc7cf9e079d8cdd21e71f679ecb310bb2dca82ddff90bb1d6e"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000072.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "4119da30f1ac3dcb8c11f9344690335535c461dca60a783a7862f0038341428b"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000073.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ecf7d2211fffadd722f446580d84b66b8faa647ef54eeaba5ae075c9ed8c3907"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000074.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "7385f728032f83a74f37684761c3bcdff3b7f3db846c201008da721ec77a8467"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000075.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "558a7f994e44311328e5006ebcbe258d1928d7f02edbdb9c21fb0cc9bc121ece"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000076.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "2eb7c6abfc11d4f214df92b1a50d18061e81731fdfc992b2ea0039180afeb761"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000077.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "f673ace479d101975e5aef40003323c875d8f991ab1ca21dd86935c68bc704c5"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000078.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "4db245e632256e3fbde8229ce9c35cdc79ba802a8090f246f4c46dac3da7a6e8"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000079.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ee2f8dfdd60a1c59e1511bbd3513336f488f9ef791df6900994c50f5135a8f04"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000080.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "45369f8d0d97df6dd893bc44103b8bedfa9f0ceb9fef829cfca8abca8e99dc39"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000081.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "dcb9ff41415a0413217ca581a63b1bd8c76636071237aed9e5da47a1d64340ba"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000082.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "c39dcf03d625172a728e487256545d61a1129cf2ce5500f4cf85c4cc8e0a0bce"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000083.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "3839a4ed3eafa6119de975663e41d15ce43ec0808f2587b3b80a7121bd902210"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000084.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "72d51c323e6981b7998b8165f8574c733d705cdac9897d40e792e1011a40ee7a"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000085.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "a188a90e548fd41c431e5ad1d343d26eb2ffbaf6b313f418af4447b2a05df565"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000086.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "c86845927604819e3344ca81c77a41e2191faba13520c8d819e4a586b1de9345"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000087.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "a8ff5f17e9f1834cbd728075e2366e99bd2fdf3a7b1dbc88bd1aea78e504676d"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000088.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "a290aa03ef214086fb985606d916aa88c2c93d1a6c99253ca8f44b7075065cf3"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000089.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "6b5f529f5c7db68e56aa1183e0c466f104c8a039e533b5b9923e3147b231887b"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000090.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "47c35814fc241d114ae9e401e8e8fabdb6ab42c9fd12e3af8287de89659502db"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000091.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "8a11fab3d10c25219bde8e53708a6710e4f625cff74288daf225921ae36d855e"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000092.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "5203e68b08a6bcc2259cb271519b7c61861f01682c43443938e26c0c08dc46e3"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000093.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "5a061168b2d5d181f6342899968f07e91071ac8d2c87fd388ae4ba171a1cca97"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000094.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "375c634e19a8e4d12b4fb237f2681a1795376d9adb900be4e63c536164e526f8"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000095.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "769baa6a77fb660e40ec8288d5efdfe8db3e60b27b4cb684c0a5e7213ac2e7b7"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000096.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "13bc695df170a6ea2e2aacb45a29d673aac46578b80162670d719bd8f190b381"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000097.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "46f831792017266fe9b265adfc9d224c3ead2e09ecec7bed83ec9b377f25e3cf"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000098.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "60713d6e8041046f49fe1601daa071a507d5072df02e65280a7284b9de8c04d4"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000099.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "5697a01574f2f466ba38ec79c830b2c5ae4b837b557c2c73d3c4c0d47a87b627"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000100.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "7b5cf2228981968bf451f22311a0a99a5ca7682aab754e611a5bce9888e168b7"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000101.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "d631e96eb0a31d3950248408f6b599ef53aa80b37ce608fea0bdffa371bc9bb6"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000102.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "f0cfb3f9d0b6a8a62af3a80a3e32adfdeb420479131ae046dc3d8a8840133caa"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000103.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "bec481c012a21f5cd6de16a2757e70f142852764cc45fe13e68239bd931e685c"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000104.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "f25a236398218dfff117237346d5c1442514f968998a71351c769b4ac2ef0985"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000105.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "f2ddce2afbb7ccc9da7e371607737df492781a79049355d8c838b53856bf4dc6"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000106.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "0377e8ed7b0b2c0acca81dd3e3b067e61027556022d7562daf9a55b9fe2652e9"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000107.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "654344f808e74cb8a3fc42bff20d8105d038bd233d8861ea6fcf3ae998bbcfe1"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000108.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "5efacc39e4ba968beb2a03c7c68bf56f35cfc4d444bda1fb3440f7be2d48d509"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000109.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "948c9bd6df41d0d7af3d38c217bc2314444706934d85ade648e8ea75f32f659b"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000110.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "57a605c0a109a3be46838d1e65d125533dc3587dcf180f6836600aa9bbc569ee"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000111.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "d3927b85cb460f4418069063a0b04657c1c3b82f587066d346a64a2fb761b3ef"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000112.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "9bdebe47c4e73829b5bdbf2583009417b3dab3ab58abb1d5bf11a53378d2f955"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000113.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "4852f7f530d5de21e5f6951a4a026d935ab185714609deb58c79ac69f6708f99"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000114.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e6b199ca7efbd13891c8360271511e71c8350fa6613f3bbdf4e15d79d7b7b2ea"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000115.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "b228663c3e17ee573eb80603095966cc6cf8c103a5e269268d27d622c6072816"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000116.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "1c51482965f1a30d5f54cd591ba2e91a27acef990558190e7ec296b261a2cb17"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000117.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "c0845c15c0c47d869835913f233241529c8160c7f2c928550d4726f52e0f3890"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000118.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "34974124026fee771b2c17f76c524185c69420c314fed3f69f5b062860af7c02"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000119.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e67ab8c7bcf85b5025f78218b6186123377ca7ab8f8f4e99ce8cac9a8e8ded55"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000120.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "05180bef896a370362eb1de7315e9d223f55a6bdb91df36a4a310e4462d80d4c"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000121.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "a43ec29e02589a7fe87c714faf2c36494264765058ca956f4cc6429b758c5905"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000122.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "6ce27ac6caea0262918f61d7e1fb398f8eeb32ab002bd44c57bfe12fa299987e"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000123.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "8860b32382a0c20671d401d9028f735a3fb32a8584677c00ba62f6306193c632"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000124.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e6d06294b120b07e6749bd589b478ea1a83e0b376ada0b25cd6bbea07906e7d1"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000125.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e0af85b098c31658f85abd54f37a032888015d62d3466bdf5dd76969433e776c"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000126.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "cd96ac39ed1253d5931bd6a84c309680d3f3f31b6ad5ad9373cc0bdceac49701"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000127.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ea16fc9a38b0efa56be7fbefe4d4a4e9c52dd6041293a19b493f87f6175e343e"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000128.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "70e46949334ab26061ff8b746e8562634992291c89771b14e500c71b179cbde4"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000129.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "c949fbb54ed92a96593b3f1e1256d97b7384b3ce575ec887a26565cea39bc1a2"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000130.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "af1a5da275216bdea3e883ea6b0b0e6be8e403a771e3a85f8fba71f035ce4b6d"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000131.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "33ffce9ba05f3868961fb6f3da64f031f9c5eb10fbc1d29926205ba09ef005a5"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000132.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "a3913f45244c5c6f0d50a77ab94924a481fefae6efd8d2cf17bd54c9c040544f"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000133.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "93abdcd0c257e22414415677af3de0676c7a2f360bf60d7f93798d9ed5852b63"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000134.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ef6aadf9e69f774e8d6545def64ed8dd87f06d1e4a4648dee5f3df6433670ef8"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000135.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ff5effbeaa8f3db686119d23c18b0bccb67c5f6dc7444a6eeeddea22911434d2"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000136.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "c7f9536389fc949aeeb64b6e585601f81cf8a45221b597efa1f72a23d2ed2615"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000137.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e14ddfee6d57d859596ad49d24343f6dcdf6161e88d649b5237627afe55588b6"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000138.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "2e11711546bfd0ab2fa355f72e37f3284ace08bbc2788ce30d65a8e168cdb662"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000139.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "7fe020e817f878ca802591abbf38cf4d6d7f043e3d8ee3d40cd091929c480433"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000140.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ce1af438b7b6b48f8bccbb0b62e9439183ce280210e16beca111d76242d50494"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000141.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "cf97f414d5de3ab4e1a8e621f42a5d1ee92d3bea5e3d4e5bf2091fc3b8146b08"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000142.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "88208f89565f3778dc26b4bb1101ee54868057e803dcbc75d68070f98eab79a0"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000143.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "62f0f8948ce13cc88b1b0347632c65c7ac7941550b70d6baba047155b4eee5f3"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000144.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "180d2915ddd7c9aaf238124768785638638f15bad6ab9589776ac4c74a74e101"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000145.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "875ae728d4fa676ca84d444c3081158f25436b7dbd2b18ea4854aeba9316576d"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000146.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "12e664ac33b7fdcced4f6df70190382df6dd658278c928df4da9380b997e1e2b"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000147.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ba58a911a6fd5c16230c56d33ac49bbf7d4e5e1f77ad2e8f5b8e05c41b90a589"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000148.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "3dce34b0db70c96efea810eba3d47cd96251e57c2929d0c1dfd2938a712f1a9a"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000149.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "8b53ee1007bd62ea0bc923750f2d54aaaba7d2a1622513fedcec4c06157a89e5"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000150.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "1f06a5f5ef6d3d6edc01f0e8af16d4d2fdf62b4a57ebca4c361d02f4c6854f2f"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000151.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "994e5c19f50aca8f49961bfe96fce9d1da9489d25b92a473dee16e60348576b7"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000152.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e5046d800051429245ee06d7e79657760c1830b1fd1f4f54c62e591d82d8310e"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000153.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "9c476580e5ad4e6539aef782e25455749bc6d3e621f63dda27e85fc5d0dd9790"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000154.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "4e350cde739c3112251f7321ae2c6149ed36a8889bc20dc2a6f827b192991b27"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000155.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "b32dbcd8cf6dc556f1a92c866449b24eea76ee3862cc0200d4a5143de34b6bd6"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000156.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "29f062feebbc4ad8a99936a74ef403e3a4860464dd7f36fafc841b79baa1e2f6"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000157.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "ece7ce9ddb1c4f55c85f4b026ccf88fa8f78a18f8eca75c7fdfe6ee2404083ec"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000158.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "97118f7fd97248be6a13ca6366bcb1e143c3d4bbf524e44f8a713c8bda0c2d92"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000159.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "f79f4b9e7ebc2d8cbfbd25086521dd47179cef1d9dd3ea30f9c63a39d2d03c8f"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000160.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "aa9be4a3843187804b849d93b95fb514fecb3f7aed579c7e940bc8a99ce86ca5"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000161.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "bcaf49dfd89271cce3961d060466253252e29ebca9b227a3191e990a389ed32d"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000162.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "c99ea65c5068175816dbed6b498487dfb18590ce8e96bc258a74d0131a0864f5"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000163.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "00925cb3aa91a9b8a6ab009b29c439ac7c07bbd4c18b0a96869bf1465de3539e"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000164.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "4dd73f89fe5bcb2f562da046c6e078fea765d7fd6837f2f47d7977d494560408"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000165.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "91446845764c974e830713719cb5a7437ccfcda90645b015a310f669b8e46cc8"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000166.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "4aa1ba660287d4f9d861b55b2eaa5366ec03ca0a674f74e67580f4fef2d9f008"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000167.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "a4213a35fa52e3516be08128893b7d833f39a63561e3ea18f77f65ea21f7c7b1"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000168.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "5c803323ea51d71c7d84e2c48574542f0ce7b73699c20c6a469bd88a161f4f64"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000169.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "32f0897404d65d56f09781223aa17d84982a9d8b9873067e3c6a8c23c7eaf5e0"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000170.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "1df09db89696e31603fe45373e30cdfd622c40ba3763d99a45473e7cf5190af8"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000171.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "3b0948bda7633e95358935f7a6c0417c691d6ef4760d6320ea146fbfb57e7d8c"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000172.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "2dac4bf1b5632f762b4652ffaac90b4ad8d825dcc32f38a41f07b59427fce042"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000173.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "299513f2007044404239997d179377e977fcc572e37add2d232c979295f6c496"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000174.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "e083d307bddf7261fe82a8131bb142ec617b5b68eda51941bad24b1604c4cccd"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000175.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "d058cf744e870f0ecbca388b696831df4621f7ea87dd46add1c62328b21c64f3"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000176.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "cfed3b3ce1e0ef0a81dc9c64f6be924b64bb7d6d805cadbaf88d862eb16059b1"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000177.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "943e8fdb81175e11c8d1b2d82b1df91126af9a834461e7e5e32824bd5aecd76c"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000178.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/arxiv:formatted": 10000
+      },
+      "sha256": "2c609c9130a9789a0c8ee96ac847284456e1b50313429a7079a57fcb4152fcb7"
+    },
+    {
+      "kind": "arxiv",
+      "shard": "shard-000179.tar",
+      "counts": {
+        "source_records": 6411,
+        "valid_records": 6411,
+        "alm_core/arxiv:formatted": 6411
+      },
+      "sha256": "ef61014880df9d79ea6d2deed74422c1ec8a4d0a9ce0007dbe8b21b6de98677d"
+    },
+    {
+      "kind": "camel",
+      "shard": "shard-000000.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/camel:formatted": 10000
+      },
+      "sha256": "2cf0e58f4e5ac444b6cfd360968b8520af2f85619defb8e87beeaebf5ec135a8"
+    },
+    {
+      "kind": "camel",
+      "shard": "shard-000001.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/camel:formatted": 10000
+      },
+      "sha256": "02b240a246fe04bc59382786765c483c189ff34cd58fde3cf6ecb7c56ba6760f"
+    },
+    {
+      "kind": "camel",
+      "shard": "shard-000002.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 10000,
+        "alm_core/camel:formatted": 10000
+      },
+      "sha256": "f31d53b868f24ba0bb2ee5a3a66cf46acc84209d075abd6c188a1948e25590fb"
+    },
+    {
+      "kind": "camel",
+      "shard": "shard-000003.tar",
+      "counts": {
+        "source_records": 9500,
+        "valid_records": 9500,
+        "alm_core/camel:formatted": 9500
+      },
+      "sha256": "7c38dbd7c36b068bc5bdf1e43c76a36fc06859efe4a8ab853cc073ecc08fefec"
+    },
+    {
+      "kind": "mascqa",
+      "shard": "shard-000000.tar",
+      "counts": {
+        "source_records": 519,
+        "valid_records": 519,
+        "alm_core/mascqa:formatted": 519
+      },
+      "sha256": "653a62bd26a39aa46c1fff0d5c83f9cfe862a2fe0aea4254c1b4f40198950a96"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000000.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9926,
+        "alm_core/describe:formatted": 9926,
+        "alm_core/property_apps:formatted": 9926,
+        "held_out": 74
+      },
+      "sha256": "87696d67d0be6b5f15e63d4b5be796e0bf2381517ca6ecbb43509c7d1e9d1dcf"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000001.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9900,
+        "alm_core/describe:formatted": 9900,
+        "alm_core/property_apps:formatted": 9900,
+        "held_out": 100
+      },
+      "sha256": "a5fb36ce31d36b04de7fb9a4f7d8275eaec4d798b98a689e09f1b5632f2bf81c"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000002.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9922,
+        "alm_core/describe:formatted": 9922,
+        "alm_core/property_apps:formatted": 9922,
+        "held_out": 78
+      },
+      "sha256": "6318150dcb8d128166984b41fd98f27841c3c743792abe1dbd5edc4320328552"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000003.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9904,
+        "alm_core/describe:formatted": 9904,
+        "alm_core/property_apps:formatted": 9904,
+        "held_out": 96
+      },
+      "sha256": "d341490a88ff940082545836a35478269890487f2879e41c0808b6a8cefde468"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000004.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9912,
+        "alm_core/describe:formatted": 9912,
+        "alm_core/property_apps:formatted": 9912,
+        "held_out": 88
+      },
+      "sha256": "8748d754b9afdf2743d8575b72ce9870d7503a3ef3b6f16ba2d0273c08873a82"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000005.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9922,
+        "alm_core/describe:formatted": 9922,
+        "alm_core/property_apps:formatted": 9922,
+        "held_out": 78
+      },
+      "sha256": "d17900c324cff6330549fca4aeba90cf9320a63e21dd92782b637935ddfc430b"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000006.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9959,
+        "alm_core/describe:formatted": 9959,
+        "alm_core/property_apps:formatted": 9959,
+        "held_out": 41
+      },
+      "sha256": "c877f373fb299d964d029c9ee81da01f2b187e6a54da18ce08bf1f27e23c248e"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000007.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9961,
+        "alm_core/describe:formatted": 9961,
+        "alm_core/property_apps:formatted": 9961,
+        "held_out": 39
+      },
+      "sha256": "ec1c731575dcdd5fc585fbf6521625f63822da2130e312ab29713d25f3fd2a7c"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000008.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9963,
+        "alm_core/describe:formatted": 9963,
+        "alm_core/property_apps:formatted": 9963,
+        "held_out": 37
+      },
+      "sha256": "19dbb09d4489d686f957aa433cb8bd6e304c25bf8801a66ae8cfe45b89d2a711"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000009.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9967,
+        "alm_core/describe:formatted": 9967,
+        "alm_core/property_apps:formatted": 9967,
+        "held_out": 33
+      },
+      "sha256": "8b3311bb7f441ac7ee6b5f3da61be67781b0eade18cd63abd051fd88a0c95b98"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000010.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9961,
+        "alm_core/describe:formatted": 9961,
+        "alm_core/property_apps:formatted": 9961,
+        "held_out": 39
+      },
+      "sha256": "8fbc941710353a90bad4d742c076d901a3a4a84a8bc8412be4c9832f4e500ef5"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000011.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9963,
+        "alm_core/describe:formatted": 9963,
+        "alm_core/property_apps:formatted": 9963,
+        "held_out": 37
+      },
+      "sha256": "79bc7aec90d8f641dd6cd57b5a00229a3b0ed46ee55544838b89cd71277bb39c"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000012.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9960,
+        "alm_core/describe:formatted": 9960,
+        "alm_core/property_apps:formatted": 9960,
+        "held_out": 40
+      },
+      "sha256": "e760ac031bf9d44c9a60f2cc197047964c2d5baef7049f207f919b80715d49cf"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000013.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9964,
+        "alm_core/describe:formatted": 9964,
+        "alm_core/property_apps:formatted": 9964,
+        "held_out": 36
+      },
+      "sha256": "ce8d81918c8131829e014c4a16bc62cee8d5db2c440a4ab525cd19a00cf1709a"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000014.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9950,
+        "alm_core/describe:formatted": 9950,
+        "alm_core/property_apps:formatted": 9950,
+        "held_out": 50
+      },
+      "sha256": "8f03efe975920e9e11f69ae8a3d6b6a34d09f084078fd08ea3afdd95866559d5"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000015.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9950,
+        "alm_core/describe:formatted": 9950,
+        "alm_core/property_apps:formatted": 9950,
+        "held_out": 50
+      },
+      "sha256": "3c9002aa203ac15ecd799cb2820ca4299890d634b0a3fba34c6710ce322d3180"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000016.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9965,
+        "alm_core/describe:formatted": 9965,
+        "alm_core/property_apps:formatted": 9965,
+        "held_out": 35
+      },
+      "sha256": "91396c782cad0b0e65b2aff925f545909760332c01b4b0591a1a68b5277f55ed"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000017.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9956,
+        "alm_core/describe:formatted": 9956,
+        "alm_core/property_apps:formatted": 9956,
+        "held_out": 44
+      },
+      "sha256": "7f1f1e8c98052345088c3e560dd4b83757782891d278d6a65dde884ab38a454d"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000018.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9983,
+        "alm_core/describe:formatted": 9983,
+        "alm_core/property_apps:formatted": 9983,
+        "held_out": 17
+      },
+      "sha256": "7ec63a2d416148b0a0cee7b766aae0d6e1b55a0f9ab3ecf450388d407dde6b1d"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000019.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9987,
+        "alm_core/describe:formatted": 9987,
+        "alm_core/property_apps:formatted": 9987,
+        "held_out": 13
+      },
+      "sha256": "fcafa0760bfaf58859ce688bf9fa21265518020211f80310a8760f460cd396d8"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000020.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9983,
+        "alm_core/describe:formatted": 9983,
+        "alm_core/property_apps:formatted": 9983,
+        "held_out": 17
+      },
+      "sha256": "64a1e595256cb08a2a6427ec959b8a53f0e8ef68ff3f0669eb9eae198f856940"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000021.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9989,
+        "alm_core/describe:formatted": 9989,
+        "alm_core/property_apps:formatted": 9989,
+        "held_out": 11
+      },
+      "sha256": "e6577584d6c23cdcca6bb7470537cd209c31fa62f4ed8a2fb07b297b16758fcc"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000022.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9985,
+        "alm_core/describe:formatted": 9985,
+        "alm_core/property_apps:formatted": 9985,
+        "held_out": 15
+      },
+      "sha256": "6c6f21f1bce834f68de5cee440202f3b4cc8de0b29b210960fb6e7914874d455"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000023.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "80d0f5b42a5ae345352e270caf380711ffc37880f6c3a658bdaf75f29c352b4d"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000024.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "a0db2ae9a56bfbd84a5584fbc04105e8e02b98e65999cb5f932f0cfe08320cbc"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000025.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "3664ef5b8fc0a1ff08912b2600a1ef44ee2f07d0492ca6a8942a42066645bb75"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000026.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9987,
+        "alm_core/describe:formatted": 9987,
+        "alm_core/property_apps:formatted": 9987,
+        "held_out": 13
+      },
+      "sha256": "d927b790f68659b3db836cf76ab26109f27920cf58eeb6e3b82b165b7dfc3412"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000027.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9978,
+        "alm_core/describe:formatted": 9978,
+        "alm_core/property_apps:formatted": 9978,
+        "held_out": 22
+      },
+      "sha256": "28d072360fcd3db78843afb07a4500682fe6f52d55b41be98f1b332d1c6c7bfe"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000028.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9988,
+        "alm_core/describe:formatted": 9988,
+        "alm_core/property_apps:formatted": 9988,
+        "held_out": 12
+      },
+      "sha256": "63c86f6c9512fdb34189bdd2fab03471722d6b97e6caa0349ca4981e6e1c1e4a"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000029.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9989,
+        "alm_core/describe:formatted": 9989,
+        "alm_core/property_apps:formatted": 9989,
+        "held_out": 11
+      },
+      "sha256": "931c6076653067ad2d44c4065a89caa8f1f625e59c87222d96622373e53764bf"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000030.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9983,
+        "alm_core/describe:formatted": 9983,
+        "alm_core/property_apps:formatted": 9983,
+        "held_out": 17
+      },
+      "sha256": "99323892470d2055492764969e945cd674b925367fc521b5bacc11bba411abbc"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000031.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "ce2630ea340d55af5cfac1a452b9600ba6dd92c27f3fffd61915868094514fe5"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000032.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "1ce10a6b94bf61620f6717bb2c0e1bfdb2682a7e628c927eb1c1d3b78b19d8bd"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000033.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9989,
+        "alm_core/describe:formatted": 9989,
+        "alm_core/property_apps:formatted": 9989,
+        "held_out": 11
+      },
+      "sha256": "f47af704a210f7b859fabc08551eab3cce0f1dab1d3ab73cf7735f6cae6bf30c"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000034.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9984,
+        "alm_core/describe:formatted": 9984,
+        "alm_core/property_apps:formatted": 9984,
+        "held_out": 16
+      },
+      "sha256": "ea273cfc5673f29a683a5ae8b2f2a99d22b63fea58e1ac121b160f7b30e113fe"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000035.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9987,
+        "alm_core/describe:formatted": 9987,
+        "alm_core/property_apps:formatted": 9987,
+        "held_out": 13
+      },
+      "sha256": "9af281a6aee9eeee919291704002cfa1b5eff43230a1292eb01e592e1a531e58"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000036.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "05185d71b5cd4f2dee2f8de06ae18f7e66cec5e054be324fd4973cac76ae0474"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000037.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9987,
+        "alm_core/describe:formatted": 9987,
+        "alm_core/property_apps:formatted": 9987,
+        "held_out": 13
+      },
+      "sha256": "7ff12221b96e3976da21ae66efa052577249db93b442162b13ce0da69432633b"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000038.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9988,
+        "alm_core/describe:formatted": 9988,
+        "alm_core/property_apps:formatted": 9988,
+        "held_out": 12
+      },
+      "sha256": "9198b454c0fb58f703df2318965f3641a6b919a8706dc25f8fa167972e4e6d81"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000039.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "4acc08ece531d152a616a2e7a5e3df6d21df813134e17cadbe0db4367ae9117d"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000040.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "6d3511c686073cac6af032289d799a984448dbfa6cfd73774f2134e6e2c7b379"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000041.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "723a05eee4335e3f88986edfdbde55b0fc734291aec7c0a4fb548dbfde8d16e2"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000042.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9988,
+        "alm_core/describe:formatted": 9988,
+        "alm_core/property_apps:formatted": 9988,
+        "held_out": 12
+      },
+      "sha256": "660e55a3b636909a71347ed7c99efda6233e71e9b934ae619f7d9959fe7cd111"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000043.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "6dfa3730cc46a75b1ff85fb29d12722180b8869f5c276ad665c8993773d4e9c4"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000044.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9989,
+        "alm_core/describe:formatted": 9989,
+        "alm_core/property_apps:formatted": 9989,
+        "held_out": 11
+      },
+      "sha256": "1d93a60583bc8092970ca4aaab38cbe2984e8c3817c4fe396becac410d95ad0e"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000045.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9984,
+        "alm_core/describe:formatted": 9984,
+        "alm_core/property_apps:formatted": 9984,
+        "held_out": 16
+      },
+      "sha256": "c709c5045a23d1eecea1b1a20ea66f0db4a1b1c49dccc1e4e95bc9e14451b5fc"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000046.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9983,
+        "alm_core/describe:formatted": 9983,
+        "alm_core/property_apps:formatted": 9983,
+        "held_out": 17
+      },
+      "sha256": "3e036915be6a47c6dce23058572a978e75c1be8b1077a23a9c55b4e604366e37"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000047.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9989,
+        "alm_core/describe:formatted": 9989,
+        "alm_core/property_apps:formatted": 9989,
+        "held_out": 11
+      },
+      "sha256": "30dff4d1101df6a1d513f4afb0707e829487351e34821739abe38dd76c95bf9b"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000048.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9985,
+        "alm_core/describe:formatted": 9985,
+        "alm_core/property_apps:formatted": 9985,
+        "held_out": 15
+      },
+      "sha256": "a012e300eea7cf7076f2888d1bca95ad6cc3efd864baac7c43464e10ea11c051"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000049.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9987,
+        "alm_core/describe:formatted": 9987,
+        "alm_core/property_apps:formatted": 9987,
+        "held_out": 13
+      },
+      "sha256": "1843e1cb0aa33291eb920f63850b3e68f8b40e9b9d01130b52758ea05c214146"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000050.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9991,
+        "alm_core/describe:formatted": 9991,
+        "alm_core/property_apps:formatted": 9991,
+        "held_out": 9
+      },
+      "sha256": "ba30ec741d7d3ba5b83106cc97192c0b3dcfc5f41046966d6225ab2e5447d97c"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000051.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9986,
+        "alm_core/describe:formatted": 9986,
+        "alm_core/property_apps:formatted": 9986,
+        "held_out": 14
+      },
+      "sha256": "130498a15209e424cdd9d36f1bca03bb2fc386971c9038fd74676fb167ba314b"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000052.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9987,
+        "alm_core/describe:formatted": 9987,
+        "alm_core/property_apps:formatted": 9987,
+        "held_out": 13
+      },
+      "sha256": "0e66997bd2cf55d249706603a57b8649b3c894f7e786ee0b18619e2d2660afc2"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000053.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "cc70cda717ba88bb0fed111b044b0419cb59253def1b7f17e439c26d713da890"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000054.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9991,
+        "alm_core/describe:formatted": 9991,
+        "alm_core/property_apps:formatted": 9991,
+        "held_out": 9
+      },
+      "sha256": "c6476e89bde0523c5831f0669c15ec2b71c8488a1df4211ad4d3b5060d8cea1f"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000055.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9983,
+        "alm_core/describe:formatted": 9983,
+        "alm_core/property_apps:formatted": 9983,
+        "held_out": 17
+      },
+      "sha256": "e228e086d67076d9004b8f7aee42c5050d4df52c1c346d96430cb99ea47ab2e5"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000056.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "3637b9e811b5d1936b409eaf455a390e1cc0e81b433ecd4723502c82f15005a9"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000057.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9989,
+        "alm_core/describe:formatted": 9989,
+        "alm_core/property_apps:formatted": 9989,
+        "held_out": 11
+      },
+      "sha256": "1a5c9d789061887e0fb2faf991d5824bbc778e8261052887b762610e208b7596"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000058.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9988,
+        "alm_core/describe:formatted": 9988,
+        "alm_core/property_apps:formatted": 9988,
+        "held_out": 12
+      },
+      "sha256": "7f6dc2a109d7ac5e1350b51df44f9b619d88f519e64c8e62f662a3633f7d2592"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000059.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9987,
+        "alm_core/describe:formatted": 9987,
+        "alm_core/property_apps:formatted": 9987,
+        "held_out": 13
+      },
+      "sha256": "be157ac4a0c6730914df0362254d6c62bf40b4a48653818924ac7bb237ada229"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000060.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9996,
+        "alm_core/describe:formatted": 9996,
+        "alm_core/property_apps:formatted": 9996,
+        "held_out": 4
+      },
+      "sha256": "f8e6fc190759d7a7a122fd367fcb2f2186fca87f2f4d53adfde25e4583da84c7"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000061.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9991,
+        "alm_core/describe:formatted": 9991,
+        "alm_core/property_apps:formatted": 9991,
+        "held_out": 9
+      },
+      "sha256": "6b25af78304203823fffea0642298e79b349ef7c88926c76c3b261f65312e799"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000062.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "3075c4201eec3f7d1f0028361fde7da303b0eedfdf62451a0aac3421c0fecfbc"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000063.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 5
+      },
+      "sha256": "eb78a2f12acda6bb457b64261072377da58819dc88b2d9dcd77e808ad0a30ec7"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000064.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "a5ec30e019de227e2d17c53ebaae220460dfcc272cd1690a24e942bb55e6e752"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000065.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 5
+      },
+      "sha256": "c530a5813f56b59520cb7809911cf53ec68624bcb7e7f2c69ad2608bea4f8ac7"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000066.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "6ca7b0d6ef0bf641b9c9ab4012dcd0611f4537607473bb96cbf3f4463dfe5b4a"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000067.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "52bb77a1e7b97f4cc09862a28b5e4592b4836be93bff89b1c2e3468d978a1198"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000068.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9991,
+        "alm_core/describe:formatted": 9991,
+        "alm_core/property_apps:formatted": 9991,
+        "held_out": 9
+      },
+      "sha256": "b98800026c34675bc52b2b73143bac7bce7ea9b252714362495845ad9c4f6097"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000069.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 6,
+        "cache_excluded": 1
+      },
+      "sha256": "1d8798aa983fe7c92836e8cddf3885ffe62374d1e20d37939cc4ac31aed2432a"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000070.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "57e4424d46b29493c6da7cd7f075a8178577af16a226061bae9cf207d053d0e6"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000071.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9989,
+        "alm_core/describe:formatted": 9989,
+        "alm_core/property_apps:formatted": 9989,
+        "held_out": 11
+      },
+      "sha256": "763332cd13ad0a616dbf15d6c5e739e9c108252f5cd630e6687d27ee9cc4a39d"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000072.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 5
+      },
+      "sha256": "345929e26cfcb9cbd3ada6e9f7cf40a79b076c8ad8354a2a4c2eeeccbd84d205"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000073.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9999,
+        "alm_core/describe:formatted": 9999,
+        "alm_core/property_apps:formatted": 9999,
+        "held_out": 1
+      },
+      "sha256": "778c15e2ab0ac124bd02aa874b1c5abb54bfbfeca773296ba7bb1ddf2cd99b3a"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000074.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9991,
+        "alm_core/describe:formatted": 9991,
+        "alm_core/property_apps:formatted": 9991,
+        "cache_excluded": 1,
+        "held_out": 8
+      },
+      "sha256": "a17a8214a0b473b58a615efbee9d5d78adb060832495711e14e2dff6cea8724b"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000075.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "15d3191beda051a972598d6fb332b0b6efc617340e2bd1aa8152acd23c7830af"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000076.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9991,
+        "alm_core/describe:formatted": 9991,
+        "alm_core/property_apps:formatted": 9991,
+        "held_out": 9
+      },
+      "sha256": "84a8196f3cc7de4e7b8b6b323dbeffb03e6f14119a01915576593e271729de46"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000077.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "44d64fb50cc9d55bb2692ae3e688cd52ae3f4418928255ee5eaa3b5a219d062f"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000078.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "66789d5f10911702fd274be8a6bf188d7e1873bb3a0269943790e2c187065014"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000079.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "9571e6978ba6a135f046e22c6157015e83b9667e917e16cd262f9868477e87f5"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000080.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "24513bc817ca34c5be4681a6a828bf2c3a6f1e055769848860b9e7628f82f669"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000081.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 6,
+        "cache_excluded": 2
+      },
+      "sha256": "8c39c14b7c6e1d2b41ecd78c503374e944c5f4933972dc0f0df712d9c0876da7"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000082.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "ee49acd465c82c2dcff74ab050ff80a8bf2bc2a7b76b9f234a47d43d8e7b09bd"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000083.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "e0259d4e45b35853c845f90013dedd01023c3beff6ae087ac0b96379e0d5c374"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000084.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "9c86d207f57c446dce0f58a63b7a20b459e22f341ac1cde2ea67780e6ed89604"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000085.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "04d60d5545d82d684fa8814f953e1d564d36add831192dfb56c0f8e847197be2"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000086.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "6a91fe27bb259fb328eb761bfdd7d6106804a42fd1cfec71d84c8245d436f7cb"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000087.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "4e885cdbd5b4703e76ed70aa71300a277426caaab7d45288e776ff9fabda6c59"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000088.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "40c5ed632c69d603282331e3d65cd45952ba9ace8f1c9d89d1c6f4d60a026df5"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000089.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9996,
+        "alm_core/describe:formatted": 9996,
+        "alm_core/property_apps:formatted": 9996,
+        "held_out": 4
+      },
+      "sha256": "5f82f37fce63bfbf9d6f9c3f5a1043b94eb53fd7443f092ac5c44243dcf15aa2"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000090.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "d6d13302e95ec1e6eb44286ce5371ee13ac593e0a7bd0d49ccf88e4aee2888cb"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000091.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "9b65fbcc230f4be208d1ca6bfdd195aa0b1d1db23026f0a6c77a72728107032d"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000092.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "efda638b7a485aef87386ac7507620a8b413ad6e747db8ce06fa7ac4a0dd6b68"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000093.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9998,
+        "alm_core/describe:formatted": 9998,
+        "alm_core/property_apps:formatted": 9998,
+        "held_out": 2
+      },
+      "sha256": "ab953d5114a946d0539a2a923e2fddda15ab4eab69167160cc529dabfb83da9d"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000094.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "a5a524695ecfb6ba09ae20144d0d9ca4e091a9565ccf652f50bc760102ec2776"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000095.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 4,
+        "cache_excluded": 1
+      },
+      "sha256": "401bb9721d8d0e0ddd0a107afece4175e7c6a72fda26b972f7f79cf4d0ee2e50"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000096.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "ceca4b98ad42210df7caf66a423996eb63b3d427eb64d09a437913670981537c"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000097.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "693f52b520f0a61422b8c5a9e9da38da3a0087297ec82d0d7cc33fa8877d4897"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000098.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9999,
+        "alm_core/describe:formatted": 9999,
+        "alm_core/property_apps:formatted": 9999,
+        "held_out": 1
+      },
+      "sha256": "3f34d88302a4b7f4b36f55a7155db57962416eb456100a5d6b2c70694b699833"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000099.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "0e6a9a0e330d8e1bae2b85ba8fcb6bff17558e14da58f9c884e9f5c2e29ce97a"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000100.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9998,
+        "alm_core/describe:formatted": 9998,
+        "alm_core/property_apps:formatted": 9998,
+        "held_out": 2
+      },
+      "sha256": "53306293e244cfe30dad4a83b4924770a1a996e73dafa7eb72ce6043d2517694"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000101.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 6,
+        "cache_excluded": 1
+      },
+      "sha256": "c13f6bd9505050b55ecff9f9f5edca8c0c5a4a48ee4b15eb45d20b69a00c241b"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000102.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 9,
+        "cache_excluded": 1
+      },
+      "sha256": "974e4a7670d38319484334de5d6b419d0ca0a111ec262887eabd5b692669e513"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000103.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9996,
+        "alm_core/describe:formatted": 9996,
+        "alm_core/property_apps:formatted": 9996,
+        "cache_excluded": 1,
+        "held_out": 3
+      },
+      "sha256": "c007a638f1e26328d057f66f963a878cb0d09a1bd777f0f09af951f324805516"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000104.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 5
+      },
+      "sha256": "1c8d100f58294eccafbd61f99fceec56cfb28135e107c54c6ba349070c255ef2"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000105.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "063815f0df977333c061543b378bebcf7508b400e2d1920e139a6cdc37022bbe"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000106.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 5
+      },
+      "sha256": "9a3ed331957c688c895ef455fba21366f705586064b7f1f564eb38f49959f16a"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000107.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 5
+      },
+      "sha256": "f2c1a9e07cb0aca6aaa17ce2eacea9ea7ac47b350270e581213b9e0cfc21cffb"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000108.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9999,
+        "alm_core/describe:formatted": 9999,
+        "alm_core/property_apps:formatted": 9999,
+        "held_out": 1
+      },
+      "sha256": "3e0db7f72098fdeec622ddbcf0c5d643854bec720410ad24bc23467071869e1e"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000109.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "941375b7fb92e8af902995c3c62b7969d196678930a487f419b763c5d378ce17"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000110.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "f4c9e436cfb7dd1e22ed0c5eb8d29ce8dd96b128bc00c7d6ad65e566d475a781"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000111.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9996,
+        "alm_core/describe:formatted": 9996,
+        "alm_core/property_apps:formatted": 9996,
+        "held_out": 4
+      },
+      "sha256": "bdb18ea4230def7f0a281719706839ee0152005dd5046f2ef90296d20af48e3c"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000112.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9989,
+        "alm_core/describe:formatted": 9989,
+        "alm_core/property_apps:formatted": 9989,
+        "held_out": 11
+      },
+      "sha256": "daea1cf89aff6893895f70a0570b91c129b513b85e3f25d7b2718bbb7a130edc"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000113.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "e78c14a9082a703ffc49585a8d1ebb30bc12983d8c0638cb49af5d1a61d7e5da"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000114.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9996,
+        "alm_core/describe:formatted": 9996,
+        "alm_core/property_apps:formatted": 9996,
+        "held_out": 4
+      },
+      "sha256": "1e2c998c3a76fd2649468821418b6e308c05f9d16ff1f86e4a3addd77f2d04ce"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000115.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9996,
+        "alm_core/describe:formatted": 9996,
+        "alm_core/property_apps:formatted": 9996,
+        "held_out": 4
+      },
+      "sha256": "9c7f0a72fc27608e327dd5840f106cf4f7f8af979d90b01e145979f88d752571"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000116.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "0938617934e4d83a6411e7292085f6d0471ee15537b6daf50278269ea1559b2e"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000117.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "24da30e8248d41f4f717f1acbc9e2590b27507ebc4475de79cfbbda7f1bf6d10"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000118.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "e93bc1e75b025c2a1c953f79869023dccdc308dcd9eaa5b76b09599a46ecbefb"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000119.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "ba7728d111058b812ee4f886005bde72a80b2d965cec29c0e7181f628ea53a97"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000120.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9989,
+        "alm_core/describe:formatted": 9989,
+        "alm_core/property_apps:formatted": 9989,
+        "held_out": 11
+      },
+      "sha256": "55a5c7bed981b19037999469b13c26e4ae18e4e4d10e0991cb8ae6a3dc686e35"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000121.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "736f5926b3f836b725a069b0cb480adaec14fa868514c58910bd107f3fd1a08c"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000122.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9996,
+        "alm_core/describe:formatted": 9996,
+        "alm_core/property_apps:formatted": 9996,
+        "held_out": 4
+      },
+      "sha256": "7285abc39cf9f5bd7245f45865d2ed6aa09da45664d394f1d11c01bfbcd62337"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000123.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "720fb18929e0662f3cf390227274486cfee45674233a165c946072ca80f7df5d"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000124.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "962ce3c5f6c2aa0946b92cddd7f46945bcf9907347dd2117f6cba27ca1525258"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000125.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9991,
+        "alm_core/describe:formatted": 9991,
+        "alm_core/property_apps:formatted": 9991,
+        "held_out": 9
+      },
+      "sha256": "c2accbec34f320e62ae45e55fb046c69ca3c89493d63d721f74f5cccab1f18ec"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000126.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9999,
+        "alm_core/describe:formatted": 9999,
+        "alm_core/property_apps:formatted": 9999,
+        "held_out": 1
+      },
+      "sha256": "d312a01076e86f3b4d694b13050d543af1c5f9e886bdf9aae593dd693a5f7813"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000127.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9994,
+        "alm_core/describe:formatted": 9994,
+        "alm_core/property_apps:formatted": 9994,
+        "held_out": 6
+      },
+      "sha256": "5ba1769cf00aaa4b11d0568cfd5a7bf74f8826b5736974042ab547fe22f16734"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000128.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "32cd5c531bc2efc41aeb956370963f6ca213cdb57ad7c7abc280309c14f18b18"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000129.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9998,
+        "alm_core/describe:formatted": 9998,
+        "alm_core/property_apps:formatted": 9998,
+        "held_out": 2
+      },
+      "sha256": "4fd5dc607d5a73080602cb1399d3063b4456a75e90656af0b7f60b1714e24ca8"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000130.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9996,
+        "alm_core/describe:formatted": 9996,
+        "alm_core/property_apps:formatted": 9996,
+        "held_out": 4
+      },
+      "sha256": "222e37494499b2e16d45decb90c7b4dc7e88260f0c4a10fdf2135f6fa6c794e0"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000131.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "36180407b49447f28275e536a659597cd77999dea5a4a6e9bbd20fbbc8a80040"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000132.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 5
+      },
+      "sha256": "2a3d6d1dd0fbcb5e336067beeda58e833ec253d00fa8610e14089f9469ef71b0"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000133.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 5
+      },
+      "sha256": "b439a40597f825c5bf81e29828a427a160380d2882f6a63ee05c11c0b6ce20de"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000134.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "964b4f6e7784ad66518e2b9b1fbbcd52db4dea6f66966824f39dc6f5132852e3"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000135.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9995,
+        "alm_core/describe:formatted": 9995,
+        "alm_core/property_apps:formatted": 9995,
+        "held_out": 5
+      },
+      "sha256": "800cae3a454a92a3222ca0648744f5456c8e6cab5e337dabdaf3a7e257480246"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000136.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9993,
+        "alm_core/describe:formatted": 9993,
+        "alm_core/property_apps:formatted": 9993,
+        "held_out": 7
+      },
+      "sha256": "833a2786a938e26b65e7ac01b69fcd6597691c69dd8304a68b8a2bebc7408f1d"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000137.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "c225b78434548b18875b8c93ff010005a817ddb12201eda937aaed45f1d5933f"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000138.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9998,
+        "alm_core/describe:formatted": 9998,
+        "alm_core/property_apps:formatted": 9998,
+        "held_out": 2
+      },
+      "sha256": "0dfc60c23500b02866e7861a5e50aae5827bb29ba1f21204a74dd51057a94f07"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000139.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "a8c8d6957f09d656b90558f83103c126424ea4e3357e9bd4658659e9369f798f"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000140.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "1bbd30d1492dbd5378182a90867d451ccf4bbc166363308c3dcd47716a4d0403"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000141.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9990,
+        "alm_core/describe:formatted": 9990,
+        "alm_core/property_apps:formatted": 9990,
+        "held_out": 10
+      },
+      "sha256": "ab63c565ff018c316320e90db354eaa215fdaa0d5c5440325da6db9c85ef8eb1"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000142.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "29bf27d63b2480677bdf35022a8e4d803eee92b85e1162bd1770ed8ffcc67b16"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000143.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9992,
+        "alm_core/describe:formatted": 9992,
+        "alm_core/property_apps:formatted": 9992,
+        "held_out": 8
+      },
+      "sha256": "2a6501947dbc9be3019ce860dd202b7cadcba89b32d7ae16132e732e2b2dcb7a"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000144.tar",
+      "counts": {
+        "source_records": 10000,
+        "valid_records": 9997,
+        "alm_core/describe:formatted": 9997,
+        "alm_core/property_apps:formatted": 9997,
+        "held_out": 3
+      },
+      "sha256": "96d05ec323368248f4ac65dfa0c07159508d40f34718d198a6def34b2e0d6ceb"
+    },
+    {
+      "kind": "narrative",
+      "shard": "shard-000145.tar",
+      "counts": {
+        "source_records": 3493,
+        "valid_records": 3493,
+        "alm_core/describe:formatted": 3493,
+        "alm_core/property_apps:formatted": 3493
+      },
+      "sha256": "42206ac93b5f38e78688b4790a00e259986edf56912e78a1cff8961375bf18d8"
+    }
+  ]
+}
