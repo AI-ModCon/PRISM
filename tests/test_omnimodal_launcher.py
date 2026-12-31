@@ -55,6 +55,7 @@ def test_offline_preflight_validates_tokenizer_and_flags_missing_assets(tmp_path
 
 
 @pytest.mark.parametrize("preset", [
+    "pair_crystal_no_text", "pair_time_series_no_text", "pair_dna_no_text",
     "pair_crystal_tulu3", "pair_time_series_tulu3", "pair_dna_tulu3",
 ])
 def test_production_pair_overrides_use_frozen_1000_step_budget(preset):

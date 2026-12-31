@@ -31,12 +31,9 @@ REGIME_TO_VARIANT = {
 }
 
 PAIR_EXPERIMENTS = {
-    name: REPO_ROOT / f"experiments/omnimodal_pair_{modality}.yaml"
-    for name, modality in (
-        ("pair_crystal_tulu3", "crystal"),
-        ("pair_time_series_tulu3", "time_series"),
-        ("pair_dna_tulu3", "dna"),
-    )
+    f"pair_{modality}_{suffix}": REPO_ROOT / f"experiments/omnimodal_pair_{modality}.yaml"
+    for modality in ("crystal", "time_series", "dna")
+    for suffix in ("no_text", "tulu3")
 }
 
 
@@ -96,7 +93,8 @@ def build_hydra_overrides(
         if regime != "maximal_frozen":
             raise ValueError(f"{preset} requires the maximal_frozen regime")
         experiment = yaml.safe_load(PAIR_EXPERIMENTS[preset].read_text(encoding="utf-8"))
-        if experiment.get("preset") != preset or not isinstance(experiment.get("overrides"), dict):
+        expected_preset = preset.removesuffix("_tulu3").removesuffix("_no_text") + "_no_text"
+        if experiment.get("preset") != expected_preset or not isinstance(experiment.get("overrides"), dict):
             raise ValueError(f"Invalid pair experiment configuration: {PAIR_EXPERIMENTS[preset]}")
         merged.update(experiment["overrides"])
     merged["data.mixture_preset"] = preset

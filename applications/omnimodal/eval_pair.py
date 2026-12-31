@@ -103,7 +103,7 @@ def main(argv=None):
     if state.get("step") != 1000 or not (checkpoint / "model.safetensors").is_file():
         raise ValueError("Expected a complete 1,000-step final checkpoint")
     cfg = OmegaConf.load(config)
-    if cfg.data.mixture_preset != f"pair_{args.pair}_tulu3":
+    if cfg.data.mixture_preset not in (f"pair_{args.pair}_no_text", f"pair_{args.pair}_tulu3"):
         raise ValueError("Checkpoint mixture does not match the requested pair")
     if not torch.xpu.is_available():
         raise RuntimeError("Pair evaluation requires an available XPU")

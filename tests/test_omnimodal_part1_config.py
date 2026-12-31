@@ -77,6 +77,19 @@ def test_text_pair_presets_have_requested_weights(preset, tasks):
     assert weights == pytest.approx({"text_lm": 0.1, tasks[0]: 0.45, tasks[1]: 0.45})
 
 
+@pytest.mark.parametrize(
+    ("preset", "tasks"),
+    [
+        ("pair_crystal_no_text", ("alm_core", "alm_edit")),
+        ("pair_time_series_no_text", ("scits_qa", "scits_forecast")),
+        ("pair_dna_no_text", ("kegg_qa", "dream_expr")),
+    ],
+)
+def test_production_pairs_train_only_scientific_tasks(preset, tasks):
+    weights = resolve_hierarchical_preset(_load_mixture(), preset)
+    assert weights == pytest.approx({tasks[0]: 0.5, tasks[1]: 0.5})
+
+
 def test_step_sampler_frequency_and_zero_weight_exclusion():
     cfg = _load_mixture()
     weights = resolve_hierarchical_preset(cfg, "joint_6task_tulu3")

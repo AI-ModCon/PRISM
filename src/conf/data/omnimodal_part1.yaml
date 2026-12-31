@@ -103,6 +103,20 @@ presets:
     within_modality:
       dna: {kegg_qa: 0.5, dream_expr: 0.5}
 
+  # Production pairs: Tulu 3 is evaluated separately, not sampled for training.
+  pair_crystal_no_text:
+    modality_weights: {crystal: 1.0}
+    within_modality:
+      crystal: {alm_core: 0.5, alm_edit: 0.5}
+  pair_time_series_no_text:
+    modality_weights: {time_series: 1.0}
+    within_modality:
+      time_series: {scits_qa: 0.5, scits_forecast: 0.5}
+  pair_dna_no_text:
+    modality_weights: {dna: 1.0}
+    within_modality:
+      dna: {kegg_qa: 0.5, dream_expr: 0.5}
+
   pair_crystal_tulu3:
     modality_weights: {text: 0.1, crystal: 0.9}
     within_modality:

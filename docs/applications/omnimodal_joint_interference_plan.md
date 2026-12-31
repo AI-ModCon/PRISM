@@ -1155,8 +1155,8 @@ splits establish independence from released-model training.
 
 #### Within-modality pair workflows
 
-The three `pair_*_tulu3` presets use 10% text and 45% per scientific task,
-with frozen backbones and 1,000 optimizer steps. Their experiment overrides
+The three `pair_*_no_text` presets train on 50% per scientific task and no
+text, with frozen backbones and 1,000 optimizer steps. Their experiment overrides
 are in `experiments/omnimodal_pair_{crystal,time_series,dna}.yaml`.
 Periodic validation runs every 250 completed steps and appends task losses to
 `validation_losses.jsonl`. It caches up to eight fixed held-out batches per
@@ -1178,18 +1178,17 @@ generates eight candidates per row with 1,000 diffusion steps, and scores in
 the isolated CPU MatterSim environment. Other downstream evaluations use
 their validation splits. This subset is not the full benchmark.
 
-On Aurora debug job 9291221, all three pairs completed short six-XPU training
-smokes on staged data, logging losses twice and continuing between validation
-events. An intentionally missing KEGG validation root failed on both ranks
+On Aurora debug job 9291221, the earlier 10%-text pair configurations completed
+short six-XPU training smokes on staged data, logging losses twice and continuing
+between validation events. An intentionally missing KEGG validation root failed on both ranks
 of a two-XPU smoke without writing a final checkpoint. Short-run checkpoints
 were reloaded by both task evaluators for each pair on held-out examples. The
 Edit smoke used one candidate and two diffusion steps, followed by the
 isolated CPU scorer; it does not qualify the production Table 3 run. These
 short runs do not establish benchmark scores, full 1,000-step training,
 end-to-end PBS dependency execution, or sufficient training and evaluation
-walltimes. A minimal capacity-queue dependency check was accepted: PBS held
-the downstream job on `afterok` while the upstream job was queued. Completion
-and release of the downstream job remain to be verified.
+walltimes. A minimal capacity-queue dependency check passed: both jobs exited
+successfully, with the downstream job running after the upstream job.
 
 On the current Aurora stack, add the released-model Python packages without
 replacing platform PyTorch, and use the patched MatterGen environment described

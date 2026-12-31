@@ -1,4 +1,4 @@
-preset: pair_time_series_tulu3
+preset: pair_time_series_no_text
 overrides:
   training.max_steps: 1000
   training.eval_every_n_steps: 250

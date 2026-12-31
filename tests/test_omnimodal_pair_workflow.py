@@ -45,7 +45,7 @@ def test_post_training_failure_does_not_mark_evaluation_complete(tmp_path, monke
     (checkpoint / "model.safetensors").touch()
     (tmp_path / ".hydra").mkdir()
     (tmp_path / ".hydra/config.yaml").write_text(
-        "data:\n  mixture_preset: pair_dna_tulu3\n"
+        "data:\n  mixture_preset: pair_dna_no_text\n"
     )
     monkeypatch.setattr(evaluator.torch.xpu, "is_available", lambda: True)
     monkeypatch.setattr(evaluator, "build_commands", lambda *args: [["failed"]])
@@ -119,6 +119,6 @@ def test_launch_submits_training_then_dependent_evaluation(tmp_path, monkeypatch
     subprocess.run(["bash", "applications/omnimodal/launch_pair_dna.sh"], check=True)
     calls = audit.read_text().splitlines()
     assert len(calls) == 2
-    assert "PRESET=pair_dna_tulu3" in calls[0]
+    assert "PRESET=pair_dna_no_text" in calls[0]
     assert "depend=afterok:123.pbs" in calls[1]
     assert "PAIR=dna" in calls[1]

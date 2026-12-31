@@ -96,12 +96,10 @@ def build_pair_validation_loaders(cfg, model, tokenizer, collator):
     model_config = model.config
     max_length = int(model_config.max_merged_seq_length or 2048)
     orb_sha = str(data.get("orb_checkpoint_sha256") or DEFAULT_ORB_SHA256)
-    loaders = {}
-    if "text_lm" in sources:
-        dataset = Tulu3ParquetDataset(
-            data.tulu3_root, tokenizer, max_length=max_length, rank=0, world_size=1, split="eval"
-        )
-        loaders["text_lm"] = DataLoader(dataset, batch_size=1, collate_fn=collator)
+    dataset = Tulu3ParquetDataset(
+        data.tulu3_root, tokenizer, max_length=max_length, rank=0, world_size=1, split="eval"
+    )
+    loaders = {"text_lm": DataLoader(dataset, batch_size=1, collate_fn=collator)}
     if "alm_core" in sources:
         pairs = _require_cached_shards(
             Path(data.alm_root) / "understanding/describe/validation",
@@ -164,8 +162,9 @@ def build_pair_validation_loaders(cfg, model, tokenizer, collator):
                 rank=0, world_size=1, split="val",
             )
             loaders["dream_expr"] = DataLoader(dataset, batch_size=1, collate_fn=_collate_dream_batch)
-    if set(loaders) != set(sources):
-        raise ValueError(f"Missing pair validation loaders: {sorted(set(sources) - set(loaders))}")
+    expected_sources = set(sources) | {"text_lm"}
+    if set(loaders) != expected_sources:
+        raise ValueError(f"Missing pair validation loaders: {sorted(expected_sources - set(loaders))}")
     return loaders
 
 

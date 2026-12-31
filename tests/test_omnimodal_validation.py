@@ -48,3 +48,38 @@ def test_pair_validation_rejects_empty_and_nonfinite_losses():
     with pytest.raises(ValueError, match="Invalid validation loss"):
         pair_validation_losses(nonfinite, {"text_lm": [{"text": torch.tensor([[1]])}]},
                                "cpu", 1, nullcontext)
+
+
+def test_pair_validation_includes_tulu_when_absent_from_training(monkeypatch):
+    import src.data.omnimodal_validation as validation
+
+    calls = []
+
+    def tulu(*args, **kwargs):
+        calls.append(kwargs)
+        return "tulu-eval"
+
+    monkeypatch.setattr(validation, "Tulu3ParquetDataset", tulu)
+    monkeypatch.setattr(validation, "_require_cached_shards", lambda *args: [])
+    monkeypatch.setattr(validation, "_CoreValidation", lambda *args: "core")
+    monkeypatch.setattr(validation, "ALMEditDataset", lambda *args, **kwargs: "edit")
+    monkeypatch.setattr(validation, "DataLoader", lambda dataset, **kwargs: dataset)
+    data = {
+        "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+        "mixture_preset": "pair_crystal_no_text",
+        "tulu3_root": "/tulu",
+        "alm_root": "/alm",
+        "alm_orb_cache": "/cache",
+    }
+
+    class Config(dict):
+        __getattr__ = dict.__getitem__
+
+    model = SimpleNamespace(config=SimpleNamespace(
+        max_merged_seq_length=2048, max_crystal_atoms=256,
+    ))
+    loaders = validation.build_pair_validation_loaders(
+        SimpleNamespace(data=Config(data)), model, object(), object()
+    )
+    assert loaders == {"text_lm": "tulu-eval", "alm_core": "core", "alm_edit": "edit"}
+    assert calls[0]["split"] == "eval"

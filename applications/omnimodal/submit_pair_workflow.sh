@@ -49,7 +49,7 @@ add_env PRISM_ALM_SCORER_PYTHON "${PRISM_ALM_SCORER_PYTHON:-}"
 add_env PRISM_MATTERSIM_POTENTIAL "${PRISM_MATTERSIM_POTENTIAL:-}"
 add_env HF_HOME "${HF_HOME:-}"
 TRAIN_JOB=$(qsub -A "$PRISM_PROJECT" -q "$QUEUE" -l select=1 -l "walltime=$TRAIN_WALLTIME" \
-  -N "pr-$PAIR" -v "$COMMON,REGIME=maximal_frozen,PRESET=pair_${PAIR}_tulu3" \
+  -N "pr-$PAIR" -v "$COMMON,REGIME=maximal_frozen,PRESET=pair_${PAIR}_no_text" \
   "$ROOT/applications/omnimodal/submit_omnimodal_aurora.sh")
 echo "Training submitted: $TRAIN_JOB; run directory: $RUN_DIR"
 if ! [[ "$TRAIN_JOB" =~ ^[0-9]+([.][A-Za-z0-9._-]+)?$ ]]; then
