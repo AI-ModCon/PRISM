@@ -7,6 +7,7 @@ import argparse
 import json
 import sys
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,7 +23,57 @@ from applications.timeseries.eval_task_val_loss import (  # noqa: E402
 )
 
 
-def scoring_mask(target, target_valid, history, metadata):
+@lru_cache(maxsize=8)
+def _source_channel_layouts(path):
+    """Index source records whose input and target channel counts differ."""
+    layouts = {}
+    with path.open(encoding="utf-8") as source:
+        for index, line in enumerate(source):
+            record = json.loads(line)
+            input_ts = record.get("input_ts")
+            gt_result = record.get("gt_result")
+            if not isinstance(input_ts, dict) or not isinstance(gt_result, dict):
+                continue
+            inputs = input_ts.get("channel_detail")
+            targets = gt_result.get("channel_detail")
+            if isinstance(inputs, list) and isinstance(targets, list) and len(inputs) != len(targets):
+                layouts[index] = (record.get("id"), input_ts.get("path"), inputs, targets)
+    return layouts
+
+
+def target_history_channels(metadata, target_channels):
+    """Resolve target channels to history channels without using target values."""
+    history_channels = metadata["history_value_channels"]
+    if target_channels == history_channels:
+        return tuple(range(target_channels)), None
+    if metadata.get("task_type") != "forecasting":
+        raise ValueError("Non-forecast target and input channel counts differ")
+    source_path = Path(metadata["source"]) / metadata["metadata_path"]
+    index = metadata["original_index"]
+    if type(index) is not int or index < 0:
+        raise ValueError("Invalid source record index")
+    layout = _source_channel_layouts(source_path).get(index)
+    if layout is None:
+        raise ValueError(f"No source channel layout for {metadata['id']}")
+    sample_id, input_path, inputs, targets = layout
+    declared_targets = metadata.get("gt_result")
+    if (
+        sample_id != metadata["id"]
+        or input_path != metadata["source_path"]
+        or not isinstance(declared_targets, dict)
+        or targets != declared_targets.get("channel_detail")
+        or len(inputs) != history_channels
+        or len(targets) != target_channels
+        or any(not isinstance(name, str) or not name for name in (*inputs, *targets))
+        or len(set(inputs)) != len(inputs)
+        or len(set(targets)) != len(targets)
+        or any(name not in inputs for name in targets)
+    ):
+        raise ValueError(f"Ambiguous or inconsistent source channel layout for {metadata['id']}")
+    return tuple(inputs.index(name) for name in targets), source_path
+
+
+def scoring_mask(target, target_valid, history, metadata, history_channels=None):
     """Keep target-valid cells; for imputation keep only missing input cells."""
     if target.ndim == 1:
         target = target.unsqueeze(-1)
@@ -38,8 +89,16 @@ def scoring_mask(target, target_valid, history, metadata):
         raise ValueError("Qualified numerical history layout metadata is required")
     if history.shape[1] != channels * (2 if has_mask else 1):
         raise ValueError("History does not match declared channel layout")
-    if target.shape[1] != channels:
-        raise ValueError("Target and input channel counts differ")
+    if history_channels is None:
+        history_channels = tuple(range(target.shape[1]))
+        if target.shape[1] != channels:
+            raise ValueError("Target and input channel counts differ without a mapping")
+    if (
+        len(history_channels) != target.shape[1]
+        or len(set(history_channels)) != len(history_channels)
+        or any(type(channel) is not int or not 0 <= channel < channels for channel in history_channels)
+    ):
+        raise ValueError("Invalid target-to-history channel mapping")
     if has_mask:
         observed_values = history[:, channels:]
         if not ((observed_values == 0) | (observed_values == 1)).all():
@@ -50,12 +109,14 @@ def scoring_mask(target, target_valid, history, metadata):
     valid = target_valid.bool() & torch.isfinite(target)
     task = metadata["task_type"]
     if task == "imputation":
+        if history_channels != tuple(range(channels)):
+            raise ValueError("Imputation requires aligned input and target channels")
         if not has_mask or observed.shape != valid.shape:
             raise ValueError("Imputation requires aligned input observation and target masks")
         valid &= ~observed
     elif task != "forecasting":
         raise ValueError(f"Unknown numerical task: {task}")
-    return target, valid, history[:, :channels], observed
+    return target, valid, history[:, history_channels], observed[:, history_channels]
 
 
 def score_cells(target, mask, prediction, baseline, quantiles):
@@ -141,6 +202,7 @@ def evaluate(model, tokenizer, config, shards, *, device, limit_per_task=None):
         tokenizer, max_seq_length=None, passthrough_time_series=config.ts_projector in DYNAMIC_LENGTH_TS_PROJECTORS,
     )
     records, exclusions, counts, seen = [], [], {"forecasting": 0, "imputation": 0}, set()
+    mapping_sources = set()
     model.eval()
     for raw in wds.WebDataset([str(path) for path in shards], nodesplitter=None,
                               shardshuffle=False, empty_check=False):
@@ -166,8 +228,13 @@ def evaluate(model, tokenizer, config, shards, *, device, limit_per_task=None):
         sample = transform.transform_sample(processed)
         if sample is None:
             raise ValueError(f"Training transform rejected {identity}")
+        raw_target = sample["time_series_target"]
+        target_width = 1 if raw_target.ndim == 1 else raw_target.shape[1]
+        history_channels, mapping_source = target_history_channels(metadata, target_width)
+        if mapping_source is not None:
+            mapping_sources.add(mapping_source)
         target, mask, history, observed = scoring_mask(
-            sample["time_series_target"], sample["time_series_target_mask"], sample["time_series"], metadata,
+            raw_target, sample["time_series_target_mask"], sample["time_series"], metadata, history_channels,
         )
         if target.shape[0] > decoder.horizon or target.shape[1] > decoder.num_vars:
             raise ValueError(f"Target shape exceeds decoder capacity: {identity}")
@@ -205,6 +272,8 @@ def evaluate(model, tokenizer, config, shards, *, device, limit_per_task=None):
         baseline = baseline_values.unsqueeze(0).expand_as(target)
         cells = score_cells(target, mask, prediction, baseline, quantiles)
         records.append({"task": task, "task_id": identity[0], "id": sample_id,
+                        "target_history_channels": history_channels,
+                        "decoder_statistics_history_channels": tuple(range(target.shape[1])),
                         "metrics": summarize_cells(cells, quantiles), "cells": cells})
     if not seen:
         raise ValueError("Validation shards contain no samples")
@@ -228,6 +297,9 @@ def evaluate(model, tokenizer, config, shards, *, device, limit_per_task=None):
             "by_dataset": {name: summarize_cells(group, quantiles) for name, group in sorted(datasets.items())},
         }
     return {"tasks": tasks, "records": records, "exclusions": exclusions, "quantiles": quantiles,
+            "channel_mapping_sources": [
+                {"path": str(path), "sha256": _sha256(path)} for path in sorted(mapping_sources)
+            ],
             "complete": limit_per_task is None,
             "limit_per_task": limit_per_task,
             "crps_definition": "2 * trapezoidal pinball integral with constant predicted quantiles in the tails"}

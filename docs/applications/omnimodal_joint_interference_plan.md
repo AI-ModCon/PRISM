@@ -822,6 +822,14 @@ inverted input observation mask; this yields 14,557 training and 1,618
 validation cells in the qualified data. Full-split evaluator qualification
 remains outstanding.
 
+For multivariate-to-univariate forecasting, the numerical evaluator resolves
+target channel names against the original SciTS source metadata to select the
+matching history baseline, and fingerprints that metadata in its output. It
+preserves the checkpoint's training-time decoder normalization: decoder output
+channel zero uses history channel zero's statistics even when the target is
+another history channel. The output records both mappings; this mismatch limits
+interpretation of those forecasts and should be corrected in future training.
+
 ### Joint evaluation additions (2026-12-30)
 
 * **SciTS numerical:** `python -m applications.timeseries.eval_scits_numerical
