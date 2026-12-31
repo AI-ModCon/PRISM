@@ -1,6 +1,6 @@
 # Experimental MatterGen on Aurora XPU
 
-This is a feasibility prototype, **not an integrated training backend**. Apply
+This compatibility patch originated in a feasibility prototype. Apply
 `mattergen_xpu.patch` after the ALM steering patch to MatterGen commit
 `a245cf2b7538eea6d873e6430b0e30c56d26c60e`. The tested ALM commit is
 `0f627bff14e3413c868c63018548bcb548a2f8a0`; its
@@ -48,12 +48,6 @@ the Aurora 26.26.0 oneAPI libraries and the matching HDF5 library on
 ```bash
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$PYTHON" -m pytest -q \
   "$PRISM/applications/material_science/mattergen_xpu/test_operations.py"
-"$PYTHON" "$PRISM/applications/material_science/mattergen_xpu/csp_smoke.py" \
-  --full-size /flare/ModCon/pemami/data/webdataset/alm-complete/generation/csp/train/shard-000000.tar
-"$PYTHON" "$PRISM/applications/material_science/mattergen_xpu/csp_smoke.py" \
-  --compare-cpu /flare/ModCon/pemami/data/webdataset/alm-complete/generation/csp/train/shard-000000.tar
-"$PYTHON" "$PRISM/applications/material_science/mattergen_xpu/csp_smoke.py" \
-  --full-size --train-init /flare/ModCon/pemami/data/webdataset/alm-complete/generation/csp/train/shard-000000.tar
 ```
 
 On Aurora frameworks 26.26.0 / torch `2.10.0a0+git449b176`, 22 operation
@@ -61,7 +55,7 @@ tests passed, including CPU-reference comparisons, XPU gradients and GemNet
 triplets with duplicate periodic edges. The full-width four-block smoke used
 the first staged CSP crystal, producer-consumer bridge, timestep fusion and
 position/cell diffusion loss; a finite nonzero gradient reached a synthetic
-`(1, 136, 2048)` conditioning input. It limits neighbor count to 12 and cell
+`(1, 136, 2048)` conditioning input. It limited neighbor count to 12 and cell
 images per dimension to 3 rather than using the default graph limits. A
 separate small-model test with
 identical CPU-generated corruption compared CPU and XPU loss and input
@@ -70,12 +64,12 @@ for gradients.
 The CPU comparison emitted an `aten::layer_norm` autograd registration warning
 from the Aurora stack; the single comparison does not rule out other errors.
 
-By default the smoke uses random model weights, a deliberately nonzero bridge
-projection, and IPA mode C to test connectivity. It does **not** run an LLM
+The exploratory smoke used random model weights, a deliberately nonzero bridge
+projection, and IPA mode C to test connectivity. It did **not** run an LLM
 or validate training convergence, generation, multi-device behavior or
 performance. The upstream default zero producer projection plus IPA mode
 A produced zero producer, mixin and input gradients in the two-block CSP
-test. Run the smoke with `--upstream-init` to reproduce its deliberate failure.
+test.
 With the zero producer projection and IPA mode C (`IPA_C_SCALE=0.001`),
 `--train-init` produced a nonzero producer gradient on the first step and a
 nonzero input gradient after one optimizer update; the observed full-width
@@ -94,9 +88,9 @@ The published ALM Edit CSP backbone at Hugging Face model revision
 Its `last.ckpt` SHA-256 is
 `cfd81a894a7c0158bfe214d0edc0c82258be70c2642b587920ac525b77d89fe8`.
 The checkpoint contains the CSP backbone, **not** the trained ALM Edit bridge;
-the smoke adds a new randomly initialized bridge with OLMo-sized input.
+the smoke added a new randomly initialized bridge with OLMo-sized input.
 All 281 checkpoint tensors loaded; only the 80 new adapter tensors and buffers
-were missing. With a checkpoint, the smoke keeps the checkpoint's 50-neighbor
+were missing. With a checkpoint, the smoke kept the checkpoint's 50-neighbor
 and 5-cell-image graph limits; the 12/3 limits apply only to random-weight
 models.
 
@@ -124,39 +118,20 @@ and its maximum after one update was approximately `8.34e-12` (measured with
 the earlier 12/3 limits). These are
 single-example connectivity checks, not a training initialization decision.
 
-To repeat with the released config and checkpoint in their original directory
-layout:
-
-```bash
-"$PYTHON" "$PRISM/applications/material_science/mattergen_xpu/csp_smoke.py" \
-  --full-size --compare-cpu --checkpoint-dir "$CSP_DIR" \
-  --checkpoint-sha256 cfd81a894a7c0158bfe214d0edc0c82258be70c2642b587920ac525b77d89fe8 \
-  /flare/ModCon/pemami/data/webdataset/alm-complete/generation/csp/train/shard-000000.tar
-```
-
-The trained ALM bridge, generation, mixed precision, and distributed training
-remain unvalidated.
+At this stage the trained ALM bridge, generation, mixed precision, and
+distributed training had not been validated.
 
 ## OLMo-to-CSP Edit path
 
-`edit_smoke.py` backpropagates one ALM Edit diffusion loss through the
+An exploratory smoke backpropagated one ALM Edit diffusion loss through the
 complete path, using the first valid record from a staged source shard and, for
-input-structure buckets, its verified OrbV3 cache. The path runs through
+input-structure buckets, its verified OrbV3 cache. The path ran through
 `ALMEditDataset`, the frozen OLMo-1B-0724 backbone with a trainable crystal
 projector, and the post-splice `[atoms_i]` readout with 128 context states
-(`(1, 136, 2048)`). It then calls the released CSP backbone's `calc_loss`, with
-upstream lattice symmetrization and chemical-system strings. It uses the same
-nonzero bridge and IPA mode C at 0.1 as the CSP smoke; this is a connectivity
-check, not a chosen initialization or trainable set. It needs both the PRISM
-and MatterGen import paths; on Aurora that environment was
-`/flare/ModCon/pemami/prism-envs/py3.12` (PyG 2.7, transformers 4.57.6):
-
-```bash
-PYTHONPATH="$PRISM:$DEPS:$MATTERGEN:$ALM/src/alm" "$PYTHON" \
-  "$PRISM/applications/material_science/mattergen_xpu/edit_smoke.py" \
-  --source "$SHARD" [--cache "$ORB_CACHE"] --orb-sha256 "$ORB_SHA256" \
-  --backbone "$OLMO_SNAPSHOT" --csp-dir "$CSP_DIR" --csp-sha256 "$CSP_SHA256"
-```
+(`(1, 136, 2048)`). It then called the released CSP backbone's `calc_loss`, with
+upstream lattice symmetrization and chemical-system strings. It used the same
+nonzero bridge and IPA mode C at 0.1 as the CSP smoke; this was a connectivity
+check, not a chosen initialization or trainable set.
 
 On Aurora job `9234917`, with the checkpoint's graph limits, the first record
 of each tested bucket produced a finite loss, nonzero bridge gradients, and no
@@ -177,8 +152,7 @@ it does not validate training, generation, mixed precision or multiple devices.
 
 ### Batched Edit (resolved)
 
-`--source` and `--cache` can be repeated (use `--cache none` for buckets
-without inputs) to batch the first record of each source. An earlier run on
+The exploratory smoke batched the first record of each source. An earlier run on
 job `9234917` gave `grad is None` on the crystal projector for `batch_size > 1`
 because `torch.nn.utils.rnn.pad_sequence` (`torch._C._nn.pad_sequence`)
 dispatches to `torch::autograd::WarnNotImplemented` on Aurora XPU when IPEX is
