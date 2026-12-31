@@ -92,7 +92,7 @@ export PRISM_MATTERGEN_PYTHONPATH="${PRISM_MATTERGEN_PYTHONPATH:-}"
 export PYTHONPATH="${PROJ_DIR}${PRISM_MATTERGEN_PYTHONPATH:+:${PRISM_MATTERGEN_PYTHONPATH}}:${PYTHONPATH:-}"
 
 # 1. Offline preflight + reproducible run manifest.
-"${PRISM_PYTHON}" applications/omnimodal/launch_part1.py \
+"${PRISM_PYTHON}" applications/omnimodal/launch_omnimodal.py \
   --preset "${PRESET}" \
   --regime "${REGIME}" \
   --seed "${SEED}" \

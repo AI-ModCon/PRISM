@@ -1,4 +1,4 @@
-# Experiment catalog for Part 1 omnimodal joint training (OLMo-1B).
+# Experiment catalog for omnimodal joint training (OLMo-1B).
 # Leaves experiments/LLM_timeseries_scaling.yaml untouched.
 
 experiments:
@@ -16,8 +16,8 @@ experiments:
       model.freeze_backbone: true
       model.freeze_encoders: true
 
-      # Hierarchical mixture preset (src/conf/data/omnimodal_part1.yaml)
-      data.mixture_config: "src/conf/data/omnimodal_part1.yaml"
+      # Hierarchical mixture preset (src/conf/data/omnimodal_mixture.yaml)
+      data.mixture_config: "src/conf/data/omnimodal_mixture.yaml"
       data.mixture_preset: "joint_6task_tulu3"
 
       # Dataset roots resolved via site environment variables

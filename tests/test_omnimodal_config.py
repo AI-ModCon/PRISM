@@ -1,4 +1,4 @@
-"""Tests for Part 1 catalog and hierarchical source-step mixture presets."""
+"""Tests for the omnimodal catalog and hierarchical source-step mixture presets."""
 
 from collections import Counter
 from pathlib import Path
@@ -13,11 +13,11 @@ pytestmark = pytest.mark.unit
 
 
 def _load_mixture():
-    return yaml.safe_load(Path("src/conf/data/omnimodal_part1.yaml").read_text())
+    return yaml.safe_load(Path("src/conf/data/omnimodal_mixture.yaml").read_text())
 
 
-def test_part1_catalog_lookup_resolves_frozen_and_lora_variants():
-    catalog = Path("experiments/omnimodal_part1.yaml")
+def test_omnimodal_catalog_lookup_resolves_frozen_and_lora_variants():
+    catalog = Path("experiments/omnimodal_training.yaml")
     _, _, frozen = lookup_experiment(catalog, "PRISM-OMNIMODAL-1B-FROZEN")
     _, _, lora = lookup_experiment(catalog, "PRISM-OMNIMODAL-1B-LORA")
     assert frozen["model"] == "prism_olmo_1b_omnimodal"

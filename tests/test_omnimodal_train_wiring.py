@@ -80,7 +80,7 @@ def test_scits_loader_uses_initialized_encoder_token_reservation(tmp_path, monke
 
     monkeypatch.setattr(multi_webdataset, "ModalityAwareWebDatasetWrapper", StubDataset)
     cfg = OmegaConf.create({"data": {
-        "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+        "mixture_config": "src/conf/data/omnimodal_mixture.yaml",
         "mixture_preset": "single_scits_qa", "scits_root": str(tmp_path),
     }})
     model_cfg = ModelConfig(
@@ -105,7 +105,7 @@ def test_config_yaml_declares_all_data_overrides_from_omnimodal_catalog():
     base_cfg = yaml.safe_load(Path("src/conf/config.yaml").read_text())
     assert "data" in base_cfg
     _, _, overrides = lookup_experiment(
-        Path("experiments/omnimodal_part1.yaml"), "PRISM-OMNIMODAL-1B-FROZEN"
+        Path("experiments/omnimodal_training.yaml"), "PRISM-OMNIMODAL-1B-FROZEN"
     )
     data_keys = [k.split(".", 1)[1] for k in overrides if k.startswith("data.")]
     assert data_keys
@@ -131,7 +131,7 @@ def test_core_loader_builds_all_five_bucket_routes(tmp_path, monkeypatch):
     monkeypatch.setattr(builder, "_require_cached_shards", lambda *_: [("source", "cache")])
     monkeypatch.setattr(builder, "_narrative_eval_keys", lambda *_: {"narrative": {0}})
     cfg = OmegaConf.create({"data": {
-        "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+        "mixture_config": "src/conf/data/omnimodal_mixture.yaml",
         "mixture_preset": "single_alm_core",
         "alm_root": str(tmp_path), "alm_orb_cache": str(tmp_path),
     }})
@@ -191,7 +191,8 @@ def test_tulu3_parquet_dataset_partitions_disjointly_and_filters_split(tmp_path)
         assert supervised.startswith("Answer ") and supervised.endswith(tokenizer.eos_token)
 
 
-def test_build_omnimodal_joint_loader_instantiates_only_enabled_source(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mixture_config", [None, "src/conf/data/omnimodal_mixture.yaml"])
+def test_build_omnimodal_joint_loader_instantiates_only_enabled_source(tmp_path, monkeypatch, mixture_config):
     tokenizer = AutoTokenizer.from_pretrained(DESTINATION, local_files_only=True)
     # Create a tiny DREAM fixture; leave all other dataset roots unset (None)
     # to prove single_dream_expr never touches unrelated sources.
@@ -212,7 +213,7 @@ def test_build_omnimodal_joint_loader_instantiates_only_enabled_source(tmp_path,
 
     cfg = OmegaConf.create({
         "data": {
-            "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+            "mixture_config": mixture_config,
             "mixture_preset": "single_dream_expr",
             "sample_every": "microbatch",
             "dream_root": str(tmp_path),
@@ -272,7 +273,7 @@ def test_build_omnimodal_joint_loader_kegg_qa_partitions_and_collates(tmp_path, 
 
     cfg = OmegaConf.create({
         "data": {
-            "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+            "mixture_config": "src/conf/data/omnimodal_mixture.yaml",
             "mixture_preset": "single_kegg_qa",
             "sample_every": "microbatch",
             "kegg_root": str(kegg_dir),

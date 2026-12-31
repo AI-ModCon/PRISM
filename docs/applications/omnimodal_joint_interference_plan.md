@@ -276,25 +276,25 @@ Status updated through commit `3367f00` on `omnimodal-forgetting-plan`
 
 **TODO for Milestone 1.**
 
-- [x] **S1. Part 1 catalog** `experiments/omnimodal_part1.yaml` (same schema as the
+- [x] **S1. Part 1 catalog** `experiments/omnimodal_training.yaml` (same schema as the
   SCITS catalog). Include: source IDs `alm_core`, `alm_edit`, `scits_qa`,
   `scits_forecast`, `kegg_qa`, `dream_expr`, `text_lm` (optional Tulu 3); pinned OLMo-1B revision; freeze
   regime; seeds; step/sample budget; and per-source dataset roots via `PRISM_*`
   site variables. Leave `LLM_timeseries_scaling.yaml` untouched.
-- [x] **S2. Mixture presets** `src/conf/data/omnimodal_part1.yaml`: six single-source
+- [x] **S2. Mixture presets** `src/conf/data/omnimodal_mixture.yaml`: six single-source
   endpoints, uniform 6-task joint, and 6-task + Tulu 3 `text_lm` (5–10% high-level
   share). Weights are **hierarchical source-step probabilities** (high-level
   modality weights across `text`, `time_series`, `crystal`, `dna`, with
   within-modality task/bucket weights underneath, e.g. ALM Edit's within-Edit
   weights), consumed by the P1 homogeneous-microbatch sampler rather than
   per-example weights.
-- [x] **S3. Generic launcher** `applications/omnimodal/launch_part1.py` (uses
+- [x] **S3. Generic launcher** `applications/omnimodal/launch_omnimodal.py` (uses
   `lookup_experiment` from `tools/_launch_common.py`, keeping the SCITS launcher
   and `LLM_timeseries_scaling.yaml` untouched). Axes: preset, regime
   (`maximal_frozen`, `lora`, `smoke`), seed, and scale (`1b` only).
   `--dry-run` prints the full Hydra override list.
 - [x] **S4. Preflight (P0 gate)**, runnable on a login node without accelerators
-  (`applications/omnimodal/launch_part1.py --preflight`). Validates the
+  (`applications/omnimodal/launch_omnimodal.py --preflight`). Validates the
   hierarchical mixture preset (rejecting missing/unnormalized weights rather
   than renormalizing), computes the extended tokenizer SHA-256 fingerprint,
   and checks staged assets (validated live against the staged OLMo-1B snapshot
@@ -310,7 +310,7 @@ Status updated through commit `3367f00` on `omnimodal-forgetting-plan`
   tokenizer SHA-256 fingerprint, and preflight status.
 - [x] **S7. Tests**: launcher dry-run snapshots, preflight pass/fail, run
   manifest, and hierarchical preset weight/frequency validation
-  (`tests/test_omnimodal_launcher.py`, `tests/test_omnimodal_part1_config.py`).
+  (`tests/test_omnimodal_launcher.py`, `tests/test_omnimodal_config.py`).
 - [x] **S8. Aurora job template** (`applications/omnimodal/submit_omnimodal_aurora.sh`)
   for a 1-node 1B joint smoke and full run (6 XPU devices per node, no expired
   reservation defaults, offline preflight + run manifest, `DRY_RUN=1` verified

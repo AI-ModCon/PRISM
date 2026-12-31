@@ -468,7 +468,7 @@ def build_omnimodal_joint_loader(
     Only sources with positive weight in the resolved preset are instantiated.
     """
     data_cfg = cfg.data
-    mixture_path = Path(data_cfg.mixture_config or "src/conf/data/omnimodal_part1.yaml")
+    mixture_path = Path(data_cfg.mixture_config or "src/conf/data/omnimodal_mixture.yaml")
     preset = str(data_cfg.mixture_preset)
     mixture_dict = yaml.safe_load(mixture_path.read_text(encoding="utf-8"))
     weights = resolve_hierarchical_preset(mixture_dict, preset, expand_buckets=True)

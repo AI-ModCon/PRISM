@@ -1,4 +1,4 @@
-"""Unit tests for the Part 1 omnimodal launcher, preflight gate, and run manifest."""
+"""Unit tests for the omnimodal launcher, preflight gate, and run manifest."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from applications.omnimodal.launch_part1 import (
+from applications.omnimodal.launch_omnimodal import (
     build_hydra_overrides,
     build_run_manifest,
     main,
@@ -196,7 +196,7 @@ def test_aurora_launcher_forwards_runtime_settings(tmp_path):
     python.write_text(
         """#!/bin/bash
 case "$1" in
-  applications/omnimodal/launch_part1.py)
+  applications/omnimodal/launch_omnimodal.py)
     while [ "$1" != "--write-manifest" ]; do shift; done
     printf '{"hydra_cli": []}' > "$2" ;;
   -c) ;;

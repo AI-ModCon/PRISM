@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launcher, offline preflight gate, and run-manifest builder for Part 1 omnimodal runs."""
+"""Launcher, offline preflight gate, and run-manifest builder for omnimodal runs."""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ if str(REPO_ROOT) not in sys.path:
 from src.data.hierarchical_mixture import resolve_hierarchical_preset
 from tools._launch_common import lookup_experiment
 
-DEFAULT_CATALOG = REPO_ROOT / "experiments/omnimodal_part1.yaml"
-DEFAULT_MIXTURE = REPO_ROOT / "src/conf/data/omnimodal_part1.yaml"
+DEFAULT_CATALOG = REPO_ROOT / "experiments/omnimodal_training.yaml"
+DEFAULT_MIXTURE = REPO_ROOT / "src/conf/data/omnimodal_mixture.yaml"
 
 REGIME_TO_VARIANT = {
     "maximal_frozen": "PRISM-OMNIMODAL-1B-FROZEN",

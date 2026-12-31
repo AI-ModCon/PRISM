@@ -65,7 +65,7 @@ def test_pair_validation_includes_tulu_when_absent_from_training(monkeypatch):
     monkeypatch.setattr(validation, "ALMEditDataset", lambda *args, **kwargs: "edit")
     monkeypatch.setattr(validation, "DataLoader", lambda dataset, **kwargs: dataset)
     data = {
-        "mixture_config": "src/conf/data/omnimodal_part1.yaml",
+        "mixture_config": "src/conf/data/omnimodal_mixture.yaml",
         "mixture_preset": "pair_crystal_no_text",
         "tulu3_root": "/tulu",
         "alm_root": "/alm",

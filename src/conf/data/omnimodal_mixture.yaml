@@ -1,4 +1,4 @@
-# Omnimodal hierarchical source-step mixture presets.
+# Hierarchical source-step mixture presets for omnimodal training.
 #
 # Weights are hierarchical source-step probabilities for homogeneous-microbatch
 # sampling:
