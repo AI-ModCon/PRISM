@@ -68,33 +68,69 @@ class TokenIdReadout(Readout):
         self.context_tokens = context_tokens
 
     def forward(self, features: BackboneFeatures) -> ReadoutResult:
+        """Select requested token states and optional preceding context.
+
+        Requested IDs must each occur once in the valid merged sequence. Context
+        is taken from valid positions before the first ID; if too short, its
+        earliest position is repeated, or the first requested position if no
+        preceding position exists. Selected states remain connected to autograd.
+
+        Tests in ``tests/test_output_connector_api.py`` cover selection and
+        gradients, missing or duplicate IDs, and context padding and ordering:
+        ``test_token_id_readout_selects_valid_states_in_configured_order_and_backpropagates``,
+        ``test_token_id_readout_rejects_missing_or_duplicate_ids``,
+        ``test_token_id_readout_with_context_pads_short_prompts_and_preserves_gradients``,
+        and ``test_token_id_context_exceeding_sequence_length_and_rejects_reordered_tokens``.
+        ``tests/test_output_routing.py::test_token_id_readout_uses_post_splice_positions``
+        also exercises the merged-sequence positions.
+        """
+        # Unpack the final hidden states, valid-position mask, and merged token IDs.
         hidden, mask, ids = features.hidden_states, features.attention_mask, features.token_ids
+        # Check that each hidden state has the configured width.
         if hidden.shape[-1] != self.d_model:
             raise ValueError("readout hidden_states must have shape (B, L, d_model)")
+        # Token-ID selection cannot work without merged-sequence IDs.
         if ids is None:
             raise ValueError("token_ids readout requires merged-sequence token IDs")
+        # Place the requested IDs on the same device as the input IDs.
         wanted = torch.tensor(self.token_ids, dtype=torch.long, device=ids.device)
+        # Mark each valid sequence position that matches each requested ID.
         matches = ids.unsqueeze(-1).eq(wanted) & mask.bool().unsqueeze(-1)
+        # Require exactly one valid occurrence of every requested ID per example.
         if not matches.sum(dim=1).eq(1).all():
             raise ValueError("Each requested token ID must occur exactly once per example")
+        # Convert the unique matches into positions in configured-ID order.
         positions = matches.long().argmax(dim=1)
+        # Optionally prepend a fixed number of states preceding the first ID.
         if self.context_tokens:
+            # Context readout requires the requested IDs to appear in order.
             if (positions[:, 1:] <= positions[:, :-1]).any():
                 raise ValueError("Requested token IDs must appear in configured order for context readout")
+            # Number every position in each merged sequence.
             indices = torch.arange(hidden.shape[1], device=hidden.device).expand_as(mask)
+            # Exclude padding and positions at or after the first requested ID.
             candidates = indices.masked_fill(~mask.bool() | (indices >= positions[:, :1]), -1)
+            # Select at most the sequence length before adding any extra padding.
             count = min(self.context_tokens, hidden.shape[1])
+            # Take the latest eligible positions and restore their original order.
             context = candidates.topk(count, dim=1, largest=True, sorted=True).values.flip(1)
+            # Add missing slots when the requested context is longer than the sequence.
             if count < self.context_tokens:
                 padding = context.new_full((len(context), self.context_tokens - count), -1)
                 context = torch.cat((padding, context), dim=1)
+            # Find the earliest selected context position, ignoring empty slots.
             first = context.masked_fill(context < 0, hidden.shape[1]).min(dim=1, keepdim=True).values
+            # If no preceding position exists, use the first requested position.
             first = torch.where(
                 first < hidden.shape[1], first, positions[:, :1]
             )
+            # Fill empty slots by repeating that fallback position.
             context = torch.where(context < 0, first, context)
+            # Put context positions before the requested token positions.
             positions = torch.cat((context, positions), dim=1)
+        # Gather the selected hidden states while preserving their gradients.
         selected = hidden.gather(1, positions.unsqueeze(-1).expand(-1, -1, self.d_model))
+        # Return the selected states, their source positions, and copied metadata.
         return ReadoutResult(
             tokens=selected,
             attention_mask=torch.ones_like(positions, dtype=torch.bool),
